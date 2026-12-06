@@ -48,3 +48,19 @@ test("an unreachable database gives a friendly message, never a stack trace or a
     { message: LOGIN_ERRORS.unavailable },
   );
 });
+
+test("without a strong NEXTAUTH_SECRET, sign-in fails with a clear message (no silent loop back to /login)", async () => {
+  const saved = process.env.NEXTAUTH_SECRET;
+  try {
+    for (const value of [undefined, "too-short-secret"]) {
+      if (value === undefined) delete process.env.NEXTAUTH_SECRET;
+      else process.env.NEXTAUTH_SECRET = value;
+      await assert.rejects(
+        authorizeCredentials({ username: "someone", password: "a-long-password" }, {}),
+        { message: LOGIN_ERRORS.misconfigured },
+      );
+    }
+  } finally {
+    process.env.NEXTAUTH_SECRET = saved;
+  }
+});

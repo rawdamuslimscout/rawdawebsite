@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE } from "@/lib/session-constants";
+import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE } from "@/lib/session-constants";
 import { ONEDRIVE_FRAME_ORIGINS } from "@/lib/onedrive";
 
 const originOf = (value: string | undefined) => {
@@ -72,8 +72,8 @@ function withSecurityHeaders(res: NextResponse) {
  * the admin layout, pages and server actions (lib/session.ts).
  */
 async function hasValidSession(req: NextRequest): Promise<boolean> {
-  const secret = process.env.NEXTAUTH_SECRET;
-  if (!secret || secret.length < 32) return false;
+  const secret = authSecret();
+  if (!secret) return false;
   try {
     const token = await getToken({
       req,

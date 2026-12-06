@@ -14,6 +14,18 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 8;
 export const LOGIN_PATH = "/login";
 
 /**
+ * NEXTAUTH_SECRET when it is strong enough to sign sessions, else null. Shared by
+ * sign-in and middleware so they can never disagree (NextAuth itself would fall
+ * back to a temporary secret in development, and the session would then be
+ * rejected on /admin: a silent loop back to /login).
+ */
+export const MIN_AUTH_SECRET_LENGTH = 32;
+export function authSecret(): string | null {
+  const secret = process.env.NEXTAUTH_SECRET;
+  return secret && secret.length >= MIN_AUTH_SECRET_LENGTH ? secret : null;
+}
+
+/**
  * Where to go after signing in. Only same-site admin paths are accepted, so a
  * crafted ?callbackUrl= can't turn the login page into an open redirect.
  */

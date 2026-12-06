@@ -93,3 +93,14 @@ test("security headers are set and remote sources are not wildcarded", async () 
   assert.ok(res.headers.get("strict-transport-security"));
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
+
+test("middleware and sign-in use the same secret rule: a weak NEXTAUTH_SECRET admits no one", async () => {
+  const token = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
+  const saved = process.env.NEXTAUTH_SECRET;
+  try {
+    process.env.NEXTAUTH_SECRET = "too-short-secret";
+    assert.ok(loginRedirect(await middleware(request("/admin", token))));
+  } finally {
+    process.env.NEXTAUTH_SECRET = saved;
+  }
+});

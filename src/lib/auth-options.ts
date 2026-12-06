@@ -5,7 +5,7 @@ import { DUMMY_HASH, hashPassword, needsRehash, verifyPassword } from "@/lib/pas
 import { purgeExpiredRateLimits, rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { clientIpFromHeaders } from "@/lib/request";
-import { LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SESSION_TTL_SECONDS } from "@/lib/session-constants";
+import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SESSION_TTL_SECONDS } from "@/lib/session-constants";
 
 /**
  * NextAuth.js (v4) configuration.
@@ -26,6 +26,7 @@ export const LOGIN_ERRORS = {
   invalid: "بيانات الدخول غير صحيحة",
   missing: "الرجاء إدخال اسم المستخدم وكلمة المرور",
   unavailable: "تعذّر الاتصال بالخدمة حاليًا. حاول بعد قليل.",
+  misconfigured: "تسجيل الدخول غير مُعدّ على الخادم بعد (NEXTAUTH_SECRET مفقود).",
 } as const;
 
 type HeaderBag = Record<string, string | string[] | undefined> | undefined;
@@ -48,6 +49,10 @@ export async function authorizeCredentials(
   credentials: Record<string, unknown> | undefined,
   headers: HeaderBag,
 ): Promise<AuthorizedUser | null> {
+  if (!authSecret()) {
+    console.error(`[login] NEXTAUTH_SECRET is missing or shorter than 32 characters: set it (see .env.example) and restart.`);
+    throw new Error(LOGIN_ERRORS.misconfigured);
+  }
   const ip = clientIpFromHeaders(headerGetter(headers));
   const username = typeof credentials?.username === "string" ? credentials.username.trim() : "";
   const password = typeof credentials?.password === "string" ? credentials.password : "";
