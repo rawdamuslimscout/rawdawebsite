@@ -1,7 +1,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { isOwnStorageUrl, removeFromStorage, storageObjectsToRemove, uploadToStorage } from "@/lib/storage";
-import { presignedGetUrl } from "@/lib/r2";
+import { presignedGetUrl, putObject, resetR2ConfigForTests } from "@/lib/r2";
 import { optimizedImageUrl, thumbUrl } from "@/lib/image-url";
 
 // tests/setup.cjs: R2 public domain https://media.example.org, buckets rf-public-test / rf-private-test.
@@ -126,4 +126,25 @@ test("private documents are read through short-lived presigned URLs from the pri
   const capped = new URL(await presignedGetUrl("private", `members/${UUID}.pdf`, { expiresInSeconds: 999999 }));
   assert.equal(capped.searchParams.get("X-Amz-Expires"), "3600");
   await assert.rejects(presignedGetUrl("private", "../x.pdf"), /Invalid storage key/);
+});
+
+test("buckets in the EU jurisdiction are reached through the EU endpoint", async (t) => {
+  const saved = process.env.R2_JURISDICTION;
+  t.after(() => {
+    if (saved === undefined) delete process.env.R2_JURISDICTION;
+    else process.env.R2_JURISDICTION = saved;
+    resetR2ConfigForTests();
+  });
+  const EU_API = "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com";
+
+  process.env.R2_JURISDICTION = "eu";
+  resetR2ConfigForTests();
+  stubFetch();
+  await putObject("public", "news/x.txt", new Uint8Array([1]), { contentType: "text/plain" });
+  assert.equal(calls[0].url, `${EU_API}/rf-public-test/news/x.txt`);
+  assert.equal(new URL(await presignedGetUrl("private", `members/${UUID}.pdf`)).origin, EU_API);
+
+  process.env.R2_JURISDICTION = "mars";
+  resetR2ConfigForTests();
+  await assert.rejects(putObject("public", "news/x.txt", new Uint8Array([1]), { contentType: "text/plain" }), /R2_JURISDICTION/);
 });

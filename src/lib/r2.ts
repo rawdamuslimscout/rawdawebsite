@@ -10,7 +10,14 @@ import { AwsClient } from "aws4fetch";
  *  - R2_PRIVATE_BUCKET confidential files (member documents). Never public:
  *                      read only through short-lived presigned URLs handed out
  *                      after an authorization check.
+ *
+ * R2_JURISDICTION: "eu" when the buckets were created with the EU jurisdiction
+ * (data stays in the EU). Such buckets live behind their own endpoint,
+ * <account>.eu.r2.cloudflarestorage.com, and the default one refuses them (403).
  */
+
+/** Jurisdictions this app supports (each has its own S3 endpoint). */
+const JURISDICTIONS = new Set(["eu"]);
 
 export type R2Bucket = "public" | "private";
 
@@ -38,11 +45,15 @@ export function r2Config(): R2Config {
   if (!/^[a-f0-9]{32}$/i.test(accountId) || !accessKeyId || !secretAccessKey || !publicBucket) {
     throw new Error("Storage is not configured (R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_PUBLIC_BUCKET)");
   }
+  const jurisdiction = (process.env.R2_JURISDICTION ?? "").trim().toLowerCase();
+  if (jurisdiction && !JURISDICTIONS.has(jurisdiction)) {
+    throw new Error('Storage is not configured (R2_JURISDICTION must be empty or "eu")');
+  }
   cached = {
     // aws4fetch retries 5xx/429 up to 10 times by default; an admin waiting on an
     // upload inside a serverless request should get an answer quickly instead.
     client: new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto", retries: 2 }),
-    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    endpoint: `https://${accountId}.${jurisdiction ? `${jurisdiction}.` : ""}r2.cloudflarestorage.com`,
     buckets: { public: publicBucket, private: privateBucket },
   };
   return cached;

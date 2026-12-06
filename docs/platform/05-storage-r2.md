@@ -18,8 +18,10 @@ working until you run the migration below.
 
 ## 1. Create the buckets
 
-Cloudflare dashboard → **R2 Object Storage** → Create bucket (location: Automatic, or
-Europe to stay near the database in eu-central-1):
+Cloudflare dashboard → **R2 Object Storage** → Create bucket. Location: Automatic, a
+Europe location hint, or the **EU jurisdiction** (data guaranteed to stay in the EU; the
+production buckets use this). EU-jurisdiction buckets have their own API address, so set
+`R2_JURISDICTION=eu` (§5); without it every request is refused with 403.
 
 * `rawda-public` (any name; production public files)
 * `rawda-private` (production member documents). **Never** connect a custom domain or
@@ -78,6 +80,7 @@ buckets, Preview with the dev buckets) and in your local `.env`:
 | `R2_SECRET_ACCESS_KEY` | | server-only; never prefix with `NEXT_PUBLIC_` |
 | `R2_PUBLIC_BUCKET` | `rawda-public` | |
 | `R2_PRIVATE_BUCKET` | `rawda-private` | |
+| `R2_JURISDICTION` | `eu` | only for buckets created with the EU jurisdiction; empty otherwise |
 | `NEXT_PUBLIC_R2_PUBLIC_URL` | `https://media.rawdamuslimscout.org` | https only; read **at build time** by the image optimizer and the CSP, so **redeploy** after setting or changing it |
 
 Keep `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_STORAGE_BUCKET` until step 6 is finished and
@@ -123,7 +126,7 @@ type = s3
 provider = Cloudflare
 access_key_id = <read-only key>
 secret_access_key = <read-only secret>
-endpoint = https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+endpoint = https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com   # without ".eu" for non-EU buckets
 ```
 
 ```sh
@@ -155,4 +158,4 @@ encrypted disk (or use an rclone `crypt` remote), never in a shared folder.
 | "Storage is not configured (…)" on upload | an R2 variable is missing or empty in that environment; the message lists the ones it needs |
 | New images broken on the site | `NEXT_PUBLIC_R2_PUBLIC_URL` set after the last build: redeploy |
 | "Share PDF" fails, download works | CORS rule missing or origin not listed (§3) |
-| 403 from R2 in the logs | token not scoped to that bucket, or wrong account id |
+| 403 from R2 in the logs | `R2_JURISDICTION=eu` missing for EU-jurisdiction buckets; or token not scoped to that bucket; or wrong account id |
