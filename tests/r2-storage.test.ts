@@ -148,3 +148,19 @@ test("buckets in the EU jurisdiction are reached through the EU endpoint", async
   resetR2ConfigForTests();
   await assert.rejects(putObject("public", "news/x.txt", new Uint8Array([1]), { contentType: "text/plain" }), /R2_JURISDICTION/);
 });
+
+test("uploads are sent as bytes with a length, even when the file object comes from another realm", async () => {
+  // On Vercel, server-action files are Next's own File class: not `instanceof Blob`
+  // here. Sent as-is they had no Content-Length and R2 answered 411.
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const foreignFile = { name: "photo.jpg", type: "image/jpeg", size: bytes.length, arrayBuffer: async () => bytes.slice().buffer };
+  assert.equal(foreignFile instanceof Blob, false);
+  let sent: Uint8Array | null = null;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    sent = new Uint8Array(await req.arrayBuffer());
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  await putObject("public", "gallery/x.jpg", foreignFile as unknown as Blob, { contentType: "image/jpeg" });
+  assert.deepEqual(sent, bytes);
+});

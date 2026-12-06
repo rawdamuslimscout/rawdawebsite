@@ -74,6 +74,23 @@ function objectUrl(config: R2Config, bucket: R2Bucket, key: string): string {
   return `${config.endpoint}/${name}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/**
+ * Uploads must be sent as bytes: R2 refuses a body without a known length
+ * (411 MissingContentLength). On Vercel, files from server-action form data are
+ * created by Next's own File class, so `instanceof Blob` is false there; detect
+ * file-like bodies by their arrayBuffer() method instead (realm-independent).
+ */
+async function toBytes(body: Blob | ArrayBuffer | Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  if (ArrayBuffer.isView(body)) {
+    const copy = new Uint8Array(body.byteLength); // plain ArrayBuffer-backed (never shared)
+    copy.set(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+    return copy;
+  }
+  if (Object.prototype.toString.call(body) === "[object ArrayBuffer]") return new Uint8Array(body as ArrayBuffer);
+  if (typeof (body as Blob)?.arrayBuffer === "function") return new Uint8Array(await (body as Blob).arrayBuffer());
+  throw new Error("Unsupported upload body");
+}
+
 export async function putObject(
   bucket: R2Bucket,
   key: string,
@@ -87,7 +104,7 @@ export async function putObject(
   const res = await config.client.fetch(objectUrl(config, bucket, key), {
     method: "PUT",
     headers,
-    body: body instanceof Blob ? await body.arrayBuffer() : (body as BodyInit),
+    body: await toBytes(body),
   });
   if (!res.ok) {
     throw new Error(`R2 PUT failed (${res.status}) ${(await res.text().catch(() => "")).slice(0, 200)}`);
