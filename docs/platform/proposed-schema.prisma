@@ -1,0 +1,1361 @@
+// =====================================================================
+// PROPOSED — NOT APPLIED. For review and approval (docs/platform/02-member-registry.md).
+//
+// These models are ADDED to prisma/schema.prisma. Existing tables are not
+// changed except for back-relation fields and one composite unique on OrgNode:
+//
+//   model OrgNode    { ... @@unique([id, kind])   // target of "must be a unit" foreign keys
+//                          unitMemberships UnitMembership[]  scoutGroups ScoutGroup[]
+//                          roleAssignments RoleAssignment[]  leadershipBodies LeadershipBody[]
+//                          troops Troop[] }
+//   model ScoutStage { ... stageDefinitions StageDefinition[] }
+//
+// Validated with `prisma validate` against the current schema (see README).
+// Raw-SQL additions that Prisma cannot express (partial unique indexes, CHECK
+// constraints, history/integrity triggers) are in proposed-integrity.sql.
+// =====================================================================
+
+// ---------------------------------------------------------------------
+// Identity & authorization  (replaces the Admin table; Admin rows are
+// copied into User with the same ids so the audit trail stays continuous)
+// ---------------------------------------------------------------------
+
+model User {
+  id              String           @id @default(cuid())
+  username        String           @unique /// stored lower-case
+  email           String?          @unique
+  displayName     String
+  passwordHash    String? /// null until activated through a one-time link
+  isActive        Boolean          @default(true)
+  sessionVersion  Int              @default(0)
+  memberId        String?          @unique
+  member          Member?          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  lastLoginAt     DateTime?
+  deactivatedAt   DateTime?
+  createdById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  roleAssignments RoleAssignment[]
+  passwordTokens  PasswordToken[]
+}
+
+enum PasswordTokenPurpose {
+  ACTIVATION
+  RESET
+}
+
+model PasswordToken {
+  id          String               @id @default(cuid())
+  userId      String
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose     PasswordTokenPurpose
+  tokenHash   String               @unique /// SHA-256 of the random token; the token itself is never stored
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById String?
+  createdAt   DateTime             @default(now())
+
+  @@index([userId])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  nameAr      String
+  nameEn      String?
+  description String           @default("")
+  isSystem    Boolean          @default(false) /// shipped roles: key can't change, can't be deleted
+  grantsAll   Boolean          @default(false) /// system administrator only
+  permissions RolePermission[]
+  assignments RoleAssignment[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model RolePermission {
+  roleId     String
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission String /// validated against the permission catalog in code
+
+  @@id([roleId, permission])
+}
+
+enum ScopeType {
+  ORGANIZATION
+  UNIT
+  GROUP
+}
+
+/// A system role granted to a user at a scope. Revoked grants are kept (history).
+model RoleAssignment {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roleId      String
+  role        Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  scopeType   ScopeType
+  unitId      String?
+  unitKind    String      @default("unit")
+  unit        OrgNode?    @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId     String?
+  group       ScoutGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  note        String      @default("")
+  grantedById String?
+  grantedAt   DateTime    @default(now())
+  revokedById String?
+  revokedAt   DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+// ---------------------------------------------------------------------
+// Reference data (configurable lists; deactivated, never deleted when used)
+// ---------------------------------------------------------------------
+
+model Nationality {
+  id      String   @id @default(cuid())
+  key     String   @unique
+  labelAr String
+  labelEn String?
+  isOther Boolean  @default(false) /// selecting it requires Member.nationalityOther
+  order   Int      @default(0)
+  isActive Boolean @default(true)
+  members Member[]
+}
+
+model Governorate {
+  id        String          @id @default(cuid())
+  key       String          @unique
+  labelAr   String
+  labelEn   String?
+  order     Int             @default(0)
+  isActive  Boolean         @default(true)
+  addresses MemberAddress[]
+}
+
+model InstitutionType {
+  id        String            @id @default(cuid())
+  key       String            @unique
+  labelAr   String
+  labelEn   String?
+  order     Int               @default(0)
+  isActive  Boolean           @default(true)
+  education MemberEducation[]
+}
+
+model QualificationType {
+  id        String            @id @default(cuid())
+  key       String            @unique
+  labelAr   String
+  labelEn   String?
+  rank      Int               @default(0) /// higher = higher qualification ("highest qualification" is derived)
+  isActive  Boolean           @default(true)
+  education MemberEducation[]
+}
+
+model JobTitle {
+  id          String             @id @default(cuid())
+  key         String             @unique
+  labelAr     String
+  labelEn     String?
+  isOther     Boolean            @default(false)
+  order       Int                @default(0)
+  isActive    Boolean            @default(true)
+  employments MemberEmployment[]
+}
+
+model Language {
+  id       String           @id @default(cuid())
+  key      String           @unique
+  labelAr  String
+  labelEn  String?
+  isOther  Boolean          @default(false)
+  order    Int              @default(0)
+  isActive Boolean          @default(true)
+  members  MemberLanguage[]
+}
+
+model Hobby {
+  id       String        @id @default(cuid())
+  key      String        @unique
+  labelAr  String
+  labelEn  String?
+  order    Int           @default(0)
+  isActive Boolean       @default(true)
+  members  MemberHobby[]
+}
+
+/// Troops of the commissionate (the form's "previous / original troop" list).
+/// Historical references only: never used to place a member in a unit.
+model Troop {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  labelAr   String
+  orgNodeId String? /// set when the troop exists in our own structure (OrgNode)
+  orgNode   OrgNode? @relation(fields: [orgNodeId], references: [id], onDelete: SetNull)
+  isOther   Boolean  @default(false) /// "a troop not in the list": requires Member.previousTroopOther
+  isNone    Boolean  @default(false) /// "never belonged to a troop"
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  members   Member[]
+}
+
+/// Registry stages (زهرات، أشبال، مرشدات، كشافة، متقدم…). Distinct from the public
+/// website's combined ScoutStage pages, which a stage may point at.
+model StageDefinition {
+  id            String              @id @default(cuid())
+  key           String              @unique
+  labelAr       String
+  labelEn       String?
+  gender        Gender?
+  publicStageId String?
+  publicStage   ScoutStage?         @relation(fields: [publicStageId], references: [id], onDelete: SetNull)
+  order         Int                 @default(0)
+  isActive      Boolean             @default(true)
+  stageRecords  MemberStageRecord[]
+  rankRecords   RankRecord[]
+  degreeTypes   DegreeType[]
+  degreeRecords DegreeRecord[]
+}
+
+/// Officially consecrated ranks (الرتبة المكرّس بها), e.g. «جرموز / كشاف / جوال».
+model Rank {
+  id       String       @id @default(cuid())
+  key      String       @unique
+  labelAr  String
+  level    Int /// order of seniority
+  isActive Boolean      @default(true)
+  records  RankRecord[]
+}
+
+model DegreeType {
+  id       String           @id @default(cuid())
+  key      String           @unique
+  labelAr  String
+  stageId  String? /// the stage this degree belongs to, when it belongs to one
+  stage    StageDefinition? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  order    Int              @default(0)
+  isActive Boolean          @default(true)
+  records  DegreeRecord[]
+}
+
+model WoodBadgeLevel {
+  id            String                    @id @default(cuid())
+  key           String                    @unique
+  labelAr       String
+  isPreparatory Boolean                   @default(false)
+  order         Int                       @default(0)
+  isActive      Boolean                   @default(true)
+  awards        WoodBadgeQualification[]
+}
+
+model LeadershipBody {
+  id          String                 @id @default(cuid())
+  key         String                 @unique
+  labelAr     String
+  level       OrgLevel
+  orgNodeId   String? /// e.g. «مجلس الفوج» ↔ our council node
+  orgNode     OrgNode?               @relation(fields: [orgNodeId], references: [id], onDelete: SetNull)
+  order       Int                    @default(0)
+  isActive    Boolean                @default(true)
+  memberships LeadershipMembership[]
+}
+
+model GroupType {
+  id       String       @id @default(cuid())
+  key      String       @unique
+  labelAr  String /// e.g. سداسية، طليعة، رهط
+  labelEn  String?
+  order    Int          @default(0)
+  isActive Boolean      @default(true)
+  groups   ScoutGroup[]
+}
+
+// ---------------------------------------------------------------------
+// Member registry
+// ---------------------------------------------------------------------
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+/// Whose number the "personal phone" answer is (the form allows a parent's).
+enum PhoneSource {
+  OWN
+  FATHER
+  MOTHER
+  NONE
+}
+
+/// Explicit answers: an unanswered question is NOT_PROVIDED, never "no".
+enum Answer {
+  YES
+  NO
+  UNKNOWN
+  NOT_PROVIDED
+}
+
+enum BloodType {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+  UNKNOWN
+}
+
+/// Organizational membership (values to be confirmed by the troop).
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  ENDED
+}
+
+/// «هل أنت ناشط كشفيًا حاليًا؟» — independent of account and membership status.
+enum ActivityStatus {
+  ACTIVE
+  INACTIVE
+  AWAY
+}
+
+/// The registry record's review state (not the person's membership).
+enum RegistryStatus {
+  DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  VERIFIED
+  ARCHIVED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OrgLevel {
+  GROUP
+  UNIT
+  TROOP
+  COMMISSIONATE
+  GENERAL_COMMISSIONATE
+  ASSOCIATION
+  FEDERATION
+  OTHER
+}
+
+enum CompletionStatus {
+  COMPLETED
+  IN_PROGRESS
+  NOT_COMPLETED
+  UNKNOWN
+}
+
+enum Weekday {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+model Member {
+  id                   String           @id @default(cuid())
+  registryNumber       String           @unique /// generated; format to be confirmed
+  associationNumber    String? /// official association number, if one exists (not assumed unique)
+  fullName             String /// الاسم الكامل بالعربية (as written on the form)
+  gender               Gender?
+  dateOfBirth          DateTime?        @db.Date
+  placeOfBirth         String?
+  nationalityId        String?
+  nationality          Nationality?     @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
+  nationalityOther     String?
+  civilRegistryNumber  String? /// رقم السجل — unique only together with the place; never a unique key
+  civilRegistryPlace   String? /// محل السجل
+  maritalStatus        MaritalStatus?
+  personalPhone        String? /// as entered (leading zeros kept)
+  personalPhoneE164    String? /// normalized for matching (+961…)
+  personalPhoneSource  PhoneSource?
+  email                String?
+  isEmployed           Answer           @default(NOT_PROVIDED)
+  firstScoutingDate    DateTime?        @db.Date /// أول انتساب للحركة الكشفية
+  associationJoinDate  DateTime?        @db.Date /// الانتساب لجمعية الكشاف المسلم في لبنان
+  previousTroopId      String?
+  previousTroop        Troop?           @relation(fields: [previousTroopId], references: [id], onDelete: Restrict)
+  previousTroopOther   String?
+  photoKey             String? /// private bucket object key
+  membershipStatus     MembershipStatus @default(ACTIVE) /// current value; history in MembershipStatusChange
+  activityStatus       ActivityStatus? /// current value; history in ActivityStatusChange
+  registryStatus       RegistryStatus   @default(DRAFT)
+  importBatchId        String?
+  importBatch          ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  createdById          String?
+  updatedById          String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  user                 User?
+  family               MemberFamily?
+  health               MemberHealthProfile?
+  emergencyContacts    EmergencyContact[]
+  addresses            MemberAddress[]
+  education            MemberEducation[]
+  employments          MemberEmployment[]
+  languages            MemberLanguage[]
+  hobbies              MemberHobby[]
+  documents            MemberDocument[]
+  unitMemberships      UnitMembership[]
+  groupMemberships     GroupMembership[]
+  assignments          OfficialAssignment[]
+  stageRecords         MemberStageRecord[]
+  rankRecords          RankRecord[]
+  degreeRecords        DegreeRecord[]
+  courseParticipations CourseParticipation[]
+  studyParticipations  StudyParticipation[]
+  woodBadges           WoodBadgeQualification[]
+  leadershipMemberships LeadershipMembership[]
+  externalPositions    ExternalPosition[]
+  tasks                ScoutingTask[]
+  activityChanges      ActivityStatusChange[]
+  membershipChanges    MembershipStatusChange[]
+  fieldResponses       MemberFieldResponse[]
+  sectionVerifications SectionVerification[]
+  customValues         CustomFieldValue[]
+
+  @@index([fullName])
+  @@index([civilRegistryNumber, civilRegistryPlace])
+  @@index([personalPhoneE164])
+  @@index([membershipStatus, activityStatus])
+}
+
+/// Section 1 family details (1:1). Kept apart so it can be restricted separately.
+model MemberFamily {
+  memberId         String  @id
+  member           Member  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  motherMaidenName String? /// اسم الأم الثلاثي قبل الزواج
+  fatherPhone      String?
+  fatherPhoneE164  String?
+  motherPhone      String?
+  motherPhoneE164  String?
+  updatedById      String?
+  updatedAt        DateTime @updatedAt
+}
+
+model EmergencyContact {
+  id           String   @id @default(cuid())
+  memberId     String
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fullName     String
+  relationship String
+  phone        String
+  phoneE164    String?
+  altPhone     String?
+  altPhoneE164 String?
+  notes        String   @default("")
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([memberId])
+}
+
+/// Section 5 (1:1). Readable only with the health permission; every read is audited.
+model MemberHealthProfile {
+  memberId               String     @id
+  member                 Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  bloodType              BloodType?
+  tripleVaccine          Answer     @default(NOT_PROVIDED)
+  polioVaccine           Answer     @default(NOT_PROVIDED)
+  otherVaccines          Answer     @default(NOT_PROVIDED)
+  chronicDiseases        Answer     @default(NOT_PROVIDED)
+  chronicDiseasesDetails String?
+  medicalGlasses         Answer     @default(NOT_PROVIDED)
+  medicalGlassesDetails  String?
+  surgery                Answer     @default(NOT_PROVIDED)
+  surgeryDetails         String?
+  regularMedication      Answer     @default(NOT_PROVIDED)
+  regularMedicationDetails String?
+  medicationAllergies    Answer     @default(NOT_PROVIDED)
+  medicationAllergiesDetails String?
+  updatedById            String?
+  updatedAt              DateTime   @updatedAt
+}
+
+model MemberAddress {
+  id            String       @id @default(cuid())
+  memberId      String
+  member        Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  governorateId String?
+  governorate   Governorate? @relation(fields: [governorateId], references: [id], onDelete: Restrict)
+  district      String?
+  neighborhood  String?
+  street        String?
+  building      String?
+  floor         String?
+  landline      String?
+  landlineE164  String?
+  addressType   String       @default("home")
+  isCurrent     Boolean      @default(true) /// one current address per member (partial unique index)
+  startDate     DateTime?    @db.Date
+  endDate       DateTime?    @db.Date
+  createdById   String?
+  createdAt     DateTime     @default(now())
+
+  @@index([memberId])
+  @@index([governorateId])
+}
+
+model MemberEducation {
+  id                  String             @id @default(cuid())
+  memberId            String
+  member              Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  institutionName     String
+  institutionTypeId   String?
+  institutionType     InstitutionType?   @relation(fields: [institutionTypeId], references: [id], onDelete: Restrict)
+  currentLevel        String? /// grade / year
+  specialization      String?
+  qualificationTypeId String?
+  qualificationType   QualificationType? @relation(fields: [qualificationTypeId], references: [id], onDelete: Restrict)
+  graduationStatus    String? /// studying | graduated | discontinued (to be confirmed)
+  graduationDate      DateTime?          @db.Date
+  startDate           DateTime?          @db.Date
+  isCurrent           Boolean            @default(false)
+  notes               String             @default("")
+  createdById         String?
+  createdAt           DateTime           @default(now())
+
+  @@index([memberId])
+}
+
+model MemberEmployment {
+  id              String    @id @default(cuid())
+  memberId        String
+  member          Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  isCurrent       Boolean   @default(true)
+  employerName    String
+  employerAddress String?
+  employerPhone   String?
+  jobTitleId      String?
+  jobTitle        JobTitle? @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  jobTitleOther   String?
+  jobCategory     String?
+  startDate       DateTime? @db.Date
+  endDate         DateTime? @db.Date
+  scheduleStart   DateTime? @db.Time
+  scheduleEnd     DateTime? @db.Time
+  scheduleNote    String?
+  workdays        Weekday[]
+  employmentType  String? /// "employment status" on the form — values to be confirmed
+  notes           String    @default("")
+  createdById     String?
+  createdAt       DateTime  @default(now())
+
+  @@index([memberId])
+}
+
+model MemberLanguage {
+  id          String   @id @default(cuid())
+  memberId    String
+  member      Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  languageId  String
+  language    Language @relation(fields: [languageId], references: [id], onDelete: Restrict)
+  customName  String   @default("") /// when the language is "Other"
+  proficiency String? /// optional: the form does not ask for it
+
+  @@unique([memberId, languageId, customName])
+}
+
+model MemberHobby {
+  id         String  @id @default(cuid())
+  memberId   String
+  member     Member  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  hobbyId    String?
+  hobby      Hobby?  @relation(fields: [hobbyId], references: [id], onDelete: Restrict)
+  customName String? /// CHECK: hobbyId or customName
+  notes      String  @default("")
+
+  @@index([memberId])
+}
+
+// ---------------------------------------------------------------------
+// Documents (private R2 bucket; metadata here, bytes in R2)
+// ---------------------------------------------------------------------
+
+enum DocumentCategory {
+  IDENTITY_BUNDLE /// identity card + civil extract + residence permit (one PDF, per the form)
+  SCOUTING_DEGREE
+  LEADERSHIP_DEGREE
+  TRAINING_CERTIFICATE
+  STUDY_CERTIFICATE
+  APPOINTMENT
+  MEDICAL
+  OTHER_OFFICIAL
+}
+
+enum Classification {
+  CONFIDENTIAL /// personal but not identity/health (certificates)
+  RESTRICTED /// identity and civil-registry documents
+  HEALTH /// medical documents
+}
+
+model MemberDocument {
+  id                 String             @id @default(cuid())
+  memberId           String
+  member             Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  category           DocumentCategory
+  classification     Classification
+  storageKey         String             @unique /// key in R2_PRIVATE_BUCKET; never a public URL
+  originalName       String
+  mimeType           String
+  sizeBytes          Int
+  sha256             String
+  issuedOn           DateTime?          @db.Date
+  expiresOn          DateTime?          @db.Date
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  verificationNote   String             @default("")
+  uploadedById       String?
+  uploadedAt         DateTime           @default(now())
+  supersededAt       DateTime? /// replaced by a newer scan; kept for history
+
+  rankRecords        RankRecord[]
+  degreeRecords      DegreeRecord[]
+  courseParticipations CourseParticipation[]
+  studyParticipations StudyParticipation[]
+  woodBadges         WoodBadgeQualification[]
+  leadershipMemberships LeadershipMembership[]
+  externalPositions  ExternalPosition[]
+  tasks              ScoutingTask[]
+  assignments        OfficialAssignment[]
+  customValues       CustomFieldValue[]
+
+  @@index([memberId, category])
+  @@index([verificationStatus])
+}
+
+// ---------------------------------------------------------------------
+// Organizational placement: one unit at a time, many groups in that unit,
+// assignments anchored on the right membership. History is never overwritten.
+// ---------------------------------------------------------------------
+
+model UnitMembership {
+  id               String            @id @default(cuid())
+  memberId         String
+  member           Member            @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  unitId           String
+  unitKind         String            @default("unit") /// CHECK = 'unit'; with (unitId, unitKind) the FK only accepts unit nodes
+  unit             OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  startDate        DateTime          @db.Date
+  endDate          DateTime?         @db.Date /// NULL = current; at most one current per member (partial unique)
+  endReason        String            @default("")
+  notes            String            @default("")
+  createdById      String?
+  createdAt        DateTime          @default(now())
+  endedById        String?
+  endedAt          DateTime?
+  groupMemberships GroupMembership[]
+  assignments      OfficialAssignment[]
+
+  @@unique([id, memberId, unitId])
+  @@unique([id, memberId])
+  @@index([unitId, endDate])
+  @@index([memberId, endDate])
+}
+
+model ScoutGroup {
+  id              String            @id @default(cuid())
+  unitId          String
+  unitKind        String            @default("unit")
+  unit            OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupTypeId     String?
+  groupType       GroupType?        @relation(fields: [groupTypeId], references: [id], onDelete: Restrict)
+  name            String
+  description     String            @default("")
+  isActive        Boolean           @default(true) /// archived groups keep their history
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  archivedAt      DateTime?
+  memberships     GroupMembership[]
+  roleAssignments RoleAssignment[]
+
+  @@unique([id, unitId])
+  @@index([unitId, isActive])
+}
+
+model GroupMembership {
+  id               String               @id @default(cuid())
+  memberId         String
+  member           Member               @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  unitId           String
+  groupId          String
+  /// The group must belong to the same unit as the membership period (composite FK).
+  group            ScoutGroup           @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  unitMembershipId String
+  /// Same member, same unit as the unit membership it hangs from (composite FK).
+  unitMembership   UnitMembership       @relation(fields: [unitMembershipId, memberId, unitId], references: [id, memberId, unitId], onDelete: Restrict, onUpdate: Restrict)
+  startDate        DateTime             @db.Date
+  endDate          DateTime?            @db.Date /// NULL = current; one current per (member, group)
+  endReason        String               @default("")
+  notes            String               @default("")
+  createdById      String?
+  createdAt        DateTime             @default(now())
+  endedById        String?
+  endedAt          DateTime?
+  assignments      OfficialAssignment[]
+
+  @@unique([id, memberId])
+  @@index([groupId, endDate])
+  @@index([memberId, endDate])
+}
+
+enum PositionCategory {
+  LEADERSHIP /// المهمة الكشفية القيادية
+  ADMINISTRATIVE /// المهمة الإدارية
+}
+
+enum PositionLevel {
+  GROUP
+  UNIT
+  TROOP
+}
+
+model Position {
+  id                  String               @id @default(cuid())
+  key                 String               @unique
+  titleAr             String
+  titleEn             String?
+  category            PositionCategory
+  level               PositionLevel
+  countsAsCouncilSeat Boolean              @default(false)
+  maxHolders          Int? /// per group / unit / troop at a time; null = no limit configured
+  order               Int                  @default(0)
+  isActive            Boolean              @default(true)
+  assignments         OfficialAssignment[]
+
+  @@unique([id, level])
+}
+
+/// An official appointment inside the troop. GROUP positions hang from a group
+/// membership, UNIT positions from a unit membership, TROOP positions from
+/// neither (CHECK constraint); a responsibility never creates a membership.
+model OfficialAssignment {
+  id                  String           @id @default(cuid())
+  memberId            String
+  member              Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  positionId          String
+  level               PositionLevel
+  position            Position         @relation(fields: [positionId, level], references: [id, level], onDelete: Restrict, onUpdate: Restrict)
+  unitMembershipId    String?
+  unitMembership      UnitMembership?  @relation(fields: [unitMembershipId], references: [id], onDelete: Restrict)
+  groupMembershipId   String?
+  groupMembership     GroupMembership? @relation(fields: [groupMembershipId], references: [id], onDelete: Restrict)
+  startDate           DateTime         @db.Date
+  endDate             DateTime?        @db.Date
+  endReason           String           @default("")
+  appointingAuthority String           @default("")
+  appointmentRef      String           @default("") /// decision / letter reference
+  documentId          String?
+  document            MemberDocument?  @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes               String           @default("")
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  endedById           String?
+  endedAt             DateTime?
+
+  @@index([positionId, endDate])
+  @@index([memberId, endDate])
+  @@index([groupMembershipId])
+  @@index([unitMembershipId])
+}
+
+// ---------------------------------------------------------------------
+// Scouting & leadership records (Sections 6 and 7)
+// ---------------------------------------------------------------------
+
+model MemberStageRecord {
+  id          String          @id @default(cuid())
+  memberId    String
+  member      Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  stageId     String
+  stage       StageDefinition @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  startDate   DateTime?       @db.Date
+  endDate     DateTime?       @db.Date
+  isCurrent   Boolean         @default(true) /// one current stage per member
+  notes       String          @default("")
+  createdById String?
+  createdAt   DateTime        @default(now())
+
+  @@index([memberId])
+}
+
+model RankRecord {
+  id                 String             @id @default(cuid())
+  memberId           String
+  member             Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  rankId             String
+  rank               Rank               @relation(fields: [rankId], references: [id], onDelete: Restrict)
+  stageId            String?
+  stage              StageDefinition?   @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  attainedOn         DateTime?          @db.Date
+  certificationRef   String             @default("")
+  documentId         String?
+  document           MemberDocument?    @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  notes              String             @default("")
+  createdById        String?
+  createdAt          DateTime           @default(now())
+
+  @@index([memberId])
+  @@index([rankId])
+}
+
+model DegreeRecord {
+  id                 String             @id @default(cuid())
+  memberId           String
+  member             Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  degreeTypeId       String
+  degreeType         DegreeType         @relation(fields: [degreeTypeId], references: [id], onDelete: Restrict)
+  stageId            String?
+  stage              StageDefinition?   @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  awardedOn          DateTime?          @db.Date
+  certificateRef     String             @default("")
+  issuingAuthority   String             @default("")
+  documentId         String?
+  document           MemberDocument?    @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  notes              String             @default("")
+  createdById        String?
+  createdAt          DateTime           @default(now())
+
+  @@index([memberId])
+  @@index([degreeTypeId])
+}
+
+/// A course run once (reusable: every participant points at the same row).
+model ScoutingCourse {
+  id             String                @id @default(cuid())
+  name           String
+  organizerLevel OrgLevel /// فوج | مفوضية | مفوضية عامة
+  organizerName  String                @default("")
+  leaderName     String                @default("")
+  location       String                @default("")
+  startDate      DateTime?             @db.Date
+  endDate        DateTime?             @db.Date
+  notes          String                @default("")
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  participations CourseParticipation[]
+
+  @@index([name])
+}
+
+model CourseParticipation {
+  id         String           @id @default(cuid())
+  courseId   String
+  course     ScoutingCourse   @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  memberId   String
+  member     Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  completion CompletionStatus @default(UNKNOWN)
+  documentId String?
+  document   MemberDocument?  @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes      String           @default("")
+  createdAt  DateTime         @default(now())
+
+  @@unique([courseId, memberId])
+}
+
+/// Leadership studies — kept apart from courses, as the form requires.
+enum StudyTrack {
+  COMMISSIONATE /// دراسات على صعيد مفوضية
+  GENERAL_COMMISSIONATE /// دراسات على صعيد مفوضية عامة
+  FEDERATION /// اتحاد كشاف لبنان (tracked separately)
+}
+
+model LeadershipStudy {
+  id                   String               @id @default(cuid())
+  name                 String
+  track                StudyTrack
+  leaderName           String               @default("")
+  trainerQualification String               @default("") /// federation studies
+  location             String               @default("")
+  startDate            DateTime?            @db.Date
+  endDate              DateTime?            @db.Date
+  notes                String               @default("")
+  createdById          String?
+  createdAt            DateTime             @default(now())
+  participations       StudyParticipation[]
+
+  @@index([track, name])
+}
+
+model StudyParticipation {
+  id         String                   @id @default(cuid())
+  studyId    String
+  study      LeadershipStudy          @relation(fields: [studyId], references: [id], onDelete: Restrict)
+  memberId   String
+  member     Member                   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  completion CompletionStatus         @default(UNKNOWN)
+  documentId String?
+  document   MemberDocument?          @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes      String                   @default("")
+  createdAt  DateTime                 @default(now())
+  woodBadges WoodBadgeQualification[]
+
+  @@unique([studyId, memberId])
+}
+
+model WoodBadgeQualification {
+  id                   String              @id @default(cuid())
+  memberId             String
+  member               Member              @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  levelId              String
+  level                WoodBadgeLevel      @relation(fields: [levelId], references: [id], onDelete: Restrict)
+  awardedOn            DateTime?           @db.Date
+  issuingAuthority     String              @default("")
+  studyParticipationId String?
+  studyParticipation   StudyParticipation? @relation(fields: [studyParticipationId], references: [id], onDelete: Restrict)
+  documentId           String?
+  document             MemberDocument?     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  verificationStatus   VerificationStatus  @default(PENDING)
+  verifiedById         String?
+  verifiedAt           DateTime?
+  createdById          String?
+  createdAt            DateTime            @default(now())
+
+  @@unique([memberId, levelId])
+}
+
+/// Membership of a leadership body (مجلس فوج، مفوضية منطقة…). Current and previous
+/// memberships are rows; "no membership" is simply no row.
+model LeadershipMembership {
+  id                  String          @id @default(cuid())
+  memberId            String
+  member              Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  bodyId              String
+  body                LeadershipBody  @relation(fields: [bodyId], references: [id], onDelete: Restrict)
+  isCurrent           Boolean /// explicit: imported history often has no end date
+  startDate           DateTime?       @db.Date
+  endDate             DateTime?       @db.Date
+  appointingAuthority String          @default("")
+  documentId          String?
+  document            MemberDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes               String          @default("")
+  createdById         String?
+  createdAt           DateTime        @default(now())
+
+  @@index([memberId, isCurrent])
+  @@index([bodyId, isCurrent])
+}
+
+/// Positions held outside the troop's own structure (e.g. «مناصب سابقة في المفوضية»,
+/// commissionate-level administrative roles). Documented, not managed, here.
+model ExternalPosition {
+  id                  String          @id @default(cuid())
+  memberId            String
+  member              Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  title               String
+  level               OrgLevel
+  bodyName            String          @default("")
+  isCurrent           Boolean         @default(false)
+  startDate           DateTime?       @db.Date
+  endDate             DateTime?       @db.Date
+  appointingAuthority String          @default("")
+  description         String          @default("")
+  documentId          String?
+  document            MemberDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes               String          @default("")
+  createdById         String?
+  createdAt           DateTime        @default(now())
+
+  @@index([memberId])
+}
+
+/// «المهام التي كلفت بها» — one-off tasks (secretary of a course, leader of a march…).
+model ScoutingTask {
+  id                  String          @id @default(cuid())
+  memberId            String
+  member              Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  title               String
+  description         String          @default("")
+  level               OrgLevel
+  location            String          @default("")
+  startDate           DateTime?       @db.Date
+  endDate             DateTime?       @db.Date
+  appointingAuthority String          @default("")
+  relatedActivity     String          @default("") /// becomes a link once the activities module exists
+  documentId          String?
+  document            MemberDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  notes               String          @default("")
+  createdById         String?
+  createdAt           DateTime        @default(now())
+
+  @@index([memberId])
+}
+
+model ActivityStatusChange {
+  id          String         @id @default(cuid())
+  memberId    String
+  member      Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromStatus  ActivityStatus?
+  toStatus    ActivityStatus
+  effectiveOn DateTime       @db.Date
+  reason      String         @default("")
+  changedById String?
+  changedAt   DateTime       @default(now())
+
+  @@index([memberId, changedAt])
+}
+
+model MembershipStatusChange {
+  id          String            @id @default(cuid())
+  memberId    String
+  member      Member            @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromStatus  MembershipStatus?
+  toStatus    MembershipStatus
+  effectiveOn DateTime          @db.Date
+  reason      String            @default("")
+  changedById String?
+  changedAt   DateTime          @default(now())
+
+  @@index([memberId, changedAt])
+}
+
+// ---------------------------------------------------------------------
+// Data quality, verification, import
+// ---------------------------------------------------------------------
+
+enum ResponseState {
+  UNKNOWN /// the person answered "unknown"
+  NOT_APPLICABLE /// the question does not apply
+}
+
+/// Sparse: only explicit non-answers. NULL value + no row = not answered.
+model MemberFieldResponse {
+  memberId      String
+  member        Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fieldKey      String /// stable FieldDefinition key, e.g. "member.placeOfBirth"
+  state         ResponseState
+  originalValue String? /// e.g. the literal "N.A." from an imported sheet, kept for traceability
+  recordedById  String?
+  recordedAt    DateTime      @default(now())
+
+  @@id([memberId, fieldKey])
+}
+
+enum SectionReviewStatus {
+  PENDING
+  VERIFIED
+  CHANGES_REQUESTED
+}
+
+model SectionVerification {
+  memberId        String
+  member          Member              @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sectionKey      String
+  status          SectionReviewStatus @default(PENDING)
+  schemaVersionId String? /// profile configuration the section was verified against
+  reviewedById    String?
+  reviewedAt      DateTime?
+  note            String              @default("")
+
+  @@id([memberId, sectionKey])
+}
+
+enum ImportStatus {
+  UPLOADED
+  MAPPED
+  VALIDATED
+  COMMITTED
+  ROLLED_BACK
+  FAILED
+}
+
+enum ImportRowStatus {
+  VALID
+  INVALID
+  POSSIBLE_DUPLICATE
+  MATCHED_EXISTING
+  IMPORTED
+  SKIPPED
+}
+
+model ImportBatch {
+  id          String       @id @default(cuid())
+  fileName    String
+  storageKey  String /// the uploaded sheet, in the private bucket
+  status      ImportStatus @default(UPLOADED)
+  /// Column → stable field key mapping. Validated against the field registry
+  /// before use (configuration, not member data).
+  mapping     Json?
+  rowCount    Int          @default(0)
+  createdById String?
+  createdAt   DateTime     @default(now())
+  committedAt DateTime?
+  rolledBackAt DateTime?
+  rows        ImportRow[]
+  members     Member[]
+}
+
+model ImportRow {
+  id           String          @id @default(cuid())
+  batchId      String
+  batch        ImportBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  rowNumber    Int
+  raw          Json /// the original row, preserved exactly
+  status       ImportRowStatus
+  errors       Json? /// validation messages per column
+  matchedMemberId String? /// duplicate candidate or the member created/updated
+  decidedById  String?
+  decidedAt    DateTime?
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+}
+
+// ---------------------------------------------------------------------
+// Configurable profile (form builder) — docs/platform/03-form-builder.md
+// ---------------------------------------------------------------------
+
+enum SchemaVersionStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+model ProfileSchemaVersion {
+  id            String              @id @default(cuid())
+  number        Int                 @unique
+  status        SchemaVersionStatus @default(DRAFT) /// one DRAFT and one PUBLISHED at a time (partial unique)
+  notes         String              @default("")
+  createdById   String?
+  createdAt     DateTime            @default(now())
+  publishedById String?
+  publishedAt   DateTime?
+  sections      SectionVersion[]
+  fields        FieldVersion[]
+  options       OptionVersion[]
+  conditions    FieldCondition[]
+  accessRules   FieldAccessRule[]
+}
+
+/// Stable identity of a section; its labels/order live in SectionVersion.
+model ProfileSection {
+  id       String           @id @default(cuid())
+  key      String           @unique
+  isCore   Boolean          @default(false) /// the eight official sections: can't be deleted
+  versions SectionVersion[]
+  fields   FieldVersion[]
+}
+
+model SectionVersion {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  sectionId       String
+  section         ProfileSection       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  labelAr         String
+  labelEn         String?
+  descriptionAr   String               @default("")
+  descriptionEn   String               @default("")
+  order           Int                  @default(0)
+  isEnabled       Boolean              @default(true)
+
+  @@unique([schemaVersionId, sectionId])
+}
+
+enum FieldSource {
+  CORE /// bound to a typed column/entity; type and binding are locked
+  CUSTOM /// stored in CustomFieldValue
+}
+
+enum FieldDataType {
+  TEXT
+  LONG_TEXT
+  INTEGER
+  DECIMAL
+  DATE
+  DATETIME
+  PHONE
+  EMAIL
+  URL
+  ANSWER /// yes / no / unknown / not provided
+  SINGLE_SELECT
+  MULTI_SELECT
+  FILE
+}
+
+enum Sensitivity {
+  GENERAL
+  PERSONAL
+  RESTRICTED
+  HEALTH
+}
+
+/// Stable identity of a field: key and data type never change once values exist.
+model FieldDefinition {
+  id               String            @id @default(cuid())
+  key              String            @unique
+  source           FieldSource
+  dataType         FieldDataType
+  coreBinding      String? /// CORE only, e.g. "Member.placeOfBirth"
+  sensitivityFloor Sensitivity       @default(GENERAL) /// minimum; form admins can raise, never lower
+  lockedRequired   Boolean           @default(false) /// required by the domain (e.g. full name)
+  createdAt        DateTime          @default(now())
+  archivedAt       DateTime?
+  versions         FieldVersion[]
+  options          FieldOption[]
+  values           CustomFieldValue[]
+  conditions       FieldCondition[]  @relation("ConditionTarget")
+  dependents       FieldCondition[]  @relation("ConditionSource")
+  accessRules      FieldAccessRule[]
+}
+
+model FieldVersion {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId         String
+  field           FieldDefinition      @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  sectionId       String
+  section         ProfileSection       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  labelAr         String
+  labelEn         String?
+  helpAr          String               @default("")
+  helpEn          String               @default("")
+  order           Int                  @default(0)
+  isEnabled       Boolean              @default(true)
+  isRequired      Boolean              @default(false)
+  /// Whether an explicit "unknown" / "not applicable" answer satisfies "required".
+  allowUnknown       Boolean           @default(false)
+  allowNotApplicable Boolean           @default(false)
+  displayAs       String? /// e.g. "radio" or "checkboxes" for selects
+  defaultValue    String?
+  minNumber       Decimal?
+  maxNumber       Decimal?
+  minLength       Int?
+  maxLength       Int?
+  sensitivity     Sensitivity          @default(GENERAL)
+  isExportable    Boolean              @default(true)
+
+  @@unique([schemaVersionId, fieldId])
+}
+
+model FieldOption {
+  id       String          @id @default(cuid())
+  fieldId  String
+  field    FieldDefinition @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  key      String
+  versions OptionVersion[]
+  selected CustomFieldValueOption[]
+  dependents FieldCondition[]
+
+  @@unique([fieldId, key])
+}
+
+model OptionVersion {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  optionId        String
+  option          FieldOption          @relation(fields: [optionId], references: [id], onDelete: Restrict)
+  labelAr         String
+  labelEn         String?
+  order           Int                  @default(0)
+  isActive        Boolean              @default(true)
+
+  @@unique([schemaVersionId, optionId])
+}
+
+enum ConditionOperator {
+  EQUALS
+  NOT_EQUALS
+  IN
+  IS_ANSWERED
+  IS_YES
+  IS_NO
+}
+
+/// Show `field` only when ALL its conditions hold. Relational (not JSON) so the
+/// impact of changing a field ("what depends on it?") is a simple query.
+model FieldCondition {
+  id               String               @id @default(cuid())
+  schemaVersionId  String
+  schemaVersion    ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId          String
+  field            FieldDefinition      @relation("ConditionTarget", fields: [fieldId], references: [id], onDelete: Restrict)
+  dependsOnFieldId String
+  dependsOn        FieldDefinition      @relation("ConditionSource", fields: [dependsOnFieldId], references: [id], onDelete: Restrict)
+  operator         ConditionOperator
+  optionId         String?
+  option           FieldOption?         @relation(fields: [optionId], references: [id], onDelete: Restrict)
+  valueText        String?
+
+  @@index([schemaVersionId, fieldId])
+}
+
+enum FieldAccess {
+  VIEW
+  EDIT
+}
+
+/// Optional allow-list per field: if any rule exists, only these roles may view /
+/// edit it — on top of (never instead of) the permission its sensitivity requires.
+model FieldAccessRule {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId         String
+  field           FieldDefinition      @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  roleId          String
+  access          FieldAccess
+
+  @@unique([schemaVersionId, fieldId, roleId, access])
+}
+
+/// One typed value per (member, custom field). At most one value column is set
+/// (CHECK in proposed-integrity.sql); the service checks it matches the field's data type.
+model CustomFieldValue {
+  id            String                   @id @default(cuid())
+  memberId      String
+  member        Member                   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fieldId       String
+  field         FieldDefinition          @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  valueText     String?
+  valueNumber   Decimal?
+  valueDate     DateTime?                @db.Date
+  valueDateTime DateTime?
+  valueAnswer   Answer?
+  documentId    String?
+  document      MemberDocument?          @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  updatedById   String?
+  updatedAt     DateTime                 @updatedAt
+  options       CustomFieldValueOption[]
+
+  @@unique([memberId, fieldId])
+}
+
+model CustomFieldValueOption {
+  valueId  String
+  value    CustomFieldValue @relation(fields: [valueId], references: [id], onDelete: Cascade)
+  optionId String
+  option   FieldOption      @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@id([valueId, optionId])
+}
