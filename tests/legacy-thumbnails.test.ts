@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { legacyThumbPath, thumbUrl } from "@/lib/image-url";
-import { isOwnStorageUrl, storagePathsToRemove } from "@/lib/supabase-storage";
+import { isOwnStorageUrl, storagePathsToRemove } from "@/lib/storage";
 
 // tests/setup.cjs points the site at this Supabase project and bucket.
 const ORIGIN = "https://example-project.supabase.co";

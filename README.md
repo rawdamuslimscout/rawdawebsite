@@ -1,7 +1,9 @@
 # فوج روضة الفيحاء — Rawda Al Fayhaa Scout Group
 
 Official website. Next.js (App Router) + TypeScript + Tailwind CSS, RTL-first Arabic,
-with a Prisma/Postgres (Supabase) backend and an admin panel for editing content.
+with a Prisma/Postgres (Supabase) backend, Cloudflare R2 for uploads, and an admin
+panel for editing content. The planned scouting management system (member registry,
+units, appointments…) is designed in [docs/platform/](docs/platform/README.md).
 
 The package manager is **pnpm** (pinned via `packageManager` in `package.json`;
 `corepack enable` picks the right version). Don't use `npm install` — there is no
@@ -30,15 +32,17 @@ needs internet access to download Prisma's query-engine binary the first time.
 2. `cp .env.example .env` and fill in:
    - `DATABASE_URL` — the **pooled** connection (port 6543, `pgbouncer=true`) — used by the running app.
    - `DIRECT_URL` — the **direct** connection (port 5432) — used only by migrations and the seed.
-   - `SESSION_SECRET` — a random string of at least 32 characters (`openssl rand -hex 32`) that signs the admin login cookie.
-   - `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL (also used to allow Storage URLs in the CSP).
-   - `SUPABASE_SERVICE_ROLE_KEY` — the server-only service-role key; never expose it to the browser.
-   - `SUPABASE_STORAGE_BUCKET` — optional bucket name, defaulting to `uploads`.
+   - `NEXTAUTH_SECRET` — a random string of at least 32 characters (`openssl rand -hex 32`) that signs the admin session.
+   - `NEXTAUTH_URL` — `http://localhost:3000` locally; the canonical site URL in Vercel Production (unset on Preview).
+   - `R2_*` and `NEXT_PUBLIC_R2_PUBLIC_URL` — Cloudflare R2 buckets and token for uploads
+     (setup: [docs/platform/05-storage-r2.md](docs/platform/05-storage-r2.md)).
+   - `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_STORAGE_BUCKET` — only while old uploads still
+     live in Supabase Storage, so their URLs keep displaying.
    - `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` — the admin login the seed creates
      (pick a non-obvious username, not `admin`).
-3. In Supabase Storage, create a public bucket named `uploads` (or use the value of
-   `SUPABASE_STORAGE_BUCKET`). Admin uploads are stored under resource folders and
-   their public URLs are saved in the database.
+3. Create the R2 buckets, custom domain, CORS rule and API token as described in
+   [05-storage-r2.md](docs/platform/05-storage-r2.md). Admin uploads are stored under
+   resource folders in the public bucket and their URLs are saved in the database.
 4. Apply the migrations and seed the structural content:
    ```bash
    pnpm prisma migrate deploy
@@ -67,7 +71,8 @@ them, then check **Supabase Dashboard → Advisors → Security**. Don't run
 
 ## Admin panel
 
-Go to **`/admin`** and log in with the admin username/password. From there you can
+Go to **`/admin`** (you are sent to **`/login`** first) and sign in with the admin
+username/password. From there you can
 edit every piece of content on the site: site settings (name, tagline, contact
 info, «عن الفوج» photos), stats, scout stages and their leaders, activities,
 events, camps, the activities **map** (places), milestones, values, news, gallery
@@ -78,9 +83,21 @@ redeploy needed.
 
 Editing uses Next.js **server actions** (`src/app/admin/(protected)/**/actions.ts`)
 that check the session, validate input, write to the database, record an audit
-log entry and revalidate the affected pages. Uploaded images and files go to
-Supabase Storage; files that an item no longer uses are removed from the bucket
-(best effort) when the item is deleted or the file is replaced.
+log entry and revalidate the affected pages. Uploaded images and files go to the
+public Cloudflare R2 bucket; files that an item no longer uses are removed from the
+bucket (best effort) when the item is deleted or the file is replaced. Files still in
+the old Supabase bucket are left alone until they are moved with
+`pnpm storage:migrate-to-r2` ([05-storage-r2.md](docs/platform/05-storage-r2.md) §6).
+
+## Tests
+
+```bash
+pnpm test               # unit tests; never touch a real database, bucket or secret
+TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/rawda_test pnpm test:integration
+```
+
+Integration tests wipe and rebuild the given database from `prisma/migrations`; the
+runner refuses anything that is not local or whose name doesn't end in `_test`.
 
 ### Resetting the admin password
 
@@ -114,6 +131,12 @@ the purple linework stays legible on dark sections (navbar, footer).
 ## Structure
 
 ```
+docs/
+  platform/                 # design of the scouting management system + R2 runbook
+  operations-runbook.md     # backups, environments, migrations
+scripts/
+  migrate-storage-to-r2.ts  # one-time move of uploads from Supabase Storage to R2
+  test-integration.mjs      # `pnpm test:integration` (local *_test database only)
 prisma/
   schema.prisma             # every content table + Admin / AuditLog / RateLimit
   migrations/               # applied with `prisma migrate deploy`
@@ -122,8 +145,9 @@ prisma/
 src/
   app/
     (site)/         # public pages (home, blog, library, join, faq, structure)
-    admin/          # login, dashboard, generic resource pages + server actions
-    api/            # public read route (/api/[resource]) + login/logout
+    (auth)/login/   # sign-in page (NextAuth credentials)
+    admin/          # dashboard, generic resource pages + server actions
+    api/            # public read route (/api/[resource]) + NextAuth (/api/auth/*)
   components/
     layout/         # Navbar, Footer
     home/           # one component per homepage section
@@ -132,21 +156,26 @@ src/
   lib/
     data*.ts        # database reads used by the pages
     prisma.ts       # Prisma client singleton
-    session.ts      # signed-cookie admin session (HMAC, no extra auth lib)
+    auth-options.ts # NextAuth configuration (credentials, JWT session, rate limits, audit)
+    session.ts      # server-side session check against the database (revocation)
     password.ts     # scrypt password hashing
     rate-limit.ts   # Postgres-backed rate limiting (login, uploads)
-    supabase-storage.ts # validated uploads + cleanup in Supabase Storage
+    r2.ts           # signed requests to Cloudflare R2 (put, delete, presigned GET)
+    storage.ts      # validated uploads + cleanup (R2; recognises legacy Supabase URLs)
     admin-resources.ts  # registry driving the generic admin UI
   data/content.ts   # seed source for structural content
 ```
 
 ## Security notes
 
-- Admin sessions are a signed HTTP-only cookie (HMAC with `SESSION_SECRET`).
-  Middleware checks the signature and expiry; every admin page, layout and server
-  action then re-checks the session against the database (so logout and password
-  resets revoke old cookies).
+- Admin sign-in uses NextAuth.js: an encrypted HTTP-only `__Host-` cookie
+  (SameSite=strict, 8 hours, signed with `NEXTAUTH_SECRET`). Middleware only keeps
+  anonymous visitors out of `/admin`; every admin page, layout and server action
+  re-checks the session against the database, so signing out and password resets
+  revoke every old cookie (session version).
 - Login is rate limited per IP, per username+IP, and with a higher per-username
   backstop, so guessing stays bounded without letting anyone lock the admin out.
-- A Content-Security-Policy limits remote content to this site, Supabase Storage
-  and OpenStreetMap.
+- A Content-Security-Policy limits remote content to this site, the R2 public
+  domain (plus the legacy Supabase bucket until migrated) and OpenStreetMap.
+- Member documents (registry, planned) go to a private R2 bucket and are only ever
+  served through short-lived presigned links after a permission check.

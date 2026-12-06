@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionAdminId } from "@/lib/session";
+import { LOGIN_PATH } from "@/lib/session-constants";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import ToastProvider from "./ToastProvider";
 import AdminNav from "./AdminNav";
@@ -15,7 +16,7 @@ export default async function AdminLayout({
   const adminId = await getSessionAdminId();
 
   if (!adminId) {
-    redirect("/admin/login");
+    redirect(LOGIN_PATH);
   }
 
   const resources = Object.values(resourceRegistry)

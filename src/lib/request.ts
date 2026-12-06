@@ -7,7 +7,12 @@ import { SITE_HOST } from "@/lib/site";
  * client-controlled, so XFF is only the fallback for other hosts / local dev.
  */
 export function getClientIp(req: Pick<NextRequest, "headers">): string {
-  const first = (name: string) => req.headers.get(name)?.split(",")[0]?.trim() || "";
+  return clientIpFromHeaders((name) => req.headers.get(name) ?? undefined);
+}
+
+/** Same as getClientIp, for header sources that aren't a Headers object (NextAuth's authorize). */
+export function clientIpFromHeaders(get: (name: string) => string | undefined): string {
+  const first = (name: string) => get(name)?.split(",")[0]?.trim() || "";
   const ip =
     first("x-real-ip") || first("x-vercel-forwarded-for") || first("x-forwarded-for") || "unknown";
   return ip.slice(0, 64);

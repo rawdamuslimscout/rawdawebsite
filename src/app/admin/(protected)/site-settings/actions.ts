@@ -7,7 +7,7 @@ import { friendlyMessage } from "@/lib/errors";
 import { safeHref } from "@/lib/safe-url";
 import { audit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
-import { isOwnStorageUrl, removeFromStorage, uploadToStorage } from "@/lib/supabase-storage";
+import { isOwnStorageUrl, removeFromStorage, uploadToStorage } from "@/lib/storage";
 import { parseStringArray } from "@/lib/json";
 import { ABOUT_PHOTO_MAX } from "@/lib/home-photos";
 

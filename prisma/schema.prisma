@@ -251,6 +251,9 @@ model JoinSchedule {
   day      String // e.g. "السبت"
   time     String // e.g. "٣:٠٠ – ٥:٠٠ م"
   location String
+  /// Legacy column created by the first migration and never removed. Declared
+  /// here only so a future `migrate dev` doesn't generate a destructive DROP COLUMN.
+  leaders  Int    @default(1)
   order    Int    @default(0)
 }
 

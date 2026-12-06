@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isOwnStorageUrl } from "@/lib/supabase-storage";
+import { isOwnStorageUrl } from "@/lib/storage";
 import { getClientIp } from "@/lib/request";
 
 const base = "https://example-project.supabase.co/storage/v1/object/public/uploads";

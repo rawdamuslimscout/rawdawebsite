@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { LogOut, Loader2 } from "lucide-react";
 import { useToast } from "./ToastProvider";
 
@@ -13,9 +14,9 @@ export default function LogoutButton({ compact = false }: { compact?: boolean })
   async function handleLogout() {
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/logout", { method: "POST" });
-      if (!res.ok) throw new Error("تعذّر تسجيل الخروج");
-      router.push("/admin/login");
+      // NextAuth clears the cookie; its signOut event revokes every session of the account.
+      await signOut({ redirect: false });
+      router.replace("/login");
       router.refresh();
     } catch {
       showError("تعذّر تسجيل الخروج. تحقق من اتصالك وحاول مجددًا.");
