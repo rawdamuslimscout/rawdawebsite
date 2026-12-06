@@ -91,6 +91,26 @@ async function toBytes(body: Blob | ArrayBuffer | Uint8Array): Promise<Uint8Arra
   throw new Error("Unsupported upload body");
 }
 
+/** Same policy as the client (retries: 2): retry network errors, 5xx and 429 with a short backoff. */
+const RETRIES = 2;
+async function withRetries(send: () => Promise<Response>): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const retryLater = () => new Promise((r) => setTimeout(r, 50 * 2 ** attempt + Math.random() * 50));
+    try {
+      const res = await send();
+      if (attempt < RETRIES && (res.status >= 500 || res.status === 429)) {
+        await res.body?.cancel().catch(() => {});
+        await retryLater();
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (attempt >= RETRIES) throw err;
+      await retryLater();
+    }
+  }
+}
+
 export async function putObject(
   bucket: R2Bucket,
   key: string,
@@ -101,11 +121,13 @@ export async function putObject(
   const headers: Record<string, string> = { "Content-Type": options.contentType };
   if (options.cacheControl) headers["Cache-Control"] = options.cacheControl;
   if (options.contentDisposition) headers["Content-Disposition"] = options.contentDisposition;
-  const res = await config.client.fetch(objectUrl(config, bucket, key), {
-    method: "PUT",
-    headers,
-    body: await toBytes(body),
-  });
+  const bytes = await toBytes(body);
+  // Sign, then send the bytes ourselves as fetch(url, options). Inside a Next.js
+  // app, fetch is patched: given a Request object (what client.fetch passes), it
+  // rebuilds it from request.body, a stream without a length, and R2 refuses
+  // that with 411 MissingContentLength. A plain byte array keeps its length.
+  const signed = await config.client.sign(objectUrl(config, bucket, key), { method: "PUT", headers, body: bytes });
+  const res = await withRetries(() => fetch(signed.url, { method: "PUT", headers: signed.headers, body: bytes }));
   if (!res.ok) {
     throw new Error(`R2 PUT failed (${res.status}) ${(await res.text().catch(() => "")).slice(0, 200)}`);
   }

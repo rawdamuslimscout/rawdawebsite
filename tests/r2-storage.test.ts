@@ -164,3 +164,17 @@ test("uploads are sent as bytes with a length, even when the file object comes f
   await putObject("public", "gallery/x.jpg", foreignFile as unknown as Blob, { contentType: "image/jpeg" });
   assert.deepEqual(sent, bytes);
 });
+
+test("uploads keep their length under Next.js's patched fetch, which rebuilds Request objects from their body stream", async () => {
+  // What next/dist/server/lib/patch-fetch.js does with fetch(request): it builds a
+  // new Request from request.body (a stream, no length). R2 answers 411 to that.
+  const seen: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = input instanceof Request ? input.body : init?.body;
+    const hasLength = body instanceof Uint8Array || body instanceof ArrayBuffer || typeof body === "string";
+    seen.push(hasLength ? "sent with length" : "streamed without length");
+    return new Response(null, { status: hasLength ? 200 : 411 });
+  }) as typeof fetch;
+  await putObject("public", "gallery/y.jpg", new Uint8Array([1, 2, 3]), { contentType: "image/jpeg" });
+  assert.deepEqual(seen, ["sent with length"]);
+});
