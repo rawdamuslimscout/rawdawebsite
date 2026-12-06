@@ -14,14 +14,22 @@ Placeholders used below (set them in your shell; do not commit them):
 |---|---|
 | `PROD_DIRECT_URL` | Production Postgres, **session** connection (port 5432) from Supabase → Connect |
 | `DEV_DIRECT_URL` | The development project's session connection (port 5432) |
-| `PROD_SUPABASE_URL`, `PROD_SERVICE_ROLE_KEY` | Production project URL and service-role key (Storage backup only) |
-| `DEV_SUPABASE_URL`, `DEV_SERVICE_ROLE_KEY` | Development project URL and service-role key |
+| `PROD_SUPABASE_URL`, `PROD_SERVICE_ROLE_KEY` | Production project URL and service-role key: only for backing up the **legacy** Supabase Storage bucket (§1b) until its files are moved to R2. The app no longer uses the key |
 
 ---
 
-## 1. Back up production (database + Storage) — do this first, then weekly
+## 1. Back up production (database + files) — do this first, then weekly
 
 Supabase Free has **no automatic backups and no point-in-time recovery**. Until you do this, a mistake cannot be undone.
+
+### Easiest: one command
+
+```sh
+pnpm backup:production              # → ../rawda-backups/<date>/ next to the project folder
+pnpm backup:production D:\backups   # or any folder outside the project
+```
+
+Read-only. It dumps the database (`database.dump` + readable `database.sql`, checked by reading the dump back) and downloads every file of the legacy Supabase bucket (`storage-uploads/`), using `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from `.env` or the shell. If the local `pg_dump` is older than the server, it uses Docker instead: open Docker Desktop first. Re-running on the same day resumes the file download. Then do §1c. Sections 1a and 1b below are the manual equivalent.
 
 ### 1a. Database
 
@@ -37,15 +45,17 @@ pg_dump "$PROD_DIRECT_URL" --schema=public --no-owner --no-privileges \
 ```
 
 - `--schema=public` covers every app table **including `_prisma_migrations`** (migration history travels with the backup).
-- Supabase-managed schemas (`auth`, `storage`, …) are not needed: the app does not use Supabase Auth, and Storage files are backed up separately below.
+- Supabase-managed schemas (`auth`, `storage`, …) are not needed: the app does not use Supabase Auth, and files are backed up separately below.
 - Read-only: `pg_dump` takes a consistent snapshot and changes nothing.
 
-### 1b. Storage (the `uploads` bucket, ~145 files, ~43 MB today)
+### 1b. Files
 
-Any tool that can list and download a Supabase bucket works (Supabase CLI `supabase storage cp -r --experimental`, or the dashboard for a one-off). A minimal read-only Node script, run from the project folder (it uses `@supabase/supabase-js`, already a dependency):
+**Cloudflare R2** (uploads since the move to R2, and member documents later): weekly `rclone copy` with a read-only token, as described in [platform/05-storage-r2.md](platform/05-storage-r2.md) §7. The private bucket holds confidential documents: its backup goes on an encrypted disk only.
+
+**Legacy Supabase Storage** (the `uploads` bucket, ~145 files, ~43 MB): back it up once before running `pnpm storage:migrate-to-r2`, and keep that copy until the old bucket is deleted. Any tool that can list and download a Supabase bucket works (Supabase CLI `supabase storage cp -r --experimental`, or the dashboard for a one-off). A minimal read-only Node script; `@supabase/supabase-js` is no longer a dependency of the site, so run it in a separate empty folder after `npm init -y && npm i @supabase/supabase-js`:
 
 ```js
-// save as backup-storage.mjs OUTSIDE the repo, run: node backup-storage.mjs <targetDir>
+// save as backup-storage.mjs in that folder (OUTSIDE the repo), run: node backup-storage.mjs <targetDir>
 import { createClient } from "@supabase/supabase-js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -89,7 +99,7 @@ Then check:
 1. `DATABASE_URL="$DEV_DIRECT_URL" DIRECT_URL="$DEV_DIRECT_URL" pnpm prisma migrate status` → *Database schema is up to date*.
 2. Row counts match production for a few tables (Supabase → Table editor, or `select count(*)` in both).
 3. Run the site locally against the dev project (section 3) and open `/`, `/structure`, `/faq`, `/news`.
-4. Optional: upload the Storage backup to the dev project's `uploads` bucket. Note: the restored rows still contain **production** image URLs, so the dev site shows production images (read-only) until the files and URLs are moved. The admin panel only deletes files that belong to the bucket configured in `.env`, so a dev admin can't delete production files.
+4. The restored rows still contain **production** file URLs, so the dev site shows production images (read-only). The admin panel only deletes files in the R2 bucket configured in `.env` (and never deletes legacy Supabase files), so a dev admin can't delete production files as long as `.env` names the **dev** buckets.
 
 ---
 
@@ -98,12 +108,13 @@ Then check:
 Today the local `.env` points at the production project: saving in the local admin panel edits the live site, and `prisma migrate dev` could offer to **reset** it.
 
 1. Supabase dashboard → New project (Free allows 2 active projects), same region (eu-central-1) as production.
-2. In the new project: Storage → New bucket `uploads`, **Public**.
+2. Create the **dev** R2 buckets and a dev-only token ([platform/05-storage-r2.md](platform/05-storage-r2.md) §1 and §4).
 3. Restore the latest backup into it (section 2) — or start empty: `DATABASE_URL=... DIRECT_URL=... pnpm prisma migrate deploy`, then `pnpm db:seed` (the working-tree seed is create-only).
 4. Rewrite the local `.env` with the **dev** values only (see `.env.example`):
    - `DATABASE_URL` = dev pooled (port 6543, `?pgbouncer=true`), `DIRECT_URL` = dev session (port 5432)
-   - `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` = dev project
-   - a **new** `SESSION_SECRET` (`openssl rand -hex 32`), and a dev-only admin password
+   - `R2_*` and `NEXT_PUBLIC_R2_PUBLIC_URL` = the **dev** buckets and token
+   - `NEXT_PUBLIC_SUPABASE_URL` = the production project URL only while old uploads still live there (lets restored rows display their images; nothing writes to it)
+   - a **new** `NEXTAUTH_SECRET` (`openssl rand -hex 32`), `NEXTAUTH_URL=http://localhost:3000`, and a dev-only admin password
 5. Move the production values to a password manager. They stay set in Vercel → Settings → Environment Variables (Production).
 6. Optional but recommended: in Vercel, give **Preview** deployments the dev project's variables, so preview builds never touch production.
 

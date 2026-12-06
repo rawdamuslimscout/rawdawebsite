@@ -19,7 +19,7 @@ import {
   isOwnStorageUrl,
   removeFromStorage,
   uploadToStorage,
-} from "@/lib/supabase-storage";
+} from "@/lib/storage";
 import { friendlyMessage } from "@/lib/errors";
 import { validateResourceWrite } from "@/lib/resource-hooks";
 import { rateLimit } from "@/lib/rate-limit";

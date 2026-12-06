@@ -31,8 +31,30 @@ export function legacyThumbPath(pathInBucket: string): string | null {
   return m ? `${m[1]}/${m[2]}.thumb.jpg` : null;
 }
 
-/** "<this site's Supabase origin>/storage/v1/object/public/", or "" when not configured. */
-function ownPublicStoragePrefix(): string {
+/**
+ * Public base URL of the Cloudflare R2 bucket that holds the site's public
+ * uploads, with a trailing slash ("https://media.example.org/"), or "" when not
+ * configured. Objects live at "<base><folder>/<file>" (no bucket segment: a
+ * custom domain or r2.dev URL is bound to exactly one bucket).
+ */
+export function r2PublicBase(): string {
+  const raw = (process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.search || url.hash) return "";
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}/`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Legacy: "<Supabase origin>/storage/v1/object/public/", where uploads were
+ * stored before the move to R2. Kept so already-saved URLs keep displaying
+ * until scripts/migrate-storage-to-r2.ts has copied and rewritten them.
+ */
+export function legacySupabasePublicPrefix(): string {
   try {
     return `${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin}/storage/v1/object/public/`;
   } catch {
@@ -40,28 +62,51 @@ function ownPublicStoragePrefix(): string {
   }
 }
 
+/** Where a URL points inside one of this site's public storage locations. */
+export type StorageLocation = {
+  provider: "r2" | "supabase-legacy";
+  /** Everything before the object path, ending in "/". */
+  base: string;
+  /** Object path inside the bucket (still URL-encoded, not validated). */
+  path: string;
+  /** Legacy only: the Supabase bucket name. */
+  bucket?: string;
+};
+
+/** Splits one of our public storage URLs into base + object path; null for anything else. */
+export function locateStorageUrl(url: string): StorageLocation | null {
+  if (typeof url !== "string" || !url) return null;
+  const r2 = r2PublicBase();
+  if (r2 && url.startsWith(r2)) return { provider: "r2", base: r2, path: url.slice(r2.length) };
+  const legacy = legacySupabasePublicPrefix();
+  if (legacy && url.startsWith(legacy)) {
+    const rest = url.slice(legacy.length); // "<bucket>/<path>"
+    const slash = rest.indexOf("/");
+    const bucket = rest.slice(0, slash);
+    if (slash <= 0 || !/^[a-z0-9-]+$/i.test(bucket)) return null;
+    return { provider: "supabase-legacy", base: `${legacy}${bucket}/`, path: rest.slice(slash + 1), bucket };
+  }
+  return null;
+}
+
 /** The small version of an uploaded image, or the URL itself if it has none. */
 export function thumbUrl(url: string): string {
   if (FULL_IMAGE.test(url)) return url.replace(FULL_IMAGE, "/$1/thumb.jpg");
-  // Legacy single-file images: only on this site's own Storage, never elsewhere.
-  const prefix = ownPublicStoragePrefix();
-  if (!prefix || !url.startsWith(prefix)) return url;
-  const rest = url.slice(prefix.length); // "<bucket>/<folder>/<name>.<ext>"
-  const slash = rest.indexOf("/");
-  if (slash <= 0 || !/^[a-z0-9-]+$/i.test(rest.slice(0, slash))) return url;
-  const thumb = legacyThumbPath(rest.slice(slash + 1));
-  return thumb ? `${prefix}${rest.slice(0, slash + 1)}${thumb}` : url;
+  // Legacy single-file images: only on this site's own storage, never elsewhere.
+  const location = locateStorageUrl(url);
+  if (!location) return url;
+  const thumb = legacyThumbPath(location.path);
+  return thumb ? `${location.base}${thumb}` : url;
 }
 
 /**
  * `url` resized and re-encoded by the Next.js image optimizer, which caches the
- * result, so Supabase serves each file about once instead of once per visitor.
- * Only for this site's own Storage (the host allowed in next.config.js); any
+ * result, so storage serves each file about once instead of once per visitor.
+ * Only for this site's own storage (the hosts allowed in next.config.js); any
  * other URL is returned unchanged. `width` must be one of Next's image sizes.
  */
 export function optimizedImageUrl(url: string, width: number): string {
-  const prefix = ownPublicStoragePrefix();
-  if (!prefix || !url.startsWith(prefix)) return url;
+  if (!locateStorageUrl(url)) return url;
   return `/_next/image?url=${encodeURIComponent(url)}&w=${width}&q=75`;
 }
 

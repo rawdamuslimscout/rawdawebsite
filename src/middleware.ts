@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/session-constants";
+import { getToken } from "next-auth/jwt";
+import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE } from "@/lib/session-constants";
 import { ONEDRIVE_FRAME_ORIGINS } from "@/lib/onedrive";
 
-// Uploaded images/files are served from Supabase Storage (public bucket).
-const SUPABASE_ORIGIN = (() => {
+const originOf = (value: string | undefined) => {
   try {
-    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").origin;
+    const url = new URL(value || "");
+    return url.protocol === "https:" ? url.origin : "";
   } catch {
     return "";
   }
-})();
+};
+// Uploaded images/files are served from the Cloudflare R2 public bucket, plus
+// the legacy Supabase Storage bucket until its files are migrated to R2.
+const R2_PUBLIC_ORIGIN = originOf(process.env.NEXT_PUBLIC_R2_PUBLIC_URL);
+const SUPABASE_ORIGIN = originOf(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const STORAGE = [R2_PUBLIC_ORIGIN, SUPABASE_ORIGIN];
 // Map tiles (LeafletMap / LocationPickerMap) and place search (LocationPicker).
 const OSM_TILES = "https://tile.openstreetmap.org";
 const OSM_SEARCH = "https://nominatim.openstreetmap.org";
@@ -21,7 +27,7 @@ const src = (...hosts: string[]) => hosts.filter(Boolean).join(" ");
  * Scripts keep 'unsafe-inline': Next.js emits inline bootstrap scripts, and the
  * public pages are statically rendered / ISR, so a per-request nonce would force
  * every page to render dynamically. Remote content is limited to our own origin,
- * Supabase Storage and OpenStreetMap, plus OneDrive's viewer as a frame only
+ * our public storage (R2, legacy Supabase) and OpenStreetMap, plus OneDrive's viewer as a frame only
  * (library previews); framing, plugins, base tag and form targets are locked down.
  */
 const SECURITY_HEADERS: Record<string, string> = {
@@ -30,11 +36,11 @@ const SECURITY_HEADERS: Record<string, string> = {
     "script-src 'self' 'unsafe-inline'" +
       (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
     "style-src 'self' 'unsafe-inline'",
-    `img-src ${src("'self'", "data:", "blob:", SUPABASE_ORIGIN, OSM_TILES)}`,
+    `img-src ${src("'self'", "data:", "blob:", ...STORAGE, OSM_TILES)}`,
     "font-src 'self' data:",
-    `connect-src ${src("'self'", SUPABASE_ORIGIN, OSM_SEARCH)}`,
-    `frame-src ${src("'self'", SUPABASE_ORIGIN, ...ONEDRIVE_FRAME_ORIGINS)}`,
-    `media-src ${src("'self'", SUPABASE_ORIGIN)}`,
+    `connect-src ${src("'self'", ...STORAGE, OSM_SEARCH)}`,
+    `frame-src ${src("'self'", ...STORAGE, ...ONEDRIVE_FRAME_ORIGINS)}`,
+    `media-src ${src("'self'", ...STORAGE)}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -60,45 +66,39 @@ function withSecurityHeaders(res: NextResponse) {
 }
 
 /**
- * Edge-side pre-check of the session cookie (same format as lib/session.ts):
- * HMAC signature + expiry via Web Crypto. Revocation (sessionVersion) needs the
- * database, so the authoritative check stays in the admin layout/pages/actions.
+ * Edge-side pre-check of the NextAuth session: the JWT must decrypt with
+ * NEXTAUTH_SECRET, be unexpired and name a user. Revocation (sessionVersion,
+ * deactivated accounts) needs the database, so the authoritative check stays in
+ * the admin layout, pages and server actions (lib/session.ts).
  */
-async function hasValidSessionCookie(token: string | undefined): Promise<boolean> {
-  const secret = process.env.SESSION_SECRET;
-  if (!token || token.length > 300 || !secret || secret.length < 32) return false;
-  const parts = token.split(".");
-  if (parts.length !== 5 || parts[0] !== "v2") return false;
-  const [, adminId, expiresAtStr, versionStr, signature] = parts;
-  if (!/^\d{10,16}$/.test(expiresAtStr) || Date.now() > Number(expiresAtStr)) return false;
+async function hasValidSession(req: NextRequest): Promise<boolean> {
+  const secret = authSecret();
+  if (!secret) return false;
   try {
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const mac = await crypto.subtle.sign("HMAC", key, enc.encode(`v2.${adminId}.${expiresAtStr}.${versionStr}`));
-    const expected = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
-    if (expected.length !== signature.length) return false;
-    let diff = 0;
-    for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
-    return diff === 0;
+    const token = await getToken({
+      req,
+      secret,
+      cookieName: SESSION_COOKIE_NAME,
+      secureCookie: SESSION_COOKIE_SECURE,
+    });
+    return typeof token?.uid === "string" && token.uid.length > 0;
   } catch {
     return false;
   }
 }
 
 export async function middleware(req: NextRequest) {
-  const isAdmin = req.nextUrl.pathname.startsWith("/admin");
+  const { pathname } = req.nextUrl;
 
-  if (isAdmin) {
-    const isLoginPage = req.nextUrl.pathname === "/admin/login";
+  // The login page moved to /login (NextAuth); keep the old address working.
+  if (pathname === "/admin/login") {
+    return withSecurityHeaders(NextResponse.redirect(new URL(LOGIN_PATH, req.url)));
+  }
 
-    if (!isLoginPage && !(await hasValidSessionCookie(req.cookies.get(SESSION_COOKIE_NAME)?.value))) {
-      const loginUrl = new URL("/admin/login", req.url);
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (!(await hasValidSession(req))) {
+      const loginUrl = new URL(LOGIN_PATH, req.url);
+      loginUrl.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
       return withSecurityHeaders(NextResponse.redirect(loginUrl));
     }
   }
