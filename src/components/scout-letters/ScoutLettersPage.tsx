@@ -266,8 +266,7 @@ export default function ScoutLettersPage({ lang }: { lang: Lang }) {
           </a>
         </div>
         <p className="mt-4 text-xs text-white/65">
-          {t("ملف ZIP · الإصدار", "ZIP file · Version")} {SKILL_VERSION} ·{" "}
-          <span dir="ltr">{SKILL_ZIP_SIZE}</span>
+          {t("ملف ZIP", "ZIP file")} · <span dir="ltr">{SKILL_ZIP_SIZE}</span>
         </p>
       </PageHeader>
 
