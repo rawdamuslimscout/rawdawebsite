@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSessionAdminId } from "@/lib/session";
+import { getSiteEditorId } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { friendlyMessage } from "@/lib/errors";
 import { safeHref } from "@/lib/safe-url";
@@ -14,7 +14,7 @@ import { ABOUT_PHOTO_MAX } from "@/lib/home-photos";
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
-const NOT_LOGGED_IN = "انتهت جلسة الدخول. حدّث الصفحة وسجّل الدخول من جديد.";
+const NOT_LOGGED_IN = "انتهت جلسة الدخول، أو ليست لحسابك صلاحية تعديل محتوى الموقع. حدّث الصفحة وسجّل الدخول من جديد.";
 
 /**
  * Uploads a settings photo (the "about" or "join" section; already resized in
@@ -23,7 +23,7 @@ const NOT_LOGGED_IN = "انتهت جلسة الدخول. حدّث الصفحة �
  */
 export async function uploadSettingsImage(formData: FormData): Promise<UploadResult> {
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
     if (!adminId) return { ok: false, error: NOT_LOGGED_IN };
     if (!(await rateLimit(`upload:${adminId}`, 60, 10 * 60)).allowed)
       return { ok: false, error: "رفعت ملفات كثيرة خلال وقت قصير. انتظر بضع دقائق ثم أعد المحاولة." };
@@ -48,7 +48,7 @@ export async function saveSiteSettings(
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
     if (!adminId) return { ok: false, error: NOT_LOGGED_IN };
 
     const selectedImageIds = formData.getAll("aboutImageIds").map(String);

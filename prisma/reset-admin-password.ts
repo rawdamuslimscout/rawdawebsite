@@ -1,5 +1,7 @@
-// Sets (or creates) the admin login from SEED_ADMIN_USERNAME / SEED_ADMIN_PASSWORD
-// and signs out every existing session of that admin (sessionVersion + 1).
+// Sets the password of a user account from SEED_ADMIN_USERNAME / SEED_ADMIN_PASSWORD
+// and signs out every existing session of that user (sessionVersion + 1). If the
+// account doesn't exist yet it is created as a system administrator (first setup).
+// A deactivated account stays deactivated.
 //
 //   SEED_ADMIN_USERNAME=... SEED_ADMIN_PASSWORD=... pnpm admin:reset-password
 //
@@ -16,7 +18,7 @@ try {
 const prisma = new PrismaClient();
 
 async function main() {
-  const username = process.env.SEED_ADMIN_USERNAME?.trim();
+  const username = process.env.SEED_ADMIN_USERNAME?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!username || !password) {
     throw new Error("Set SEED_ADMIN_USERNAME and SEED_ADMIN_PASSWORD first.");
@@ -26,12 +28,37 @@ async function main() {
   }
 
   const passwordHash = await hashPassword(password);
-  const admin = await prisma.admin.upsert({
-    where: { username },
-    update: { passwordHash, sessionVersion: { increment: 1 } },
-    create: { username, passwordHash },
+  const existing = await prisma.user.findUnique({ where: { username }, select: { id: true, isActive: true } });
+  if (existing) {
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: existing.id }, data: { passwordHash, sessionVersion: { increment: 1 } } }),
+      prisma.auditLog.create({
+        data: { action: "user.password.reset", resource: "user", targetId: existing.id, meta: JSON.stringify({ by: "script" }) },
+      }),
+    ]);
+    console.log(`Password set for "${username}". Existing sessions were signed out.`);
+    if (!existing.isActive) console.warn("Note: this account is deactivated and still can't sign in.");
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({ data: { username, displayName: username, passwordHash } });
+    const role = await tx.role.findUniqueOrThrow({ where: { key: "system_admin" }, select: { id: true } });
+    const grant = await tx.roleAssignment.create({
+      data: { userId: user.id, roleId: role.id, scopeType: "ORGANIZATION", note: "Created by admin:reset-password" },
+    });
+    await tx.auditLog.createMany({
+      data: [
+        { action: "user.create", resource: "user", targetId: user.id, meta: JSON.stringify({ username, by: "script" }) },
+        {
+          action: "role.grant",
+          resource: "user",
+          targetId: user.id,
+          meta: JSON.stringify({ assignmentId: grant.id, role: "system_admin", scope: "ORGANIZATION", by: "script" }),
+        },
+      ],
+    });
   });
-  console.log(`Password set for admin "${admin.username}". Existing sessions were signed out.`);
+  console.log(`Created "${username}" as a system administrator.`);
 }
 
 main()

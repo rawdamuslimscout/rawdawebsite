@@ -3,8 +3,8 @@
 The design package (02–05) was **approved** on 2026-12-07, together with answers to the 17
 questions in [questions-ar.md](questions-ar.md). This page records each answer, what it
 means for the system, and where it is implemented. Where an answer left room for
-interpretation, the reading used is marked **(reading: …)**: say if it is wrong and it
-changes before anything depends on it.
+interpretation, the reading used was marked and then confirmed by the troop on
+2026-12-07 **(confirmed: …)**.
 
 ## Answers and their consequences
 
@@ -12,19 +12,19 @@ changes before anything depends on it.
 |---|---|---|---|
 | 1 | Scope | **The troop only** (فوج روضة الفيحاء). People who came from other troops keep that information (previous troop). The troop has units (وحدات / فرق), each unit has groups (طليعة or another name, by stage). | Increment 1 (units = existing `OrgNode` units; groups = `ScoutGroup`). Previous troop: with Section 6 (increment 4) |
 | 2 | Position levels and limits | **Confirmed as proposed**: group / unit / troop levels; at most 1 group leader per group, 1 unit leader per unit, 1 troop training leader, 1 troop leader; the others unlimited. Two different positions for one person: allowed; the same one twice: not. | Increment 1 (DB-enforced, race-safe) |
-| 3 | Positions list | **Editable.** The principal positions are seeded and are the same in every unit, with stage-specific titles. **A unit's leadership can create, edit and archive its unit's own positions** (reading: the principal positions themselves are edited by troop administrators). | Increment 1: 11 principal positions + unit-specific positions |
+| 3 | Positions list | **Editable.** The principal positions are seeded and are the same in every unit, with stage-specific titles. **A unit's leadership can create, edit and archive its unit's own positions** (confirmed: the principal positions themselves are edited by troop administrators only). | Increment 1: 11 principal positions + unit-specific positions; increment 2 enforces who edits which |
 | 4 | Stage | **Derived from the unit**, terminology from the troop's table (below). | Increment 1 (`StageDefinition`, linked to the public stage pages) |
 | 5 | Gender vs unit | **Warning only**, never a block. | Increment 1 (`UnitProfile.gender`, warning on placement) |
 | 6 | Membership statuses | **ACTIVE / SUSPENDED / ENDED**, ENDED with a reason (withdrew, moved to another troop, deceased, other + text). Separate from the activity status (active / inactive / away). | Increment 1 (append-only histories) |
 | 7 | Member number | **No association number yet** (a field is kept for it). The system generates a **random** code for everyone: `RF-1234-5678` (below). | Increment 1 |
 | 8 | Graduation / employment values | **Proposed defaults accepted.** | Section 2/4 (increment 4) |
-| 9 | Who sees health data | **The unit leader (their unit's members) and the secretary (أمين السر)** (reading: the troop secretary, for the whole troop). Still protected: granted explicitly, every read audited, never included in "all permissions". | Authorization (increment 2) + health section (increment 4) |
+| 9 | Who sees health data | **The unit leader (their unit's members) and the secretary (أمين السر)** (confirmed: the troop secretary, for the whole troop). Still protected: granted explicitly, every read audited, never included in "all permissions". | Increment 2 (health read in the unit leader and troop secretary roles, protected-permission rules) + health section with read auditing (increment 4) |
 | 10 | Retention | Not answered: the proposed default stands. Health data and medical documents are purged **2 years after membership ends**; the scouting record (ranks, degrees, courses) is kept. Configurable. | Documents (increment 5) |
-| 11 | Emergency contacts | **Both**: the unit leader (their unit) and the secretary. | Increment 2/4 |
+| 11 | Emergency contacts | **Both**: the unit leader (their unit) and the secretary. | Increment 2 (personal-data read in both roles); the contacts themselves with their section (increment 4) |
 | 12 | Guardian consent | **Not needed** in the system. | — |
-| 13 | Former members | Visible to the **troop leader and the troop secretary**. For each departure they decide whether **the unit the member left can still see them** (off by default). | Flag: increment 1 (`UnitMembership.formerUnitMayView`); enforcement: increment 2 |
+| 13 | Former members | Visible to the **troop leader and the troop secretary**. For each departure they decide whether **the unit the member left can still see them** (off by default). | Flag: increment 1 (`UnitMembership.formerUnitMayView`); enforced in increment 2 (D18, D19) |
 | 14 | Four-eyes verification | **Yes**: the reviewer must not be the last editor of the section. | Verification workflow (increment 4) |
-| 15 | Member accounts | **Yes**: members get their own sign-in. Plus a free way to have `name@rawdamuslimscout.org` addresses (below). | Accounts with authorization (increment 2/3) |
+| 15 | Member accounts | **Yes**: members get their own sign-in. Plus a free way to have `name@rawdamuslimscout.org` addresses (below). | Accounts, roles, link to a member: increment 2; members' own sign-in and invitations: increment 3 |
 | 16 | Files | **Best practice**: PDF, JPEG, PNG, WebP; **10 MB** per file; uploaded straight to the private R2 bucket with a 5-minute presigned URL, checked by signature, served only through 60-second links after an authorization check. | Documents (increment 5) |
 | 17 | Data | About **150 members**. | Import (increment 6) |
 
@@ -109,18 +109,36 @@ one-time link an admin shares. For addresses on the troop's domain, the free opt
 | D11 | Periods are `[startDate, endDate)`: on its end date the member is already out. A transfer on day D ends the old unit on D and starts the new one on D | No double membership on the transfer day; one date to enter |
 | D12 | Statuses change only by inserting a history row; a trigger updates the member in the same statement, and refuses a change that doesn't start from the current value | No status without history; two admins can't overwrite each other silently |
 | D13 | Holder limits are enforced in the database under an advisory lock | Two simultaneous appointments can't both take the last seat |
-| D14 | Suspension keeps the placement; ending the membership ends every placement and appointment on that date (one transaction); re-admission starts unplaced | Placement can't outlive membership; suspension is temporary (reading: tell us if suspension should end placements) |
-| D15 | Until roles exist (increment 2), every existing admin acts as system administrator, as 04 §6 already planned; each service already passes its permission and the scope derived from stored data | The next increment changes one function, not every call site |
+| D14 | Suspension keeps the placement; ending the membership ends every placement and appointment on that date (one transaction); re-admission starts unplaced | Placement can't outlive membership; suspension is temporary (confirmed by the troop on 2026-12-07) |
+| D15 | Until roles exist (increment 2), every existing admin acts as system administrator, as 04 §6 already planned; each service already passes its permission and the scope derived from stored data | The next increment changes one function, not every call site (done: superseded by increment 2) |
 | D16 | The stray `JoinSchedule.leaders` declaration (added by mistake on 2026-12-06) is removed, and a migration drops that legacy column where it still exists. Production doesn't have it, so there it does nothing | The schema, the migration history and production agree again |
+
+## Decisions made while implementing increment 2 (authorization)
+
+| # | Decision | Why |
+|---|---|---|
+| D17 | Accounts are `User` rows, separate from `Member`. Today's admins were **copied** into `User` with the same ids, lower-cased usernames, the same password hash and session version, and the system administrator role (audited). The `Admin` table stays, unused, until a later migration drops it; meanwhile a trigger copies password and logout changes made by the previous release into `User` | Nobody loses access or their open session at the switch; the deploy has no window where a logout is lost; rollback stays possible |
+| D18 | Former members (membership ENDED) are visible only with `members.former.read` at troop level: the troop leader and the troop secretary (and the system administrator, through "all permissions"). The registry officer doesn't see them. Re-admission needs the same | Question 13 named these two, narrowing the proposal (troop administration and registry officer) |
+| D19 | The per-departure flag lets the unit the member left **read** general and personal data; never health, never changes. It applies to any departure, a transfer included | "Can still see them"; health stays with the member's current unit leader and the secretary (question 9) |
+| D20 | A member with no current unit is visible at troop level only, so placing them needs troop-level placement rights; adding a member to a group needs rights on the member as well as on the group | A unit or group leader can't take in, and then see, someone outside their scope by sending an id |
+| D21 | No escalation: granting or revoking a role, changing a role's permissions, (de)activating an account that holds roles: only within what the acting user holds for the whole troop; protected permissions only with `roles.grant.health`; an "all permissions" role only by someone who holds one. The system administrator holds `roles.grant.health` (04 §5) | Otherwise anyone who manages accounts could give themselves, or others, health access or full control |
+| D22 | The database always keeps one active system administrator (revoking the last grant or deactivating its last holder is refused, under a lock) | The troop can't lock itself out, even by two simultaneous changes |
+| D23 | Accounts are never deleted (the database refuses); deactivation signs the user out everywhere (the database bumps the session version), keeps their roles for a later reactivation, and never touches the member. Nobody deactivates their own account | The audit trail stays attributable; a member's record never depends on their account |
+| D24 | The website-content pages need `site.content` (system administrator, troop leader, site editor). A signed-in user without it sees a "no access" page | The admin area will also serve unit leaders and members (increment 3), who don't edit the website |
+| D25 | `AuditLog.adminId` keeps its column name and now holds the acting user's id | Renaming it would break the running release during the deploy; the ids are the same |
+| D26 | The shipped roles follow 04 §6 as approved. Two consequences, each a one-line change to a role if the troop prefers otherwise: unit leaders don't create, rename or archive their unit's groups (`groups.manage` is with the troop leader and the system administrator), and they don't edit their members' data (that is the unit administrator role) | Nothing is granted beyond what was approved |
+| D27 | Every `rf_*` database function has a fixed `search_path` | Hardening flagged by Supabase's security advisor |
 
 ## Increments (updated)
 
-1. **Organization core** (built, this branch): stages and terminology, unit gender, groups,
-   positions, members (core identity, code, statuses), unit and group memberships,
-   transfers, appointments, history, audit. Database rules, 27 integration tests (registry)
-   and 4 unit tests (member code).
-2. **Authorization**: `User` (today's admins keep their ids), roles, scopes, protected
-   health permissions, former-member visibility; tests 8, 9, 10 of the brief.
+1. **Organization core** (built; live on production since 2026-12-07): stages and
+   terminology, unit gender, groups, positions, members (core identity, code, statuses),
+   unit and group memberships, transfers, appointments, history, audit. Database rules, 27
+   integration tests (registry) and 4 unit tests (member code).
+2. **Authorization** (built, branch `feat/registry-authorization`): `User` (today's admins
+   keep their ids), roles, scopes, protected health permissions, former-member visibility,
+   member list filtered in the database; tests 8, 9, 10 of the brief
+   (`tests/integration/authorization.int.ts`, `tests/access.test.ts`).
 3. **Admin screens** for increment 1 in the site's design, and member accounts (sign-in,
    own profile).
 4. **Profile sections** 1–8 with the form builder, completion and four-eyes verification.

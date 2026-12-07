@@ -18,8 +18,10 @@ import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SES
  *   password resets bump the version, so every older token stops working.
  * - Absolute 8-hour lifetime (the session is never silently extended).
  *
- * The accounts currently live in the `Admin` table; the platform design
- * (docs/platform) replaces it with a `User` table linked to member profiles.
+ * Accounts live in the `User` table (docs/platform/04-authorization.md): a
+ * deactivated user, or one without a password yet, can't sign in. Signing in
+ * only says who the user is; what they may do comes from their roles
+ * (src/modules/access), checked on every request.
  */
 
 export const LOGIN_ERRORS = {
@@ -88,33 +90,47 @@ export async function authorizeCredentials(
   // Keep the RateLimit table small: clean expired windows now and then.
   if (Math.random() < 0.05) await purgeExpiredRateLimits();
 
-  let admin: { id: string; username: string; passwordHash: string; sessionVersion: number } | null;
+  let account: {
+    id: string;
+    displayName: string;
+    passwordHash: string | null;
+    isActive: boolean;
+    sessionVersion: number;
+  } | null;
   try {
-    admin = await prisma.admin.findUnique({
-      where: { username },
-      select: { id: true, username: true, passwordHash: true, sessionVersion: true },
+    // Usernames are stored lower-case: sign-in is case-insensitive.
+    account = await prisma.user.findUnique({
+      where: { username: user },
+      select: { id: true, displayName: true, passwordHash: true, isActive: true, sessionVersion: true },
     });
   } catch (err) {
     console.error("[login] database error", err instanceof Error ? err.message : err);
     throw new Error(LOGIN_ERRORS.unavailable);
   }
 
-  // Always run one hash comparison so response time doesn't reveal valid usernames.
-  const ok = await verifyPassword(password, admin?.passwordHash ?? DUMMY_HASH);
-  if (!admin || !ok) {
-    await audit({ action: "login.failed", ip });
+  // Always run one hash comparison so response time doesn't reveal valid
+  // usernames, and answer a deactivated or not-yet-activated account exactly
+  // like a wrong password.
+  const hash = account?.isActive ? account.passwordHash : null;
+  const ok = await verifyPassword(password, hash ?? DUMMY_HASH);
+  if (!account || !hash || !ok) {
+    await audit({ action: "login.failed", ip, meta: account && !account.isActive ? { reason: "inactive" } : undefined });
     return null;
   }
 
-  if (needsRehash(admin.passwordHash)) {
-    try {
-      await prisma.admin.update({ where: { id: admin.id }, data: { passwordHash: await hashPassword(password) } });
-    } catch {}
-  }
+  try {
+    await prisma.user.update({
+      where: { id: account.id },
+      data: {
+        lastLoginAt: new Date(),
+        ...(needsRehash(hash) ? { passwordHash: await hashPassword(password) } : {}),
+      },
+    });
+  } catch {}
 
   await resetRateLimit(pairKey);
-  await audit({ action: "login.success", adminId: admin.id, ip });
-  return { id: admin.id, name: admin.username, sessionVersion: admin.sessionVersion };
+  await audit({ action: "login.success", adminId: account.id, ip });
+  return { id: account.id, name: account.displayName, sessionVersion: account.sessionVersion };
 }
 
 export const authOptions: NextAuthOptions = {
@@ -162,7 +178,7 @@ export const authOptions: NextAuthOptions = {
       const uid = typeof token?.uid === "string" ? token.uid : "";
       if (!uid) return;
       try {
-        await prisma.admin.update({ where: { id: uid }, data: { sessionVersion: { increment: 1 } } });
+        await prisma.user.update({ where: { id: uid }, data: { sessionVersion: { increment: 1 } } });
       } catch (err) {
         console.error("[logout] revoke failed", err instanceof Error ? err.message : err);
       }

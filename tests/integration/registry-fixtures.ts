@@ -25,13 +25,41 @@ export async function linkStagePages() {
   return ids as Record<(typeof STAGE_PAGES)[number]["key"], string>;
 }
 
+/** A role granted for the whole troop, a unit or a group. */
+export type GrantSpec = { role: string } & ({ org: true } | { unitId: string } | { groupId: string });
+
+/**
+ * A user (no usable password) holding the given roles, created directly in
+ * the database as the migration and the seed do. Returns its actor.
+ */
+export async function userWith(prefix: string, ...grants: GrantSpec[]) {
+  const user = await prisma.user.create({
+    data: { username: `${prefix}-${randomUUID().slice(0, 8)}`.toLowerCase(), displayName: prefix, passwordHash: "x" },
+  });
+  for (const grant of grants) {
+    const role = await prisma.role.findUniqueOrThrow({ where: { key: grant.role } });
+    await prisma.roleAssignment.create({
+      data: {
+        userId: user.id,
+        roleId: role.id,
+        ...("org" in grant
+          ? { scopeType: "ORGANIZATION" as const }
+          : "unitId" in grant
+            ? { scopeType: "UNIT" as const, unitId: grant.unitId }
+            : { scopeType: "GROUP" as const, groupId: grant.groupId }),
+      },
+    });
+  }
+  const actor: Actor = { userId: user.id };
+  return { id: user.id, actor };
+}
+
 export type Org = Awaited<ReturnType<typeof createOrg>>;
 
-/** An admin, a troop and units of each stage, with unique names per test file. */
+/** A system administrator, a troop and units of each stage, with unique names per test file. */
 export async function createOrg(prefix: string) {
   const pages = await linkStagePages();
-  const admin = await prisma.admin.create({ data: { username: `${prefix}-${randomUUID().slice(0, 8)}`, passwordHash: "x" } });
-  const actor: Actor = { adminId: admin.id };
+  const { actor } = await userWith(prefix, { role: "system_admin", org: true });
   const troop = await prisma.orgNode.create({ data: { kind: "troop", title: `${prefix} troop` } });
   const unit = (title: string, stage: keyof typeof pages) =>
     prisma.orgNode.create({ data: { kind: "unit", title: `${prefix} ${title}`, parentId: troop.id, stageId: pages[stage] } });

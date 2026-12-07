@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GroupMembership, OfficialAssignment, UnitMembership } from "@prisma/client";
-import { authorize, type Actor, type Scope } from "./access";
+import { authorize, type Actor, type Target } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, sameOrAfter, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
 import { loadUnit, type UnitContext } from "./structure";
@@ -30,11 +30,13 @@ export async function loadMember(db: Tx, memberId: string) {
   return member;
 }
 
-/** Authorization scope of a member: their current unit, or the troop when they have none. */
-export async function memberScope(db: Tx, memberId: string): Promise<Scope> {
-  const um = await db.unitMembership.findFirst({ where: { memberId, endDate: null }, select: { unitId: true } });
-  return um ? { kind: "unit", unitId: um.unitId } : { kind: "organization" };
-}
+/**
+ * A member as an authorization target. The access module resolves it from
+ * stored data: their current unit and groups (a member without a current unit
+ * is visible at troop level only), and former members need troop-level access
+ * to former members (04-authorization §3).
+ */
+export const memberTarget = (memberId: string): Target => ({ kind: "member", memberId });
 
 const currentUnitMembership = (db: Tx, memberId: string) =>
   db.unitMembership.findFirst({ where: { memberId, endDate: null } });
@@ -46,7 +48,7 @@ async function endAssignments(tx: Tx, assignments: OfficialAssignment[], { date,
     if (!sameOrAfter(date, a.startDate)) fail("END_BEFORE_START");
     await tx.officialAssignment.update({
       where: { id: a.id },
-      data: { endDate: date, endReason: reason, endedById: actor.adminId, endedAt: new Date() },
+      data: { endDate: date, endReason: reason, endedById: actor.userId, endedAt: new Date() },
     });
   }
 }
@@ -58,7 +60,7 @@ async function closeGroupMembership(tx: Tx, gm: GroupMembership, ending: Ending)
   await endAssignments(tx, assignments, ending);
   await tx.groupMembership.update({
     where: { id: gm.id },
-    data: { endDate: ending.date, endReason: ending.reason, endedById: ending.actor.adminId, endedAt: new Date() },
+    data: { endDate: ending.date, endReason: ending.reason, endedById: ending.actor.userId, endedAt: new Date() },
   });
   return assignments.length;
 }
@@ -74,7 +76,7 @@ async function closeUnitMembership(tx: Tx, um: UnitMembership, ending: Ending) {
   assignments += unitLevel.length;
   await tx.unitMembership.update({
     where: { id: um.id },
-    data: { endDate: ending.date, endReason: ending.reason, endedById: ending.actor.adminId, endedAt: new Date() },
+    data: { endDate: ending.date, endReason: ending.reason, endedById: ending.actor.userId, endedAt: new Date() },
   });
   return { groupMemberships: groups.length, assignments };
 }
@@ -100,17 +102,23 @@ const placeInput = z.object({
   notes: textSchema(500).default(""),
 });
 
-/** Places a member who has no current unit into a unit. */
+/**
+ * Places a member who has no current unit into a unit. Needs placement rights
+ * both on the unit and on the member: a member without a unit is visible at
+ * troop level only, so a unit's leadership can't pull in someone it can't see
+ * (in practice: the registry officer or secretary places new members).
+ */
 export async function placeInUnit(actor: Actor, input: z.input<typeof placeInput>) {
   const { memberId, unitId, startDate, notes } = parseInput(placeInput, input);
   return inTransaction(async (tx) => {
     const member = await loadMember(tx, memberId);
     const unit = await loadUnit(tx, unitId);
+    await authorize(tx, actor, "placement.manage", memberTarget(member.id));
     await authorize(tx, actor, "placement.manage", { kind: "unit", unitId: unit.id });
     if (member.membershipStatus === "ENDED") fail("MEMBERSHIP_ENDED");
     if (await currentUnitMembership(tx, member.id)) fail("ALREADY_IN_UNIT");
     const unitMembership = await tx.unitMembership.create({
-      data: { memberId: member.id, unitId: unit.id, startDate, notes, createdById: actor.adminId },
+      data: { memberId: member.id, unitId: unit.id, startDate, notes, createdById: actor.userId },
     });
     const warnings = genderWarnings(member, unit);
     await auditTx(tx, actor, "placement.unit.join", { resource: "member", id: member.id }, {
@@ -149,7 +157,7 @@ export async function transferToUnit(actor: Actor, input: z.input<typeof transfe
     await authorize(tx, actor, "placement.manage", { kind: "unit", unitId: target.id });
     const ended = await closeUnitMembership(tx, current, { date, reason: reason ? `transfer: ${reason}` : "transfer", actor });
     const unitMembership = await tx.unitMembership.create({
-      data: { memberId: member.id, unitId: target.id, startDate: date, notes: reason, createdById: actor.adminId },
+      data: { memberId: member.id, unitId: target.id, startDate: date, notes: reason, createdById: actor.userId },
     });
     const warnings = genderWarnings(member, target);
     await auditTx(tx, actor, "placement.transfer", { resource: "member", id: member.id }, {
@@ -218,13 +226,18 @@ const joinGroupInput = z.object({
   notes: textSchema(500).default(""),
 });
 
-/** Adds a member to a group of their current unit (a member may be in several groups). */
+/**
+ * Adds a member to a group of their current unit (a member may be in several
+ * groups). Needs placement rights on the group and on the member, so a group's
+ * leader can't take in a member of another group they can't see.
+ */
 export async function joinGroup(actor: Actor, input: z.input<typeof joinGroupInput>) {
   const { memberId, groupId, startDate, notes } = parseInput(joinGroupInput, input);
   return inTransaction(async (tx) => {
     const member = await loadMember(tx, memberId);
     const group = await tx.scoutGroup.findUnique({ where: { id: groupId } });
     if (!group) fail("GROUP_NOT_FOUND");
+    await authorize(tx, actor, "placement.manage", memberTarget(member.id));
     await authorize(tx, actor, "placement.manage", { kind: "group", unitId: group.unitId, groupId: group.id });
     if (!group.isActive) fail("GROUP_ARCHIVED");
     const um = await currentUnitMembership(tx, member.id);
@@ -241,7 +254,7 @@ export async function joinGroup(actor: Actor, input: z.input<typeof joinGroupInp
         unitMembershipId: um.id,
         startDate,
         notes,
-        createdById: actor.adminId,
+        createdById: actor.userId,
       },
     });
     await auditTx(tx, actor, "placement.group.join", { resource: "member", id: member.id }, {
@@ -302,7 +315,7 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
 
     // Scope first (from stored data), authorization next, details after: an
     // unauthorised caller learns nothing about the member's placement.
-    let scope: Scope;
+    let scope: Target;
     let anchor: { groupMembershipId?: string; unitMembershipId?: string } = {};
     let anchorStart: Date | null = null;
     if (position.level === "GROUP") {
@@ -371,7 +384,7 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
         appointingAuthority: data.appointingAuthority,
         appointmentRef: data.appointmentRef,
         notes: data.notes,
-        createdById: actor.adminId,
+        createdById: actor.userId,
       },
     });
     await auditTx(tx, actor, "appointment.create", { resource: "member", id: member.id }, {
@@ -397,7 +410,7 @@ export async function endAssignment(actor: Actor, input: z.input<typeof endAssig
       include: { groupMembership: { select: { unitId: true, groupId: true } }, unitMembership: { select: { unitId: true } } },
     });
     if (!a) fail("ASSIGNMENT_NOT_FOUND");
-    const scope: Scope = a.groupMembership
+    const scope: Target = a.groupMembership
       ? { kind: "group", unitId: a.groupMembership.unitId, groupId: a.groupMembership.groupId }
       : a.unitMembership
         ? { kind: "unit", unitId: a.unitMembership.unitId }

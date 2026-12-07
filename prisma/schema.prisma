@@ -21,7 +21,11 @@ datasource db {
 }
 
 // ---------------------------------------------------------------
-// Auth — single/small set of admin users who can edit site content.
+// LEGACY sign-in table, replaced by `User` (migration 20261207140000). Its rows
+// were copied into User with the same ids. Kept, unused by the application, so
+// a rollback to the previous release still works; a trigger mirrors password
+// and session changes made by that release into User. Dropped in a later
+// migration once the switch has settled.
 // ---------------------------------------------------------------
 model Admin {
   id           String   @id @default(cuid())
@@ -305,6 +309,7 @@ model OrgNode {
   unitMemberships UnitMembership[]
   scoutGroups     ScoutGroup[]
   unitPositions   Position[]
+  roleAssignments RoleAssignment[]
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -477,6 +482,8 @@ model Member {
   assignments       OfficialAssignment[]
   membershipChanges MembershipStatusChange[]
   activityChanges   ActivityStatusChange[]
+  /// The member's own sign-in, if they have one (a user is not a member, and most members have no account).
+  user              User?
 
   @@index([fullName])
   @@index([membershipStatus, activityStatus])
@@ -522,6 +529,7 @@ model ScoutGroup {
   createdAt   DateTime          @default(now())
   archivedAt  DateTime?
   memberships GroupMembership[]
+  roleAssignments RoleAssignment[]
 
   @@unique([id, unitId])
   @@index([unitId, isActive])
@@ -652,4 +660,98 @@ model ActivityStatusChange {
   changedAt   DateTime        @default(now())
 
   @@index([memberId, changedAt])
+}
+
+// ---------------------------------------------------------------
+// Accounts and authorization (increment 2; docs/platform/04-authorization.md).
+// A User is a sign-in; a Member is a person in the registry. A user may be
+// linked to one member (their own account), and most members have no account.
+// What a user may do comes only from their active role assignments.
+// ---------------------------------------------------------------
+
+enum ScopeType {
+  ORGANIZATION
+  UNIT
+  GROUP
+}
+
+/// Never deleted (a trigger refuses): deactivate instead, which keeps the audit trail and signs the user out.
+model User {
+  id              String           @id @default(cuid())
+  /// Stored lower-case and trimmed (CHECK); sign-in is case-insensitive.
+  username        String           @unique
+  /// For invitations and password resets. Not unique: siblings may share a parent's address.
+  email           String?
+  displayName     String
+  /// NULL until the user sets a password (activation link, increment 3); such a user can't sign in.
+  passwordHash    String?
+  isActive        Boolean          @default(true)
+  /// Bumped on logout, password change and deactivation; sessions carrying an older value are rejected. Never decreases.
+  sessionVersion  Int              @default(0)
+  memberId        String?          @unique
+  member          Member?          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  lastLoginAt     DateTime?
+  deactivatedAt   DateTime?
+  deactivatedById String?
+  createdById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  roleAssignments RoleAssignment[]
+
+  @@index([email])
+}
+
+/// A set of permissions (strings of the catalog in src/modules/access/permissions.ts).
+/// System roles are shipped by migrations: their key and flags never change and they are never deleted.
+model Role {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  nameAr      String
+  description String           @default("")
+  isSystem    Boolean          @default(false)
+  /// Every permission except the protected (health) ones. The system administrator role only.
+  grantsAll   Boolean          @default(false)
+  /// The scopes this role may be granted at (e.g. the unit leader role only at a unit).
+  scopeTypes  ScopeType[]
+  permissions RolePermission[]
+  assignments RoleAssignment[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model RolePermission {
+  roleId     String
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  /// Validated against the catalog in code; an unknown value grants nothing.
+  permission String
+
+  @@id([roleId, permission])
+}
+
+/// A role granted to a user at a scope. Never deleted: revoking sets revokedAt (history).
+model RoleAssignment {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roleId       String
+  role         Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  scopeType    ScopeType
+  /// Set exactly for UNIT scope.
+  unitId       String?
+  unitKind     String      @default("unit") /// CHECK = 'unit'
+  unit         OrgNode?    @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  /// Set exactly for GROUP scope.
+  groupId      String?
+  group        ScoutGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  note         String      @default("")
+  grantedById  String?
+  grantedAt    DateTime    @default(now())
+  revokedById  String?
+  revokedAt    DateTime?
+  revokeReason String      @default("")
+
+  @@index([userId, revokedAt])
+  @@index([roleId])
+  @@index([unitId])
+  @@index([groupId])
 }

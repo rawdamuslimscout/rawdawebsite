@@ -1,0 +1,32 @@
+/**
+ * Authorization: the permission catalog and its evaluation against a user's
+ * role assignments (docs/platform/04-authorization.md). Server-only.
+ *
+ * Authentication (who is signed in) is NextAuth's job and lib/session.ts
+ * verifies the session against the database; what that user may do is decided
+ * here, from the database, on every request.
+ */
+export {
+  PERMISSIONS,
+  PROTECTED_PERMISSIONS,
+  FORMER_UNIT_READABLE,
+  isPermission,
+  isProtected,
+  type Permission,
+} from "./permissions";
+export {
+  ORGANIZATION,
+  loadGrants,
+  roleGrants,
+  holdsAt,
+  holdsAllAtOrganization,
+  evaluate,
+  resolveTarget,
+  userCan,
+  memberScopeWhere,
+  type Grant,
+  type Grants,
+  type ScopeRef,
+  type Target,
+  type ResolvedTarget,
+} from "./grants";

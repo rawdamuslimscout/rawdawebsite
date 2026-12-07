@@ -88,6 +88,8 @@ audit trail stays continuous), linked optionally to a `Member`; activation and r
 through one-time links (hashed tokens, 1-hour expiry) that an administrator can hand over
 by WhatsApp until an email provider is chosen; deactivation bumps `sessionVersion` and
 never touches the member record; scoped roles ([04](04-authorization.md)).
+*(Built in increment 2 on 2026-12-07, except the activation and reset links, which come
+with the account screens in increment 3; see [06](06-decisions.md).)*
 
 Environment change: `NEXTAUTH_SECRET` (≥ 32 random characters) and
 `NEXTAUTH_URL=https://www.rawdamuslimscout.org` replace `SESSION_SECRET`. Everyone signs in
