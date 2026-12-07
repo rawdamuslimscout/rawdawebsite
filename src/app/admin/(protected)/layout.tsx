@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSessionAdminId } from "@/lib/session";
+import { getSessionUserId, getSiteEditorId } from "@/lib/session";
 import { LOGIN_PATH } from "@/lib/session-constants";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import ToastProvider from "./ToastProvider";
@@ -13,14 +13,17 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const adminId = await getSessionAdminId();
+  const userId = await getSessionUserId();
 
-  if (!adminId) {
+  if (!userId) {
     redirect(LOGIN_PATH);
   }
 
+  // The content sections are listed only for users who may edit the site;
+  // each page and action checks the permission again on its own.
+  const canEditSite = (await getSiteEditorId()) !== null;
   const resources = Object.values(resourceRegistry)
-    .filter((r) => !r.navHidden)
+    .filter((r) => canEditSite && !r.navHidden)
     .map((r) => ({
       key: r.key,
       label: r.label,

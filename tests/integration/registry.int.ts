@@ -371,14 +371,14 @@ test("every change is audited in its own transaction; a refused change leaves no
   assert.equal(await prisma.auditLog.count(), before + 2);
   const entries = await prisma.auditLog.findMany({ where: { targetId: member.id }, orderBy: { createdAt: "asc" } });
   assert.deepEqual(entries.map((e) => e.action), ["member.create", "placement.unit.join"]);
-  assert.ok(entries.every((e) => e.adminId === actor.adminId));
+  assert.ok(entries.every((e) => e.adminId === actor.userId)); // the column keeps its historical name
 
   await rejectsWith(placeInUnit(actor, { memberId: member.id, unitId: org.scoutsB.id, startDate: "2026-02-01" }), "ALREADY_IN_UNIT");
   assert.equal(await prisma.auditLog.count(), before + 2);
 });
 
 test("an unknown or forged account is refused, and bad input never reaches the database", async () => {
-  const forged = { adminId: "not-a-real-admin" };
+  const forged = { userId: "not-a-real-user" };
   await rejectsWith(createMember(forged, { fullName: "دخيل" }), "FORBIDDEN");
   const member = await newMember("عضو محمي");
   await rejectsWith(getMemberRecord(forged, member.id), "FORBIDDEN");

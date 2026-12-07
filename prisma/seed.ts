@@ -1,6 +1,7 @@
 // Seeds an EMPTY database with the site's structural content (settings,
-// scout stages, activities, values from src/data/content.ts) plus one admin
-// login. Run after connecting Supabase and applying migrations:
+// scout stages, activities, values from src/data/content.ts) plus one user
+// with the system administrator role. Run after connecting Supabase and
+// applying migrations (which create the roles):
 //
 //   pnpm prisma migrate deploy
 //   pnpm db:seed
@@ -16,22 +17,30 @@ import { siteInfo, scoutStages, activities, values } from "../src/data/content";
 const prisma = new PrismaClient();
 
 async function main() {
-  // --- Admin user --------------------------------------------------
-  const username = process.env.SEED_ADMIN_USERNAME || "admin";
+  // --- First user: a system administrator ---------------------------
+  const username = (process.env.SEED_ADMIN_USERNAME || "admin").trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!password) {
     console.warn(
       "SEED_ADMIN_PASSWORD not set — skipping admin user creation. " +
         "Set it in .env and re-run the seed to create the admin login.",
     );
-  } else if (await prisma.admin.findUnique({ where: { username } })) {
+  } else if (await prisma.user.findUnique({ where: { username } })) {
     // Never reset an existing password here (use `pnpm admin:reset-password`).
     console.log(`Admin user already exists: ${username} (password unchanged)`);
   } else {
-    await prisma.admin.create({
-      data: { username, passwordHash: await hashPassword(password) },
+    const passwordHash = await hashPassword(password);
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { username, displayName: username, passwordHash } });
+      const role = await tx.role.findUniqueOrThrow({ where: { key: "system_admin" }, select: { id: true } });
+      await tx.roleAssignment.create({
+        data: { userId: user.id, roleId: role.id, scopeType: "ORGANIZATION", note: "First administrator (seed)" },
+      });
+      await tx.auditLog.create({
+        data: { action: "role.grant", resource: "user", targetId: user.id, meta: JSON.stringify({ role: "system_admin", by: "seed" }) },
+      });
     });
-    console.log(`Admin user created: ${username}`);
+    console.log(`Admin user created: ${username} (system administrator)`);
   }
 
   // --- Site settings -------------------------------------------------

@@ -47,7 +47,7 @@ export async function auditTx(
   await tx.auditLog.create({
     data: {
       action,
-      adminId: actor.adminId,
+      adminId: actor.userId,
       resource: target.resource,
       targetId: target.id,
       meta: JSON.stringify(clean),

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getSessionAdminId } from "@/lib/session";
+import { getSiteEditorId } from "@/lib/session";
 
 import {
   coerceFormData,
@@ -32,7 +32,7 @@ export type UploadResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
-const NOT_LOGGED_IN = "انتهت جلسة الدخول. حدّث الصفحة وسجّل الدخول من جديد.";
+const NOT_LOGGED_IN = "انتهت جلسة الدخول، أو ليست لحسابك صلاحية تعديل محتوى الموقع. حدّث الصفحة وسجّل الدخول من جديد.";
 const TOO_MANY_UPLOADS =
   "رفعت ملفات كثيرة في وقت قصير. انتظر بضع دقائق ثم أعد المحاولة.";
 
@@ -138,7 +138,7 @@ function parseUrlList(raw: unknown): string[] {
  */
 export async function uploadFile(formData: FormData): Promise<UploadResult> {
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
 
     if (!adminId) {
       return { ok: false, error: NOT_LOGGED_IN };
@@ -198,7 +198,7 @@ export async function saveItem(formData: FormData): Promise<ActionResult> {
   const resource = String(formData.get("_resource") || "");
 
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
 
     if (!adminId) {
       return { ok: false, error: NOT_LOGGED_IN };
@@ -368,7 +368,7 @@ export async function deleteItem(formData: FormData): Promise<ActionResult> {
   const resource = String(formData.get("_resource") || "");
 
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
 
     if (!adminId) {
       return { ok: false, error: NOT_LOGGED_IN };
@@ -437,7 +437,7 @@ export async function reorderItem(
   direction: "up" | "down",
 ): Promise<ActionResult> {
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
 
     if (!adminId) {
       return { ok: false, error: NOT_LOGGED_IN };
@@ -552,7 +552,7 @@ export async function removeUploadedFile(
   url: string,
 ): Promise<ActionResult> {
   try {
-    const adminId = await getSessionAdminId();
+    const adminId = await getSiteEditorId();
 
     if (!adminId) {
       return { ok: false, error: NOT_LOGGED_IN };

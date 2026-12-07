@@ -1,10 +1,12 @@
 # 04 — Authorization: design for approval
 
-**Status: authentication is built (NextAuth.js, Phase 4a); this authorization model is
-approved (2026-12-07)** and lands in increment 2 with the `User` / role tables. Until then
-every registry service already calls `authorize(actor, permission, scope)` with the scope
-derived from stored data (`src/modules/registry/access.ts`); today's admins pass it as
-system administrators (§6).
+**Status: built (increment 2, 2026-12-07).** Accounts (`User`), roles and scopes are in
+migration `20261207140000_accounts_and_roles`; the permission catalog and the evaluation
+in `src/modules/access`; the account and role services in
+`src/modules/registry/accounts.ts`. Every registry service calls
+`authorize(actor, permission, target)` with the target derived from stored data. Today's
+admins became users with the same ids and the system administrator role (§6). The
+implementation choices made along the way are D17–D26 in [06-decisions.md](06-decisions.md).
 
 ## 1. Principles
 
@@ -29,8 +31,8 @@ system administrators (§6).
 |---|---|
 | Dashboard and reports | `dashboard.view`, `reports.view`, `reports.export` |
 | Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R), `members.health.read` 🔒 (H); the same with `.write` |
-| Member lifecycle | `members.create`, `members.archive`, `members.verify`, `members.export`, `members.export.health` 🔒 |
-| Placement and appointments | `placement.manage` (unit/group memberships, transfers), `groups.manage`, `appointments.manage` |
+| Member lifecycle | `members.create`, `members.status` (suspend, reactivate, end, re-admit; activity status), `members.archive`, `members.verify`, `members.export`, `members.export.health` 🔒, `members.former.read` (members whose membership ended), `members.former.manage` (per departure: may the unit still see them) |
+| Placement and appointments | `placement.manage` (unit/group memberships, transfers), `groups.manage`, `positions.manage`, `appointments.manage` |
 | Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks) |
 | Documents | `documents.upload`, `documents.verify`, `documents.purge` (reading follows the class: identity documents need R, medical need H) |
 | Applications (Join page) | `applications.read`, `applications.process` |
@@ -40,7 +42,8 @@ system administrators (§6).
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
 
 🔒 = protected (§5). `RolePermission.permission` stores these strings; the service rejects
-any value not in the catalog, so a typo can't create a silent grant.
+any value not in the catalog, so a typo can't create a silent grant, and a value that is
+not in the catalog grants nothing even if written by hand.
 
 ## 3. Scopes
 
@@ -59,6 +62,20 @@ they decide whether the unit the member left may still see them
 ORGANIZATION scope). Otherwise scope is evaluated on current data, so a transfer moves the
 member out of the old unit leader's view immediately.
 
+As built:
+
+* **Former members** (membership ENDED) are covered at ORGANIZATION scope only together
+  with `members.former.read` (troop leader, troop secretary; the system administrator
+  through "all permissions"). The registry officer doesn't see them (question 13 narrowed
+  the proposal to these two). Re-admitting a former member needs the same.
+* **The per-departure flag** (`formerUnitMayView`) lets the unit **read** the member at
+  the levels it read them before (general and personal data): never health, never changes.
+  It works for any departure, a transfer included.
+* **A member with no current unit** is visible at troop level only. Placing them in a unit
+  therefore needs placement rights at troop level (in practice the registry officer or
+  the secretary), so a unit's leadership can't pull in someone it can't see. Adding a
+  member to a group likewise needs rights on the member as well as on the group.
+
 ## 4. Evaluation
 
 ```
@@ -70,16 +87,23 @@ can(user, permission, target):
   → allowed if any assignment matches
 ```
 
+* The decision is `evaluate(grants, permission, target)`, a pure function (unit-tested
+  case by case), on a target resolved from the database (`resolveTarget`: the member's
+  current unit and groups, the departures opened to their unit). Grants and placement are
+  read inside each service's transaction, so a revoked role or a transfer applies to the
+  very next call.
 * Lists and searches don't load everything and then filter: the repository builds a
-  Prisma `where` from the user's scopes (`memberScopeWhere(user, permission)`), so data
-  outside the scope never leaves the database.
+  Prisma `where` from the user's scopes (`memberScopeWhere(grants, permission)`), so data
+  outside the scope never leaves the database. An integration test checks that lists and
+  single reads agree for every reader and every member.
 * **Field-level projection**: a member is turned into a view object by
   `projectMember(member, grants)`, which **selects** only the column groups the user may
   read (P, R, H are separate tables or column sets). Hidden data is never fetched to be
-  hidden by the UI.
-* Grants are loaded once per request (React `cache`), so role changes apply on the next
-  request; deactivation and password changes additionally bump `sessionVersion`, which
-  signs the user out everywhere (built).
+  hidden by the UI. Built so far for the core record: the date of birth (P) is selected
+  only with `members.personal.read` and written only with `members.personal.write`; lists
+  carry general columns only.
+* Deactivation and password changes additionally bump `sessionVersion`, which signs the
+  user out everywhere (the database does it on deactivation).
 
 ## 5. Protected health permissions
 
@@ -90,8 +114,17 @@ can(user, permission, target):
   to themselves), and that grant is a visible, audited act.
 * They can't be added to a role by `roles.manage` alone: changing which roles contain a
   health permission requires `roles.grant.health`.
+* **No escalation**: granting or revoking a role, changing a role's permissions, and
+  (de)activating an account that holds roles are allowed only within what the acting
+  user holds for the whole troop; a role with "all permissions" only by someone who holds
+  one. So the troop leader (every permission except the protected ones) manages accounts
+  and ordinary roles, but can't hand out health access, can't make anyone a system
+  administrator, and can't deactivate one.
+* The database keeps at least one active system administrator at all times (revoking the
+  last grant or deactivating the last holder is refused, race-free).
 * Every health read (profile view with the health tab, medical document access, export)
-  writes an audit entry: who, when, which member, and for exports the stated purpose.
+  writes an audit entry: who, when, which member, and for exports the stated purpose
+  (with the health section, increment 4; no health data is stored yet).
 * No report, list, search or dashboard statistic shows health values unless it is the
   dedicated health report behind `members.health.read`.
 
@@ -113,12 +146,29 @@ can(user, permission, target):
 Today's admins become `User`s with the **same ids** (the audit trail and current sessions
 stay valid) and get the system administrator role; no one loses access at the switch.
 
+As shipped (exact lists: the migration, checked by an integration test): the system
+administrator has "all permissions" plus `roles.grant.health`; the troop leader every
+permission except the protected ones; the troop secretary the registry officer's
+permissions plus `members.health.read`, `members.former.read` and `members.former.manage`;
+the unit leader general and personal read (emergency contacts are personal data),
+`members.health.read`, `positions.manage`, `placement.manage` and `appointments.manage`
+for their unit. Shipped roles keep their key, flags and scopes; their names and
+permissions can be edited under the rules of §5.
+
 ## 7. Account lifecycle (Phase 4b)
 
 Invitation by an administrator (`users.manage`) → one-time activation link (hashed token,
 24 h, single use) → user sets a password. Password reset uses the same token mechanism.
 Deactivation keeps the user and their audit trail, revokes sessions, and never touches
 the linked `Member`. Login stays rate-limited and audited (built).
+
+Built in increment 2: creating an account (optionally with a password, otherwise it can't
+sign in yet), linking it to a member (grants nothing by itself), deactivation (sessions
+end at once; the roles are kept and apply again on reactivation), reactivation. Accounts
+are never deleted (the database refuses). Usernames are stored lower-case, sign-in is
+case-insensitive, and a deactivated account or one without a password is answered like a
+wrong password. The invitation and reset links come with the account screens
+(increment 3).
 
 ## 8. Tests that will guard this
 
@@ -127,3 +177,9 @@ permission rejected; GROUP scope can't read a member of another group even with 
 id; UNIT scope loses a member after transfer; P/R/H columns absent from the view object
 without the permission; `grantsAll` can't read health; health reads audited; list queries
 never return out-of-scope rows; revoked role effective on the next request.
+
+Built: `tests/access.test.ts` (the decision, case by case) and
+`tests/integration/authorization.int.ts` (scenarios 8, 9 and 10 of the brief, former
+members, protected permissions and the no-escalation rule, the database rules on users,
+roles and grants, the shipped roles), plus `tests/integration/auth.int.ts` for sign-in.
+Health-read auditing is tested with the health section (increment 4).

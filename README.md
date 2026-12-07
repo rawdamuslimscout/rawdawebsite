@@ -38,8 +38,8 @@ needs internet access to download Prisma's query-engine binary the first time.
      (setup: [docs/platform/05-storage-r2.md](docs/platform/05-storage-r2.md)).
    - `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_STORAGE_BUCKET` — only while old uploads still
      live in Supabase Storage, so their URLs keep displaying.
-   - `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` — the admin login the seed creates
-     (pick a non-obvious username, not `admin`).
+   - `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` — the first account the seed creates,
+     with the system administrator role (pick a non-obvious username, not `admin`).
 3. Create the R2 buckets, custom domain, CORS rule and API token as described in
    [05-storage-r2.md](docs/platform/05-storage-r2.md). Admin uploads are stored under
    resource folders in the public bucket and their URLs are saved in the database.
@@ -71,8 +71,10 @@ them, then check **Supabase Dashboard → Advisors → Security**. Don't run
 
 ## Admin panel
 
-Go to **`/admin`** (you are sent to **`/login`** first) and sign in with the admin
-username/password. From there you can
+Go to **`/admin`** (you are sent to **`/login`** first) and sign in with your
+username (not case-sensitive) and password. The content pages need the `site.content`
+permission, which the system administrator, troop leader and site editor roles carry
+(roles and scopes: [04-authorization.md](docs/platform/04-authorization.md)). From there you can
 edit every piece of content on the site: site settings (name, tagline, contact
 info, «عن الفوج» photos), stats, scout stages and their leaders, activities,
 events, camps, the activities **map** (places), milestones, values, news, gallery
@@ -82,7 +84,7 @@ Changes save straight to Supabase and appear on the site right away — no
 redeploy needed.
 
 Editing uses Next.js **server actions** (`src/app/admin/(protected)/**/actions.ts`)
-that check the session, validate input, write to the database, record an audit
+that check the session and the `site.content` permission, validate input, write to the database, record an audit
 log entry and revalidate the affected pages. Uploaded images and files go to the
 public Cloudflare R2 bucket; files that an item no longer uses are removed from the
 bucket (best effort) when the item is deleted or the file is replaced. Files still in
@@ -108,8 +110,9 @@ There is no in-app "change password" screen. Set `SEED_ADMIN_USERNAME` /
 pnpm admin:reset-password
 ```
 
-It updates the password (or creates the admin if missing) and signs out every
-existing session of that admin. Re-running the seed does **not** change passwords.
+It sets the password of that account and signs out every existing session of it; if
+the account doesn't exist yet, it is created as a system administrator (first setup). A
+deactivated account stays deactivated. Re-running the seed does **not** change passwords.
 
 ## Adding the real logo
 
@@ -138,9 +141,9 @@ scripts/
   migrate-storage-to-r2.ts  # one-time move of uploads from Supabase Storage to R2
   test-integration.mjs      # `pnpm test:integration` (local *_test database only)
 prisma/
-  schema.prisma             # every content table + Admin / AuditLog / RateLimit
+  schema.prisma             # content tables, registry, User / Role / RoleAssignment, AuditLog, RateLimit
   migrations/               # applied with `prisma migrate deploy`
-  seed.ts                   # create-only seed of structural content + admin
+  seed.ts                   # create-only seed of structural content + first system administrator
   reset-admin-password.ts   # `pnpm admin:reset-password`
 src/
   app/
@@ -168,11 +171,16 @@ src/
 
 ## Security notes
 
-- Admin sign-in uses NextAuth.js: an encrypted HTTP-only `__Host-` cookie
+- Sign-in uses NextAuth.js: an encrypted HTTP-only `__Host-` cookie
   (SameSite=strict, 8 hours, signed with `NEXTAUTH_SECRET`). Middleware only keeps
   anonymous visitors out of `/admin`; every admin page, layout and server action
-  re-checks the session against the database, so signing out and password resets
-  revoke every old cookie (session version).
+  re-checks the session against the database, so signing out, password resets and
+  deactivating an account revoke every old cookie (session version).
+- What a signed-in user may do comes only from their roles, granted at a scope (the
+  troop, a unit, a group) and evaluated on the server for every request
+  (`src/modules/access`). Deny by default; health permissions are never part of "all
+  permissions" and only `roles.grant.health` can confer them
+  ([04-authorization.md](docs/platform/04-authorization.md)).
 - Login is rate limited per IP, per username+IP, and with a higher per-username
   backstop, so guessing stays bounded without letting anyone lock the admin out.
 - A Content-Security-Policy limits remote content to this site, the R2 public

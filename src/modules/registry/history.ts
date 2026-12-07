@@ -1,25 +1,28 @@
-import { authorize, type Actor } from "./access";
+import { allowed, authorize, type Actor } from "./access";
 import { idSchema, parseInput, read } from "./common";
 import { fail } from "./errors";
-import { memberScope } from "./placement";
+import { memberTarget } from "./placement";
 import { positionTitle } from "./structure";
+import { readMemberView } from "./views";
 
 /**
  * A member's record: identity, current placement and the complete history
  * (every unit and group period, every appointment, every status change), with
  * titles in the terminology of the unit's stage.
  *
- * Read with "members.read" at the member's current unit, or at troop level for
- * members without a current unit (former members). The per-departure
- * "former unit may still see them" flag is honoured by the scope evaluation of
- * the next increment.
+ * Needs "members.read" on the member: their current unit or group, the troop
+ * (former members: with members.former.read), or a unit they left that the
+ * troop allowed to keep seeing them. Personal columns (date of birth) are
+ * fetched only with members.personal.read; `access` tells the page which
+ * column groups it received.
  */
 export async function getMemberRecord(actor: Actor, memberId: string) {
   const id = parseInput(idSchema, memberId);
   return read(async (db) => {
     const exists = await db.member.findUnique({ where: { id }, select: { id: true } });
     if (!exists) fail("MEMBER_NOT_FOUND");
-    await authorize(db, actor, "members.read", await memberScope(db, id));
+    const grants = await authorize(db, actor, "members.read", memberTarget(id));
+    const personal = await allowed(db, grants, "members.personal.read", memberTarget(id));
 
     const unitInclude = {
       select: {
@@ -30,7 +33,8 @@ export async function getMemberRecord(actor: Actor, memberId: string) {
     } as const;
     const member = await db.member.findUniqueOrThrow({
       where: { id },
-      include: {
+      select: {
+        id: true,
         unitMemberships: { include: { unit: unitInclude }, orderBy: [{ startDate: "asc" }, { createdAt: "asc" }] },
         groupMemberships: {
           include: { group: { select: { id: true, name: true, unitId: true, isActive: true } } },
@@ -92,12 +96,10 @@ export async function getMemberRecord(actor: Actor, memberId: string) {
       };
     });
 
-    const { unitMemberships, groupMemberships, assignments, membershipChanges, activityChanges, ...identity } = member;
-    void unitMemberships;
-    void groupMemberships;
-    void assignments;
+    const { membershipChanges, activityChanges } = member;
     return {
-      member: identity,
+      member: await readMemberView(db, id, personal),
+      access: { personal },
       current: {
         unit: unitPeriods.find((p) => p.current) ?? null,
         groups: groupPeriods.filter((p) => p.current),

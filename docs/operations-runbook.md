@@ -205,6 +205,48 @@ steps 2–5 passed; no drift; content-table row counts unchanged; the 3 stages l
 3 stage pages; RLS on every table; 16 `rf_*` triggers; the audit log refuses updates;
 the public pages answer 200.
 
+### Applying increment 2: accounts and roles
+
+Migration `20261207140000_accounts_and_roles` (rehearsed on a local restore of the
+2026-12-06 backup on 2026-12-07; see below). It copies each `Admin` into `User` (same id,
+lower-case username, same password hash and session version) and grants it the system
+administrator role. The release that comes with it signs in with `User` and checks
+permissions. The previous release keeps working on the migrated database (it still reads
+`Admin`; a trigger copies its password changes and sign-outs into `User`). So **apply the
+migration first, then deploy the release right away.**
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot used on
+   2026-12-07 if Docker isn't running.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration. It stops, changing nothing, if two admins' usernames differ
+   only by letter case.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0. In Supabase → Advisors → Security, the "function search
+   path mutable" warnings are gone and no table has RLS disabled.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test: sign in with the existing admin account (the username is no longer
+   case-sensitive), open the admin pages, make and undo one small edit, sign out. The
+   public pages answer 200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It reads `Admin`, which still
+  holds the same passwords. Sign-outs and password changes made under the new release are
+  not copied back, so after such a rollback run
+  `UPDATE "Admin" SET "sessionVersion" = "sessionVersion" + 1;` to end every open session.
+- **Database:** only while no users or roles were created; the steps are in the header of
+  the migration (drop the trigger, the 4 tables, the enum and the 5 functions, delete the
+  `_prisma_migrations` row). The code must be rolled back first.
+
+Rehearsal (local restore of the 2026-12-06 backup, with increment 1 applied first): no
+drift; only the 4 new tables and one `AuditLog` row added (the bootstrap grant); every
+existing table's contents identical; the one admin copied with its password hash and
+session version; RLS on every table; every `rf_*` function has a fixed `search_path`;
+22 `rf_*` triggers. Through the new code: an existing session token stayed valid, the
+admin could edit website content and manage users and roles, and could **not** read
+health data (protected; granted only explicitly). Rollback and re-apply were rehearsed
+twice; the copy was deleted afterwards.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

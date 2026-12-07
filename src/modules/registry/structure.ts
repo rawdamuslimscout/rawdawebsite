@@ -70,8 +70,8 @@ export async function setUnitGender(actor: Actor, input: z.input<typeof unitGend
     await authorize(tx, actor, "reference-data.manage", { kind: "unit", unitId: unit.id });
     const profile = await tx.unitProfile.upsert({
       where: { unitId: unit.id },
-      create: { unitId: unit.id, gender, updatedById: actor.adminId },
-      update: { gender, updatedById: actor.adminId },
+      create: { unitId: unit.id, gender, updatedById: actor.userId },
+      update: { gender, updatedById: actor.userId },
     });
     await auditTx(tx, actor, "unit.gender.set", { resource: "unit", id: unit.id }, { from: unit.gender, to: gender });
     return profile;
@@ -126,7 +126,7 @@ export async function createGroup(actor: Actor, input: z.input<typeof createGrou
     await authorize(tx, actor, "groups.manage", { kind: "unit", unitId: unit.id });
     const taken = await tx.scoutGroup.findFirst({ where: { unitId: unit.id, name, isActive: true }, select: { id: true } });
     if (taken) fail("GROUP_NAME_TAKEN");
-    const group = await tx.scoutGroup.create({ data: { unitId: unit.id, name, description, createdById: actor.adminId } });
+    const group = await tx.scoutGroup.create({ data: { unitId: unit.id, name, description, createdById: actor.userId } });
     await auditTx(tx, actor, "group.create", { resource: "group", id: group.id }, { unitId: unit.id, name });
     return group;
   });
@@ -285,7 +285,7 @@ export async function createPosition(actor: Actor, input: z.input<typeof createP
         unitId,
         maxHolders: data.maxHolders,
         order: data.order,
-        createdById: actor.adminId,
+        createdById: actor.userId,
       },
     });
     await writeStageTitles(tx, position.id, data.stageTitles);

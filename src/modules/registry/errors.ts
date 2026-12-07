@@ -66,6 +66,25 @@ const MESSAGES = {
   // History
   HISTORY_IMMUTABLE: "السجلّ التاريخي لا يُحذف ولا يُعاد فتحه. صحّح بإضافة سجلّ جديد مع ذكر السبب.",
   APPEND_ONLY: "هذا السجلّ للإضافة فقط ولا يُعدَّل.",
+
+  // Accounts and roles
+  USER_NOT_FOUND: "الحساب غير موجود.",
+  USER_INACTIVE: "هذا الحساب موقوف.",
+  USERNAME_TAKEN: "اسم المستخدم مستعمل لحساب آخر.",
+  MEMBER_HAS_ACCOUNT: "لهذا العضو حساب آخر مرتبط به.",
+  USER_DELETE_FORBIDDEN: "لا تُحذف الحسابات حفاظًا على سجلّ العمليات. أوقف الحساب بدلًا من ذلك.",
+  CANNOT_DEACTIVATE_SELF: "لا يمكنك إيقاف حسابك بنفسك.",
+  ROLE_NOT_FOUND: "الدور غير موجود.",
+  ROLE_KEY_TAKEN: "يوجد دور بهذا المعرّف.",
+  ROLE_SYSTEM_PROTECTED: "هذا من الأدوار الأساسية: لا يُحذف ولا يتغيّر معرّفه أو نطاقه.",
+  ROLE_ASSIGNMENT_NOT_FOUND: "منح الدور هذا غير موجود.",
+  ROLE_ALREADY_GRANTED: "هذا الدور ممنوح لهذا الحساب في النطاق نفسه.",
+  ROLE_ALREADY_REVOKED: "سُحب هذا الدور سابقًا.",
+  ROLE_SCOPE_NOT_ALLOWED: "لا يُمنح هذا الدور في هذا النطاق (مثلًا: دور قائد الوحدة يُمنح على وحدة).",
+  LAST_SYSTEM_ADMIN: "لا يمكن إزالة آخر مدير للنظام. امنح الدور لشخص آخر أولًا.",
+  UNKNOWN_PERMISSION: "صلاحية غير معروفة.",
+  HEALTH_GRANT_REQUIRED: "الصلاحيات الصحية محميّة: منحها أو سحبها أو تعديل الأدوار التي تتضمّنها يتطلّب صلاحية «منح الأدوار الصحية».",
+  PRIVILEGE_ESCALATION: "لا يمكنك منح صلاحية لا تملكها أنت على مستوى الفوج.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -121,6 +140,13 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_GROUP_HAS_CURRENT_MEMBERS: "GROUP_HAS_CURRENT_MEMBERS",
   RF_POSITION_SYSTEM_PROTECTED: "POSITION_SYSTEM_PROTECTED",
   RF_POSITION_SCOPE_IMMUTABLE: "POSITION_SCOPE_IMMUTABLE",
+  RF_USER_DELETE_FORBIDDEN: "USER_DELETE_FORBIDDEN",
+  RF_SESSION_VERSION_DECREASE: "INVALID_INPUT",
+  RF_ROLE_SYSTEM_PROTECTED: "ROLE_SYSTEM_PROTECTED",
+  RF_RA_INSERTED_REVOKED: "INVALID_INPUT",
+  RF_RA_SCOPE_NOT_ALLOWED: "ROLE_SCOPE_NOT_ALLOWED",
+  RF_RA_GROUP_ARCHIVED: "GROUP_ARCHIVED",
+  RF_LAST_SYSTEM_ADMIN: "LAST_SYSTEM_ADMIN",
 };
 
 /**
@@ -134,6 +160,10 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "OfficialAssignment", column: "positionId", code: "DUPLICATE_ASSIGNMENT" }, // OfficialAssignment_no_duplicate_current
   { model: "ScoutGroup", column: "name", code: "GROUP_NAME_TAKEN" }, // ScoutGroup_unique_active_name
   { model: "Position", column: "titleAr", code: "POSITION_TITLE_TAKEN" }, // Position_unique_active_title
+  { model: "User", column: "username", code: "USERNAME_TAKEN" },
+  { model: "User", column: "memberId", code: "MEMBER_HAS_ACCOUNT" },
+  { model: "Role", column: "key", code: "ROLE_KEY_TAKEN" },
+  { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
 ];
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
