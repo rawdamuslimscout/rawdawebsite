@@ -247,6 +247,14 @@ admin could edit website content and manage users and roles, and could **not** r
 health data (protected; granted only explicitly). Rollback and re-apply were rehearsed
 twice; the copy was deleted afterwards.
 
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-accounts`, as Docker was not running): steps 2–4
+passed, then `main` was deployed (merge `f0c851b`). No drift; every existing table's
+contents unchanged (`AuditLog` +1, the bootstrap grant); the one admin copied exactly; 10
+roles, 107 role permissions, 1 system administrator grant; RLS on every table; all 17
+`rf_*` functions with a fixed `search_path`; 22 `rf_*` triggers. After the deploy the
+public pages answer 200 and `/admin` redirects to the login page.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
