@@ -300,6 +300,16 @@ data (troop, units, groups, members, appointments, accounts): every page loaded 
 administrator, a unit leader and a member, each saw only their scope, and the link,
 password and permission flows behaved as specified.
 
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-account-links`, as Docker was not running): steps
+2–4 passed, then `main` was deployed (merge `af9e623`). No drift; every existing table's
+contents identical to the snapshot (`_prisma_migrations` +1 row); 41 tables, RLS on every
+one; `AccountLink` empty, with its one-live-link index; 23 `rf_*` triggers; every `rf_*`
+function with a fixed `search_path`. After the deploy the public pages, `/login` (which
+now mentions the member code) and `/activate` (no referrer, not indexed) answer 200, and
+every `/admin` page redirects to the login page. The signed-in part of step 5 is for the
+system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

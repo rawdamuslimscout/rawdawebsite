@@ -154,7 +154,7 @@ change if the troop prefers otherwise.
    keep their ids), roles, scopes, protected health permissions, former-member visibility,
    member list filtered in the database; tests 8, 9, 10 of the brief
    (`tests/integration/authorization.int.ts`, `tests/access.test.ts`).
-3. **Admin screens and member accounts** (built, branch `feat/registry-admin-screens`):
+3. **Admin screens and member accounts** (built; live on production since 2026-12-07):
    screens in the site's design for members, units and groups, positions and stage titles,
    accounts and roles; one-time links to set or reset a password; sign-in with the member
    code; the member's own page; password change. Migration

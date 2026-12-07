@@ -46,8 +46,8 @@ decision function. The migration was rehearsed on a restored copy of the product
 backup, rollback and re-apply included: every existing row unchanged. Decisions D17–D27 in
 [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Registry increment 3, admin screens and member accounts (branch
-`feat/registry-admin-screens`, not yet on production):** pages in the site's design under
+**Registry increment 3, admin screens and member accounts (live on production since
+2026-12-07):** pages in the site's design under
 `/admin` for members (list with filters, registration, the member's record with every
 change: data, statuses, placement, transfer, groups, appointments, history), units and
 their groups and positions, principal positions and stage titles, accounts and roles. Each
