@@ -697,8 +697,37 @@ model User {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   roleAssignments RoleAssignment[]
+  accountLinks    AccountLink[]
 
   @@index([email])
+}
+
+enum AccountLinkPurpose {
+  /// First password of an account created without one.
+  INVITE
+  /// A new password for an account that already has one.
+  RESET
+}
+
+/// One-time link to set an account's password (04-authorization §7). Only the
+/// SHA-256 of the token is stored; the token itself is shown once to the
+/// administrator who issued it. Valid 24 hours, single use, at most one live
+/// link per account (partial unique index), never deleted (rules in migration
+/// 20261207160000_account_links).
+model AccountLink {
+  id          String             @id @default(cuid())
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purpose     AccountLinkPurpose
+  tokenHash   String             @unique
+  expiresAt   DateTime
+  createdById String
+  createdAt   DateTime           @default(now())
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  revokedById String?
+
+  @@index([userId])
 }
 
 /// A set of permissions (strings of the catalog in src/modules/access/permissions.ts).

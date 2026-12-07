@@ -72,7 +72,21 @@ them, then check **Supabase Dashboard → Advisors → Security**. Don't run
 ## Admin panel
 
 Go to **`/admin`** (you are sent to **`/login`** first) and sign in with your
-username (not case-sensitive) and password. The content pages need the `site.content`
+username (not case-sensitive) or your member code (`RF-1234-5678`), and password. Every
+account has **حسابي** (its roles and, for a member, their own record, read-only; plus a
+password change); the menu shows the other sections the account's roles open:
+
+- **سجلّ الفوج**: members (list, registration, each member's record with statuses,
+  placement, transfers, groups, appointments and history), units and their groups and
+  positions, principal positions and stage titles. A unit or group leader sees only their
+  unit or group.
+- **الحسابات والصلاحيات**: accounts (create, link to a member, grant and revoke roles,
+  deactivate, issue a one-time link to set a password) and roles.
+- **محتوى الموقع العامّ**: the website content below.
+
+New users get their password through a one-time link: an account administrator issues it
+on the account's page and sends it themselves (no email is sent); it works once, for 24
+hours ([06-decisions.md](docs/platform/06-decisions.md) D28). The content pages need the `site.content`
 permission, which the system administrator, troop leader and site editor roles carry
 (roles and scopes: [04-authorization.md](docs/platform/04-authorization.md)). From there you can
 edit every piece of content on the site: site settings (name, tagline, contact
@@ -83,9 +97,12 @@ photos, blog posts, library files, join-us pricing/schedule, the **FAQ**, and th
 Changes save straight to Supabase and appear on the site right away — no
 redeploy needed.
 
-Editing uses Next.js **server actions** (`src/app/admin/(protected)/**/actions.ts`)
-that check the session and the `site.content` permission, validate input, write to the database, record an audit
-log entry and revalidate the affected pages. Uploaded images and files go to the
+Editing uses Next.js **server actions** (`src/app/admin/(protected)/**/actions.ts`).
+Website-content actions check the session and the `site.content` permission, validate
+input, write to the database, record an audit log entry and revalidate the affected
+pages. Registry actions take the user from the session and call a service in
+`src/modules/registry`, which checks the permission against stored data and audits the
+change. Uploaded images and files go to the
 public Cloudflare R2 bucket; files that an item no longer uses are removed from the
 bucket (best effort) when the item is deleted or the file is replaced. Files still in
 the old Supabase bucket are left alone until they are moved with
@@ -103,8 +120,9 @@ runner refuses anything that is not local or whose name doesn't end in `_test`.
 
 ### Resetting the admin password
 
-There is no in-app "change password" screen. Set `SEED_ADMIN_USERNAME` /
-`SEED_ADMIN_PASSWORD` (in the shell or `.env`) and run:
+Signed-in users change their password on **حسابي**; an account administrator can issue a
+one-time link for anyone who forgot theirs. If nobody can sign in as an administrator, set
+`SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` (in the shell or `.env`) and run:
 
 ```bash
 pnpm admin:reset-password
@@ -149,7 +167,8 @@ src/
   app/
     (site)/         # public pages (home, blog, library, join, faq, structure)
     (auth)/login/   # sign-in page (NextAuth credentials)
-    admin/          # dashboard, generic resource pages + server actions
+    (auth)/activate/  # one-time link page: choose a password
+    admin/          # home, حسابي, registry screens, accounts and roles, website content + server actions
     api/            # public read route (/api/[resource]) + NextAuth (/api/auth/*)
   components/
     layout/         # Navbar, Footer
@@ -166,6 +185,9 @@ src/
     r2.ts           # signed requests to Cloudflare R2 (put, delete, presigned GET)
     storage.ts      # validated uploads + cleanup (R2; recognises legacy Supabase URLs)
     admin-resources.ts  # registry driving the generic admin UI
+  modules/
+    access/         # permissions, scopes, the authorization decision
+    registry/       # members, units, positions, accounts, links: services that authorise every call
   data/content.ts   # seed source for structural content
 ```
 

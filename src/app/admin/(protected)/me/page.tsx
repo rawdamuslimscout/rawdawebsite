@@ -1,0 +1,144 @@
+import { requireActor } from "@/lib/session";
+import { getMyAccount } from "@/modules/registry";
+import {
+  ACTIVITY_STATUS_LABELS,
+  GENDER_LABELS,
+  MEMBERSHIP_STATUS_LABELS,
+  formatDateTime,
+  formatDay,
+} from "@/modules/registry/labels";
+import { load } from "../_registry/load";
+import { Badge, Empty, Facts, PageHeader, Section, Table } from "../_registry/ui";
+import ChangePasswordForm from "./ChangePasswordForm";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The signed-in user's own page. For a member: their own record, read-only
+ * (changes go through the troop's registry officer for now). For everyone:
+ * the account, its roles, and the password.
+ */
+export default async function MyAccountPage() {
+  const actor = await requireActor();
+  const { account, roles, record } = await load(() => getMyAccount(actor));
+
+  return (
+    <div>
+      <PageHeader title="حسابي" subtitle="بيانات حسابك في بوابة الفوج، وملفّك في سجلّ الأعضاء إن كان الحساب مرتبطًا بعضو." />
+
+      {record && (
+        <>
+          <Section
+            title="ملفّي في السجلّ"
+            description="للاطّلاع فقط. إن وجدت خطأ في بياناتك، أبلغ قائد وحدتك أو أمين سرّ الفوج لتصحيحه."
+          >
+            <Facts
+              items={[
+                { label: "الاسم الكامل", value: record.member.fullName },
+                { label: "رقم العضوية", value: <span dir="ltr">{record.member.memberCode}</span> },
+                { label: "رقم الجمعية", value: record.member.associationNumber },
+                { label: "الجنس", value: record.member.gender ? GENDER_LABELS[record.member.gender] : null },
+                { label: "تاريخ الميلاد", value: formatDay(record.member.dateOfBirth) },
+                { label: "العضوية", value: MEMBERSHIP_STATUS_LABELS[record.member.membershipStatus] },
+                { label: "النشاط", value: record.member.activityStatus ? ACTIVITY_STATUS_LABELS[record.member.activityStatus] : null },
+                {
+                  label: "الوحدة الحالية",
+                  value: record.current.unit ? `${record.current.unit.title}${record.current.unit.stage ? ` — ${record.current.unit.stage}` : ""}` : null,
+                },
+                { label: "المجموعات", value: record.current.groups.map((g) => g.name).join("، ") },
+              ]}
+            />
+          </Section>
+
+          <Section title="مهامّي الحالية">
+            {record.current.appointments.length === 0 ? (
+              <Empty>لا توجد مهامّ حالية.</Empty>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {record.current.appointments.map((a, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-2">
+                    <Badge>{a.title}</Badge>
+                    {a.groupName && <span className="text-brand-ink/60">{a.groupName}</span>}
+                    <span className="text-xs text-brand-ink/50">منذ {formatDay(a.since)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section title="مسيرتي في الفوج">
+            {record.history.units.length === 0 && record.history.appointments.length === 0 ? (
+              <Empty>لا يوجد سجلّ بعد.</Empty>
+            ) : (
+              <Table head={["", "الاسم", "من", "إلى"]}>
+                {record.history.units.map((u) => (
+                  <tr key={u.id}>
+                    <td className="px-2 py-2 text-xs text-brand-ink/55">وحدة</td>
+                    <td className="px-2 py-2">{u.title}</td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(u.startDate)}</td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(u.endDate) || "—"}</td>
+                  </tr>
+                ))}
+                {record.history.groups.map((g) => (
+                  <tr key={g.id}>
+                    <td className="px-2 py-2 text-xs text-brand-ink/55">مجموعة</td>
+                    <td className="px-2 py-2">{g.name}</td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(g.startDate)}</td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(g.endDate) || "—"}</td>
+                  </tr>
+                ))}
+                {record.history.appointments.map((a) => (
+                  <tr key={a.id}>
+                    <td className="px-2 py-2 text-xs text-brand-ink/55">مهمة</td>
+                    <td className="px-2 py-2">
+                      {a.title}
+                      {a.groupName ? ` (${a.groupName})` : ""}
+                    </td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(a.startDate)}</td>
+                    <td className="px-2 py-2" dir="ltr">{formatDay(a.endDate) || "—"}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Section>
+        </>
+      )}
+
+      <Section title="الحساب">
+        <Facts
+          items={[
+            { label: "الاسم الظاهر", value: account.displayName },
+            { label: "اسم المستخدم", value: <span dir="ltr">{account.username}</span> },
+            { label: "البريد الإلكتروني", value: account.email && <span dir="ltr">{account.email}</span> },
+            { label: "آخر دخول", value: formatDateTime(account.lastLoginAt) },
+          ]}
+        />
+        {record && (
+          <p className="mt-4 text-xs leading-5 text-brand-ink/60">
+            يمكنك الدخول باسم المستخدم أو برقم العضوية <span dir="ltr">{record.member.memberCode}</span>.
+          </p>
+        )}
+      </Section>
+
+      <Section title="أدواري" description="الأدوار تحدّد الأقسام التي تراها في لوحة التحكم. يمنحها مسؤول الحسابات في الفوج.">
+        {roles.length === 0 ? (
+          <Empty>لا توجد لحسابك أدوار إدارية.</Empty>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {roles.map((r) => (
+              <li key={r.id}>
+                <Badge>
+                  {r.roleName} — {r.scope}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="كلمة المرور" description="بعد التغيير تنتهي كلّ جلسات حسابك، وتسجّل الدخول من جديد.">
+        <ChangePasswordForm />
+      </Section>
+    </div>
+  );
+}

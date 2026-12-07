@@ -30,7 +30,7 @@ export default function LoginPage() {
           </p>
           <div className="mt-8 h-1 w-16 rounded-full bg-brand-yellow" />
         </div>
-        <p className="relative text-xs text-white/50">الدخول مخصّص للقادة والمسؤولين المخوّلين فقط.</p>
+        <p className="relative text-xs text-white/50">الدخول لقادة الفوج ومسؤوليه وأعضائه الذين فُعّلت حساباتهم.</p>
       </section>
 
       <section className="flex items-center justify-center px-5 py-10 sm:px-8">
@@ -41,7 +41,7 @@ export default function LoginPage() {
           </div>
           <h1 className="font-display text-2xl font-bold text-brand-ink">تسجيل الدخول</h1>
           <p className="mt-2 text-sm leading-6 text-brand-ink/65">
-            أدخل اسم المستخدم وكلمة المرور الخاصّين بحسابك.
+            أدخل اسم المستخدم أو رقم العضوية، وكلمة المرور الخاصّة بحسابك.
           </p>
           <Suspense fallback={<div className="mt-8 h-64 animate-pulse rounded-2xl bg-white" />}>
             <LoginForm />

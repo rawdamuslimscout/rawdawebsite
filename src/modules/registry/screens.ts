@@ -1,0 +1,750 @@
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import {
+  evaluate,
+  holdsAt,
+  memberScopeWhere,
+  ORGANIZATION,
+  PERMISSIONS,
+  PROTECTED_PERMISSIONS,
+  type Grants,
+  type Permission,
+  type Target,
+} from "@/modules/access";
+import { actorGrants, allowed, authorize, type Actor } from "./access";
+import { assertCanManageHolder } from "./accounts";
+import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
+import { fail, RegistryError } from "./errors";
+import { loadMemberRecord } from "./history";
+import { parseMemberCode } from "./member-code";
+import { memberTarget } from "./placement";
+import { loadUnit, positionTitle, unitTerm } from "./structure";
+
+/**
+ * What the admin screens show, read in one place per screen. Every function
+ * authorises like the services it sits next to (target from stored data,
+ * deny by default) and also returns what the reader may DO there, so a page
+ * only offers actions the services will accept. The services check again on
+ * every change: these flags are a convenience, never the protection.
+ */
+
+/** A place in the troop (not a member): needs no database lookup to evaluate. */
+type Place = Exclude<Target, { kind: "member" }>;
+const ORG: Place = { kind: "organization" };
+const unitTarget = (unitId: string): Place => ({ kind: "unit", unitId });
+const groupTarget = (unitId: string, groupId: string): Place => ({ kind: "group", unitId, groupId });
+const canAt = (grants: Grants, permission: Permission, target: Place) => evaluate(grants, permission, target);
+
+/** Units the reader may see with `permission` (troop scope: all of them). */
+async function unitsWhere(db: Tx, grants: Grants, permission: Permission) {
+  const units = await db.orgNode.findMany({
+    where: { kind: "unit" },
+    select: { id: true, title: true },
+    orderBy: [{ order: "asc" }, { title: "asc" }],
+  });
+  return units.filter((u) => canAt(grants, permission, unitTarget(u.id)));
+}
+
+// ================================================================ workspace
+
+/** The signed-in user's name and which sections of the admin area to offer. */
+export async function getWorkspace(actor: Actor) {
+  return read(async (db) => {
+    const grants = await actorGrants(db, actor);
+    const user = await db.user.findUniqueOrThrow({
+      where: { id: actor.userId },
+      select: { displayName: true, memberId: true },
+    });
+    const anyUnit = grants.grants.some(
+      (g) => g.scope.type !== "GROUP" && evaluate(grants, "members.read", g.scope.type === "UNIT" ? unitTarget(g.scope.unitId) : ORG),
+    );
+    const visible = memberScopeWhere(grants, "members.read");
+    const currentMembers = visible
+      ? await db.member.count({ where: { AND: [visible, { membershipStatus: { not: "ENDED" } }] } })
+      : null;
+    return {
+      displayName: user.displayName,
+      hasMemberRecord: user.memberId !== null,
+      /** Current members the user may see (null: none at all). */
+      currentMembers,
+      sections: {
+        members: memberScopeWhere(grants, "members.read") !== null,
+        units: anyUnit,
+        positions: holdsAt(grants, "members.read", ORGANIZATION),
+        users: holdsAt(grants, "users.manage", ORGANIZATION),
+        roles: holdsAt(grants, "users.manage", ORGANIZATION) || holdsAt(grants, "roles.manage", ORGANIZATION),
+        site: holdsAt(grants, "site.content", ORGANIZATION),
+      },
+    };
+  });
+}
+
+// ================================================================== my account
+
+/**
+ * The signed-in user's own account and, when it belongs to a member, that
+ * member's own record: general and personal data, units, groups and
+ * appointments with their dates. Read-only; without the internal notes,
+ * reasons and status history the administration keeps (reading of question
+ * 15, 06-decisions D30). Nothing here comes from the request: the member is
+ * the one linked to the signed-in account.
+ */
+export async function getMyAccount(actor: Actor) {
+  return read(async (db) => {
+    await actorGrants(db, actor);
+    const user = await db.user.findUniqueOrThrow({
+      where: { id: actor.userId },
+      select: {
+        username: true,
+        displayName: true,
+        email: true,
+        lastLoginAt: true,
+        memberId: true,
+        roleAssignments: {
+          where: { revokedAt: null },
+          orderBy: { grantedAt: "asc" },
+          select: {
+            id: true,
+            scopeType: true,
+            grantedAt: true,
+            role: { select: { nameAr: true } },
+            unit: { select: { title: true } },
+            group: { select: { name: true, unit: { select: { title: true } } } },
+          },
+        },
+      },
+    });
+    let record = null;
+    if (user.memberId) {
+      const full = await loadMemberRecord(db, user.memberId, true);
+      record = {
+        member: full.member,
+        current: {
+          unit: full.current.unit && { title: full.current.unit.unitTitle, stage: full.current.unit.stage, since: full.current.unit.startDate },
+          groups: full.current.groups.map((g) => ({ name: g.groupName, since: g.startDate })),
+          appointments: full.current.appointments.map((a) => ({ title: a.title, groupName: a.groupName, since: a.startDate })),
+        },
+        history: {
+          units: full.history.unitPeriods.map((p) => ({ id: p.id, title: p.unitTitle, stage: p.stage, startDate: p.startDate, endDate: p.endDate })),
+          groups: full.history.groupPeriods.map((p) => ({ id: p.id, name: p.groupName, startDate: p.startDate, endDate: p.endDate })),
+          appointments: full.history.appointments.map((a) => ({
+            id: a.id,
+            title: a.title,
+            groupName: a.groupName,
+            startDate: a.startDate,
+            endDate: a.endDate,
+          })),
+        },
+      };
+    }
+    return {
+      account: {
+        username: user.username,
+        displayName: user.displayName,
+        email: user.email,
+        lastLoginAt: user.lastLoginAt,
+      },
+      roles: user.roleAssignments.map(scopeLabelled),
+      record,
+    };
+  });
+}
+
+/** A role grant as the screens show it: the role's name and where it applies. */
+function scopeLabelled(ra: {
+  id: string;
+  scopeType: string;
+  grantedAt: Date;
+  role: { nameAr: string };
+  unit: { title: string } | null;
+  group: { name: string; unit: { title: string } } | null;
+}) {
+  const scope =
+    ra.scopeType === "ORGANIZATION"
+      ? "الفوج كلّه"
+      : ra.scopeType === "UNIT"
+        ? (ra.unit?.title ?? "وحدة")
+        : ra.group
+          ? `${ra.group.name} (${ra.group.unit.title})`
+          : "مجموعة";
+  return { id: ra.id, scopeType: ra.scopeType, grantedAt: ra.grantedAt, roleName: ra.role.nameAr, scope };
+}
+
+// ==================================================================== members
+
+const listScreenInput = z.object({
+  unitId: idSchema.optional(),
+  groupId: idSchema.optional(),
+  status: z.enum(["current", "former", "all"]).default("current"),
+  search: textSchema(100).default(""),
+  page: z.number().int().min(1).max(10_000).default(1),
+});
+
+export const MEMBERS_PAGE_SIZE = 25;
+
+/** The member list with the filters the reader can use and whether they may register members. */
+export async function getMembersScreen(actor: Actor, input: z.input<typeof listScreenInput> = {}) {
+  const { unitId, groupId, status, search, page } = parseInput(listScreenInput, input);
+  return read(async (db) => {
+    const grants = await actorGrants(db, actor);
+    const visible = memberScopeWhere(grants, "members.read");
+    if (!visible) fail("FORBIDDEN");
+    const filters: Prisma.MemberWhereInput[] = [visible];
+    if (status === "current") filters.push({ membershipStatus: { not: "ENDED" } });
+    if (status === "former") filters.push({ membershipStatus: "ENDED" });
+    if (unitId) filters.push({ unitMemberships: { some: { unitId, endDate: null } } });
+    if (groupId) filters.push({ groupMemberships: { some: { groupId, endDate: null } } });
+    if (search) {
+      const code = parseMemberCode(search);
+      filters.push(code ? { memberCode: code } : { fullName: { contains: search, mode: "insensitive" } });
+    }
+    const where: Prisma.MemberWhereInput = { AND: filters };
+    const [total, rows, units] = await Promise.all([
+      db.member.count({ where }),
+      db.member.findMany({
+        where,
+        select: {
+          id: true,
+          memberCode: true,
+          fullName: true,
+          gender: true,
+          membershipStatus: true,
+          activityStatus: true,
+          unitMemberships: { where: { endDate: null }, select: { unit: { select: { id: true, title: true } } } },
+          groupMemberships: { where: { endDate: null }, select: { group: { select: { id: true, name: true } } } },
+        },
+        orderBy: [{ fullName: "asc" }, { id: "asc" }],
+        take: MEMBERS_PAGE_SIZE,
+        skip: (page - 1) * MEMBERS_PAGE_SIZE,
+      }),
+      unitsWhere(db, grants, "members.read"),
+    ]);
+    const groups = await db.scoutGroup.findMany({
+      where: { isActive: true, unitId: { in: units.map((u) => u.id) } },
+      select: { id: true, name: true, unitId: true },
+      orderBy: { name: "asc" },
+    });
+    // A group leader sees their groups as filters even without the unit.
+    const groupGrants = grants.grants.flatMap((g) => (g.scope.type === "GROUP" ? [g.scope.groupId] : []));
+    const ownGroups = groupGrants.length
+      ? await db.scoutGroup.findMany({
+          where: { id: { in: groupGrants }, isActive: true },
+          select: { id: true, name: true, unitId: true },
+        })
+      : [];
+    const allGroups = [...groups, ...ownGroups.filter((g) => !groups.some((x) => x.id === g.id))].filter((g) =>
+      canAt(grants, "members.read", groupTarget(g.unitId, g.id)),
+    );
+    return {
+      total,
+      page,
+      pageSize: MEMBERS_PAGE_SIZE,
+      rows: rows.map(({ unitMemberships, groupMemberships, ...m }) => ({
+        ...m,
+        unit: unitMemberships[0]?.unit ?? null,
+        groups: groupMemberships.map((gm) => gm.group),
+      })),
+      filters: { units, groups: allGroups },
+      can: {
+        create: holdsAt(grants, "members.create", ORGANIZATION),
+        createWithBirthDate: holdsAt(grants, "members.personal.write", ORGANIZATION),
+        seeFormer: holdsAt(grants, "members.former.read", ORGANIZATION) || grants.grants.some((g) => g.scope.type === "UNIT"),
+      },
+    };
+  });
+}
+
+/**
+ * One member's page: the record (as getMemberRecord), what the reader may do,
+ * and the choices each action offers (units, groups, positions), all limited
+ * to what the reader is allowed on.
+ */
+export async function getMemberScreen(actor: Actor, memberId: string) {
+  const id = parseInput(idSchema, memberId);
+  return read(async (db) => {
+    const exists = await db.member.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) fail("MEMBER_NOT_FOUND");
+    const target = memberTarget(id);
+    const grants = await authorize(db, actor, "members.read", target);
+    const may = (p: Permission) => allowed(db, grants, p, target);
+    const personal = await may("members.personal.read");
+    const record = await loadMemberRecord(db, id, personal);
+    const ended = record.member.membershipStatus === "ENDED";
+    const currentUnit = record.current.unit;
+
+    const [write, personalWrite, status, placeMember, formerManage] = await Promise.all([
+      may("members.write"),
+      may("members.personal.write"),
+      may("members.status"),
+      may("placement.manage"),
+      Promise.resolve(holdsAt(grants, "members.former.manage", ORGANIZATION)),
+    ]);
+
+    // Placement choices.
+    const placeUnits =
+      !ended && !currentUnit && placeMember ? await unitsWhere(db, grants, "placement.manage") : [];
+    const canMoveFromCurrent = !!currentUnit && canAt(grants, "placement.manage", unitTarget(currentUnit.unitId));
+    const transferUnits = canMoveFromCurrent
+      ? (await unitsWhere(db, grants, "placement.manage")).filter((u) => u.id !== currentUnit!.unitId)
+      : [];
+    const unitGroups = currentUnit
+      ? await db.scoutGroup.findMany({
+          where: { unitId: currentUnit.unitId, isActive: true },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
+    const inGroup = new Set(record.current.groups.map((g) => g.groupId));
+    const joinGroups =
+      currentUnit && placeMember
+        ? unitGroups.filter((g) => !inGroup.has(g.id) && canAt(grants, "placement.manage", groupTarget(currentUnit.unitId, g.id)))
+        : [];
+
+    // Appointment choices: positions whose scope the reader manages, with the anchor groups for group positions.
+    const appointOptions: { positionId: string; title: string; level: "GROUP" | "UNIT" | "TROOP"; groups: { id: string; name: string }[] }[] = [];
+    if (!ended) {
+      const stageId = currentUnit
+        ? (await loadUnit(db, currentUnit.unitId)).stage?.id ?? null
+        : null;
+      const positions = await db.position.findMany({
+        where: {
+          isActive: true,
+          OR: [{ unitId: null }, ...(currentUnit ? [{ unitId: currentUnit.unitId }] : [])],
+        },
+        include: { titles: { select: { stageId: true, titleAr: true } } },
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+      });
+      for (const p of positions) {
+        const title = positionTitle(p, stageId);
+        if (p.level === "TROOP") {
+          if (canAt(grants, "appointments.manage", ORG)) appointOptions.push({ positionId: p.id, title, level: "TROOP", groups: [] });
+        } else if (p.level === "UNIT") {
+          if (currentUnit && canAt(grants, "appointments.manage", unitTarget(currentUnit.unitId))) {
+            appointOptions.push({ positionId: p.id, title, level: "UNIT", groups: [] });
+          }
+        } else if (currentUnit) {
+          const groups = record.current.groups
+            .filter((g) => canAt(grants, "appointments.manage", groupTarget(currentUnit.unitId, g.groupId)))
+            .map((g) => ({ id: g.groupId, name: g.groupName }));
+          if (groups.length) appointOptions.push({ positionId: p.id, title, level: "GROUP", groups });
+        }
+      }
+    }
+
+    // What the reader may end, per current item.
+    const leaveGroupIds = currentUnit
+      ? record.current.groups.filter((g) => canAt(grants, "placement.manage", groupTarget(g.unitId, g.groupId))).map((g) => g.id)
+      : [];
+    const assignmentScopes = await db.officialAssignment.findMany({
+      where: { memberId: id, endDate: null },
+      select: {
+        id: true,
+        groupMembership: { select: { unitId: true, groupId: true } },
+        unitMembership: { select: { unitId: true } },
+      },
+    });
+    const endAssignmentIds = assignmentScopes
+      .filter((a) =>
+        canAt(
+          grants,
+          "appointments.manage",
+          a.groupMembership
+            ? groupTarget(a.groupMembership.unitId, a.groupMembership.groupId)
+            : a.unitMembership
+              ? unitTarget(a.unitMembership.unitId)
+              : ORG,
+        ),
+      )
+      .map((a) => a.id);
+
+    // The member's account, for account administrators.
+    let account: { id: string; username: string; isActive: boolean } | null = null;
+    const manageUsers = holdsAt(grants, "users.manage", ORGANIZATION);
+    if (manageUsers) {
+      account = await db.user.findUnique({ where: { memberId: id }, select: { id: true, username: true, isActive: true } });
+    }
+
+    return {
+      record,
+      can: {
+        editGeneral: write,
+        editBirthDate: personalWrite,
+        changeStatus: status,
+        place: placeUnits.length > 0,
+        transfer: transferUnits.length > 0,
+        leaveUnit: canMoveFromCurrent,
+        joinGroup: joinGroups.length > 0,
+        leaveGroupIds,
+        appoint: appointOptions.length > 0,
+        endAssignmentIds,
+        setFormerVisibility: formerManage,
+        manageAccount: manageUsers,
+        createAccount: manageUsers && personal && account === null,
+      },
+      options: { placeUnits, transferUnits, joinGroups, appointOptions },
+      account,
+    };
+  });
+}
+
+// ====================================================================== units
+
+/** The units the reader may see, with their stage, gender and how many current members and groups they have. */
+export async function getUnitsScreen(actor: Actor) {
+  return read(async (db) => {
+    const grants = await actorGrants(db, actor);
+    const units = await db.orgNode.findMany({
+      where: { kind: "unit" },
+      orderBy: [{ order: "asc" }, { title: "asc" }],
+      select: {
+        id: true,
+        title: true,
+        unitProfile: { select: { gender: true } },
+        stage: { select: { registryStage: { select: { labelAr: true } } } },
+        _count: {
+          select: {
+            unitMemberships: { where: { endDate: null } },
+            scoutGroups: { where: { isActive: true } },
+          },
+        },
+      },
+    });
+    const visible = units.filter((u) => canAt(grants, "members.read", unitTarget(u.id)));
+    if (!visible.length) fail("FORBIDDEN");
+    return visible.map((u) => ({
+      id: u.id,
+      title: u.title,
+      gender: u.unitProfile?.gender ?? null,
+      stage: u.stage?.registryStage?.labelAr ?? null,
+      members: u._count.unitMemberships,
+      groups: u._count.scoutGroups,
+    }));
+  });
+}
+
+/** One unit: its groups, its own positions, who holds what now, and what the reader may change. */
+export async function getUnitScreen(actor: Actor, unitId: string) {
+  const id = parseInput(idSchema, unitId);
+  return read(async (db) => {
+    const unit = await loadUnit(db, id);
+    const grants = await authorize(db, actor, "members.read", unitTarget(unit.id));
+    const [groups, ownPositions, stages, appointments] = await Promise.all([
+      db.scoutGroup.findMany({
+        where: { unitId: unit.id },
+        orderBy: [{ isActive: "desc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          isActive: true,
+          archivedAt: true,
+          _count: { select: { memberships: { where: { endDate: null } } } },
+        },
+      }),
+      db.position.findMany({
+        where: { unitId: unit.id },
+        include: { titles: { select: { stageId: true, titleAr: true } }, _count: { select: { assignments: true } } },
+        orderBy: [{ isActive: "desc" }, { order: "asc" }, { createdAt: "asc" }],
+      }),
+      db.stageDefinition.findMany({ orderBy: { order: "asc" }, select: { id: true, labelAr: true } }),
+      db.officialAssignment.findMany({
+        where: {
+          endDate: null,
+          OR: [{ unitMembership: { unitId: unit.id } }, { groupMembership: { unitId: unit.id } }],
+        },
+        orderBy: [{ startDate: "asc" }],
+        select: {
+          id: true,
+          startDate: true,
+          member: { select: { id: true, fullName: true } },
+          position: { include: { titles: { select: { stageId: true, titleAr: true } } } },
+          groupMembership: { select: { group: { select: { name: true } } } },
+        },
+      }),
+    ]);
+    return {
+      unit: { id: unit.id, title: unit.title, gender: unit.gender, stage: unit.stage?.labelAr ?? null, term: unitTerm(unit), groupTerm: unit.stage?.groupTermAr ?? null },
+      groups: groups.map(({ _count, ...g }) => ({ ...g, members: _count.memberships })),
+      positions: ownPositions.map(({ _count, ...p }) => ({ ...p, displayTitle: positionTitle(p, unit.stage?.id), used: _count.assignments > 0 })),
+      appointments: appointments.map((a) => ({
+        id: a.id,
+        startDate: a.startDate,
+        member: a.member,
+        title: positionTitle(a.position, unit.stage?.id),
+        groupName: a.groupMembership?.group.name ?? null,
+      })),
+      stages,
+      can: {
+        manageGroups: canAt(grants, "groups.manage", unitTarget(unit.id)),
+        managePositions: canAt(grants, "positions.manage", unitTarget(unit.id)),
+        setGender: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
+      },
+    };
+  });
+}
+
+// ================================================================= positions
+
+/** Troop-wide positions (archived included) and the stages, for the positions screen. */
+export async function getPositionsScreen(actor: Actor) {
+  return read(async (db) => {
+    const grants = await authorize(db, actor, "members.read", ORG);
+    const [positions, stages] = await Promise.all([
+      db.position.findMany({
+        where: { unitId: null },
+        include: { titles: { select: { stageId: true, titleAr: true } }, _count: { select: { assignments: true } } },
+        orderBy: [{ isActive: "desc" }, { order: "asc" }, { createdAt: "asc" }],
+      }),
+      db.stageDefinition.findMany({ orderBy: { order: "asc" } }),
+    ]);
+    return {
+      positions: positions.map(({ _count, ...p }) => ({ ...p, used: _count.assignments > 0 })),
+      stages,
+      can: {
+        managePositions: holdsAt(grants, "positions.manage", ORGANIZATION),
+        editStages: holdsAt(grants, "reference-data.manage", ORGANIZATION),
+      },
+    };
+  });
+}
+
+// ===================================================================== users
+
+const usersInput = z.object({
+  search: textSchema(100).default(""),
+  status: z.enum(["active", "inactive", "all"]).default("active"),
+  page: z.number().int().min(1).max(10_000).default(1),
+});
+
+export const USERS_PAGE_SIZE = 25;
+
+/** Members (code and name) linked to these accounts, only those the reader may see. */
+async function visibleMembers(db: Tx, grants: Grants, memberIds: string[]) {
+  const scope = memberScopeWhere(grants, "members.read");
+  if (!scope || !memberIds.length) return new Map<string, { id: string; memberCode: string; fullName: string }>();
+  const members = await db.member.findMany({
+    where: { AND: [{ id: { in: memberIds } }, scope] },
+    select: { id: true, memberCode: true, fullName: true },
+  });
+  return new Map(members.map((m) => [m.id, m]));
+}
+
+const raSelect = {
+  id: true,
+  scopeType: true,
+  grantedAt: true,
+  role: { select: { nameAr: true } },
+  unit: { select: { title: true } },
+  group: { select: { name: true, unit: { select: { title: true } } } },
+} as const satisfies Prisma.RoleAssignmentSelect;
+
+/** The accounts, for account administrators (users.manage for the troop). Never a password hash. */
+export async function getUsersScreen(actor: Actor, input: z.input<typeof usersInput> = {}) {
+  const { search, status, page } = parseInput(usersInput, input);
+  return read(async (db) => {
+    const grants = await authorize(db, actor, "users.manage", ORG);
+    const filters: Prisma.UserWhereInput[] = [];
+    if (status === "active") filters.push({ isActive: true });
+    if (status === "inactive") filters.push({ isActive: false });
+    if (search) {
+      const code = parseMemberCode(search);
+      filters.push(
+        code
+          ? { member: { memberCode: code } }
+          : {
+              OR: [
+                { username: { contains: search, mode: "insensitive" } },
+                { displayName: { contains: search, mode: "insensitive" } },
+              ],
+            },
+      );
+    }
+    const where: Prisma.UserWhereInput = { AND: filters };
+    const [total, users] = await Promise.all([
+      db.user.count({ where }),
+      db.user.findMany({
+        where,
+        orderBy: [{ isActive: "desc" }, { displayName: "asc" }, { id: "asc" }],
+        take: USERS_PAGE_SIZE,
+        skip: (page - 1) * USERS_PAGE_SIZE,
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          isActive: true,
+          lastLoginAt: true,
+          passwordHash: true,
+          memberId: true,
+          roleAssignments: { where: { revokedAt: null }, select: raSelect, orderBy: { grantedAt: "asc" } },
+        },
+      }),
+    ]);
+    const members = await visibleMembers(db, grants, users.flatMap((u) => (u.memberId ? [u.memberId] : [])));
+    return {
+      total,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      rows: users.map(({ passwordHash, memberId, roleAssignments, ...u }) => ({
+        ...u,
+        hasPassword: passwordHash !== null,
+        linkedToMember: memberId !== null,
+        member: memberId ? (members.get(memberId) ?? null) : null,
+        roles: roleAssignments.map(scopeLabelled),
+      })),
+    };
+  });
+}
+
+/**
+ * One account: details, every role grant (revoked ones too, as history), the
+ * live link if any (never its token), the choices for granting a role, and
+ * whether the reader may manage this account at all (no escalation).
+ */
+export async function getUserScreen(actor: Actor, userId: string) {
+  const id = parseInput(idSchema, userId);
+  return read(async (db) => {
+    const grants = await authorize(db, actor, "users.manage", ORG);
+    const user = await db.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        email: true,
+        isActive: true,
+        passwordHash: true,
+        memberId: true,
+        lastLoginAt: true,
+        deactivatedAt: true,
+        createdAt: true,
+        roleAssignments: {
+          orderBy: [{ revokedAt: { sort: "asc", nulls: "first" } }, { grantedAt: "desc" }],
+          select: { ...raSelect, note: true, grantedById: true, revokedAt: true, revokedById: true, revokeReason: true, role: { select: { nameAr: true, grantsAll: true, permissions: { select: { permission: true } } } } },
+        },
+        accountLinks: {
+          where: { usedAt: null, revokedAt: null },
+          select: { purpose: true, expiresAt: true, createdAt: true },
+        },
+      },
+    });
+    if (!user) fail("USER_NOT_FOUND");
+
+    let manageable = true;
+    try {
+      await assertCanManageHolder(db, grants, user.id);
+    } catch (err) {
+      if (!(err instanceof RegistryError)) throw err;
+      manageable = false;
+    }
+    const memberPersonal = user.memberId ? await allowed(db, grants, "members.personal.read", memberTarget(user.memberId)) : true;
+    const members = await visibleMembers(db, grants, user.memberId ? [user.memberId] : []);
+
+    const people = [...new Set(user.roleAssignments.flatMap((r) => [r.grantedById, r.revokedById]).filter((x): x is string => !!x))];
+    const names = new Map(
+      (await db.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]),
+    );
+
+    const [roles, units, groups] = await Promise.all([
+      db.role.findMany({
+        orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
+        select: { id: true, nameAr: true, scopeTypes: true, grantsAll: true, permissions: { select: { permission: true } } },
+      }),
+      db.orgNode.findMany({ where: { kind: "unit" }, orderBy: [{ order: "asc" }, { title: "asc" }], select: { id: true, title: true } }),
+      db.scoutGroup.findMany({
+        where: { isActive: true },
+        orderBy: [{ unitId: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, unit: { select: { title: true } } },
+      }),
+    ]);
+    const live = user.accountLinks[0] ?? null;
+    const confers = (role: { grantsAll: boolean; permissions: { permission: string }[] }) => canConfer(grants, role);
+
+    return {
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        email: user.email,
+        isActive: user.isActive,
+        hasPassword: user.passwordHash !== null,
+        lastLoginAt: user.lastLoginAt,
+        deactivatedAt: user.deactivatedAt,
+        createdAt: user.createdAt,
+        linkedToMember: user.memberId !== null,
+        member: user.memberId ? (members.get(user.memberId) ?? null) : null,
+        self: user.id === actor.userId,
+      },
+      grants: user.roleAssignments.map((ra) => ({
+        ...scopeLabelled({ ...ra, role: { nameAr: ra.role.nameAr } }),
+        note: ra.note,
+        revokedAt: ra.revokedAt,
+        revokeReason: ra.revokeReason,
+        grantedBy: ra.grantedById ? (names.get(ra.grantedById) ?? null) : null,
+        revokedBy: ra.revokedById ? (names.get(ra.revokedById) ?? null) : null,
+        protected: ra.role.permissions.some((p) => PROTECTED_PERMISSIONS.has(p.permission as Permission)),
+        revocable: ra.revokedAt === null && confers(ra.role),
+      })),
+      liveLink: live,
+      options: {
+        roles: roles.filter(confers).map((r) => ({ id: r.id, nameAr: r.nameAr, scopeTypes: r.scopeTypes })),
+        units,
+        groups: groups.map((g) => ({ id: g.id, label: `${g.name} (${g.unit.title})` })),
+      },
+      can: {
+        manage: manageable,
+        setPassword: manageable && memberPersonal && user.isActive,
+        deactivate: manageable && user.isActive && user.id !== actor.userId,
+        reactivate: manageable && !user.isActive,
+        grant: user.isActive,
+        unlinkMember: user.memberId !== null,
+      },
+    };
+  });
+}
+
+/** Whether the reader could grant this role (the same rule as the services' no-escalation check). */
+function canConfer(grants: Grants, role: { grantsAll: boolean; permissions: { permission: string }[] }): boolean {
+  if (role.grantsAll && !grants.grants.some((g) => g.grantsAll && g.scope.type === "ORGANIZATION")) return false;
+  for (const { permission } of role.permissions) {
+    if (!PERMISSIONS.includes(permission as Permission)) continue;
+    const p = permission as Permission;
+    if (PROTECTED_PERMISSIONS.has(p) ? !holdsAt(grants, "roles.grant.health", ORGANIZATION) : !holdsAt(grants, p, ORGANIZATION)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// ===================================================================== roles
+
+/** Roles with their permissions, and what the reader may change. */
+export async function getRolesScreen(actor: Actor) {
+  return read(async (db) => {
+    const grants = await actorGrants(db, actor);
+    const manageUsers = holdsAt(grants, "users.manage", ORGANIZATION);
+    const manageRoles = holdsAt(grants, "roles.manage", ORGANIZATION);
+    if (!manageUsers && !manageRoles) fail("FORBIDDEN");
+    const roles = await db.role.findMany({
+      orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
+      include: {
+        permissions: { select: { permission: true }, orderBy: { permission: "asc" } },
+        _count: { select: { assignments: { where: { revokedAt: null } } } },
+      },
+    });
+    const held = new Set(PERMISSIONS.filter((p) => holdsAt(grants, p, ORGANIZATION)));
+    return {
+      roles: roles.map(({ permissions, _count, ...r }) => ({
+        ...r,
+        permissions: permissions.map((p) => p.permission),
+        activeGrants: _count.assignments,
+      })),
+      can: {
+        manageRoles,
+        // Which permissions the reader may add or remove (04 §5): the ones they hold for the troop; protected ones with roles.grant.health.
+        confer: PERMISSIONS.filter((p) =>
+          PROTECTED_PERMISSIONS.has(p) ? holdsAt(grants, "roles.grant.health", ORGANIZATION) : held.has(p),
+        ),
+      },
+    };
+  });
+}

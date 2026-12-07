@@ -5,6 +5,7 @@ import { DUMMY_HASH, hashPassword, needsRehash, verifyPassword } from "@/lib/pas
 import { purgeExpiredRateLimits, rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { clientIpFromHeaders } from "@/lib/request";
+import { parseMemberCode } from "@/modules/registry/member-code";
 import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SESSION_TTL_SECONDS } from "@/lib/session-constants";
 
 /**
@@ -26,7 +27,7 @@ import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SES
 
 export const LOGIN_ERRORS = {
   invalid: "بيانات الدخول غير صحيحة",
-  missing: "الرجاء إدخال اسم المستخدم وكلمة المرور",
+  missing: "الرجاء إدخال اسم المستخدم (أو رقم العضوية) وكلمة المرور",
   unavailable: "تعذّر الاتصال بالخدمة حاليًا. حاول بعد قليل.",
   misconfigured: "تسجيل الدخول غير مُعدّ على الخادم بعد (NEXTAUTH_SECRET مفقود).",
 } as const;
@@ -62,11 +63,16 @@ export async function authorizeCredentials(
     throw new Error(LOGIN_ERRORS.missing);
   }
 
+  // Members may sign in with their member code instead of their username
+  // (however they type it: "rf 1234 5678", Arabic-Indic digits…). Usernames
+  // can't look like a member code (accounts.ts), so the two never collide.
+  const memberCode = parseMemberCode(username);
+
   // Temporary (self-expiring) limits. The tight limit is per username+IP so a
   // stranger can't lock the real admin out just by knowing the username; the
   // per-IP limit bounds one source, and a much higher per-username backstop
   // keeps distributed (IP-rotating) guessing bounded.
-  const user = username.toLowerCase();
+  const user = memberCode ?? username.toLowerCase();
   const pairKey = `login:pair:${user}:${ip}`;
   const [byIp, byPair, byUser] = await Promise.all([
     rateLimit(`login:ip:${ip}`, 20, 15 * 60),
@@ -98,11 +104,12 @@ export async function authorizeCredentials(
     sessionVersion: number;
   } | null;
   try {
-    // Usernames are stored lower-case: sign-in is case-insensitive.
-    account = await prisma.user.findUnique({
-      where: { username: user },
-      select: { id: true, displayName: true, passwordHash: true, isActive: true, sessionVersion: true },
-    });
+    // Usernames are stored lower-case: sign-in is case-insensitive. A member
+    // code finds the account linked to that member.
+    const select = { id: true, displayName: true, passwordHash: true, isActive: true, sessionVersion: true } as const;
+    account = memberCode
+      ? await prisma.user.findFirst({ where: { member: { memberCode } }, select })
+      : await prisma.user.findUnique({ where: { username: user }, select });
   } catch (err) {
     console.error("[login] database error", err instanceof Error ? err.message : err);
     throw new Error(LOGIN_ERRORS.unavailable);
@@ -149,7 +156,7 @@ export const authOptions: NextAuthOptions = {
       id: "credentials",
       name: "اسم المستخدم وكلمة المرور",
       credentials: {
-        username: { label: "اسم المستخدم", type: "text" },
+        username: { label: "اسم المستخدم أو رقم العضوية", type: "text" },
         password: { label: "كلمة المرور", type: "password" },
       },
       authorize: (credentials, req) => authorizeCredentials(credentials, req?.headers),

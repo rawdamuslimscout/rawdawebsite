@@ -78,6 +78,18 @@ export async function requireSignedInPage(): Promise<string> {
   return userId;
 }
 
+/**
+ * Page-level guard for the registry and account pages: the signed-in user as
+ * the services' actor. These pages read only through src/modules/registry,
+ * whose services decide, from the database, what this user may see (a
+ * refusal shows the no-access page); they never query the database directly.
+ */
+export async function requireActor(): Promise<{ userId: string }> {
+  const userId = await getSessionUserId();
+  if (!userId) redirect(LOGIN_PATH);
+  return { userId };
+}
+
 /** Invalidates every session of this user (used by password changes). */
 export async function revokeUserSessions(userId: string) {
   await prisma.user.update({

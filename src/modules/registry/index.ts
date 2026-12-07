@@ -1,7 +1,9 @@
 /**
  * Scouting registry: organization core (members, units, groups, positions,
- * appointments, status histories; increment 1) and accounts with roles and
- * scopes (increment 2). Server-only.
+ * appointments, status histories; increment 1), accounts with roles and
+ * scopes (increment 2), passwords by one-time link and the read models of the
+ * admin screens (increment 3). Server-only: client components import labels
+ * from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
  * the server), validates its input with zod, authorises against stored data
@@ -62,3 +64,24 @@ export {
   setRolePermissions,
   listRoles,
 } from "./accounts";
+export {
+  issueAccountLink,
+  cancelAccountLink,
+  redeemAccountLink,
+  changeOwnPassword,
+  LINK_LIFETIME_MS,
+} from "./credentials";
+export {
+  getWorkspace,
+  getMyAccount,
+  getMembersScreen,
+  getMemberScreen,
+  getUnitsScreen,
+  getUnitScreen,
+  getPositionsScreen,
+  getUsersScreen,
+  getUserScreen,
+  getRolesScreen,
+  MEMBERS_PAGE_SIZE,
+  USERS_PAGE_SIZE,
+} from "./screens";
