@@ -363,6 +363,16 @@ only on the health page, and refused changes (another unit's member, a read-only
 restricted or health data without the permission, a removal below troop level) came back
 with their Arabic message.
 
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-profile`, as Docker was not running): steps 2–3
+passed, then `main` was deployed. No drift; every existing table's contents identical to
+the snapshot on their existing columns (`_prisma_migrations` +1 row); the one existing
+member reads `isEmployed = NOT_PROVIDED` with every other new column empty; 52 tables,
+RLS on every one; the reference lists seeded (4 nationalities, 8 governorates, 5
+institution types, 6 qualifications, 14 job titles), the section tables empty; the
+one-current-address index present; 34 `rf_*` triggers; every `rf_*` function with a fixed
+`search_path`. The signed-in part of step 5 is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
