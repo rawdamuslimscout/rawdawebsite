@@ -199,6 +199,12 @@ their row counts; `OrgNode`, `JoinSchedule`, `ScoutStage` and `AuditLog` were id
 before and after. Rollback while the new tables hold no real data: see the header of the
 registry migration.
 
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-registry`, as Docker was not running for `pg_dump`):
+steps 2–5 passed; no drift; content-table row counts unchanged; the 3 stages linked to the
+3 stage pages; RLS on every table; 16 `rf_*` triggers; the audit log refuses updates;
+the public pages answer 200.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
