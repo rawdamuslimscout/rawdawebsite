@@ -7,24 +7,35 @@ reports). One troop, one deployment, same codebase, same design.
 | Document | Content | Status |
 |---|---|---|
 | [01-assessment.md](01-assessment.md) | Repository analysis, problems found, target architecture, roadmap, open questions | done |
-| [02-member-registry.md](02-member-registry.md) | Domain model, ERDs, field-by-field mapping of the official form, permissions matrix, documents, history, verification, import | **awaiting approval** |
-| [03-form-builder.md](03-form-builder.md) | Configurable profile: core vs custom fields, versioning, publish workflow, conditions, safe type changes | **awaiting approval** |
-| [04-authorization.md](04-authorization.md) | Permission catalog, scopes, protected health permissions, default roles | **awaiting approval** |
-| [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | code built; **setup is yours** |
-| [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **to send to the leadership** |
-| [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables), not applied | validated |
+| [02-member-registry.md](02-member-registry.md) | Domain model, ERDs, field-by-field mapping of the official form, permissions matrix, documents, history, verification, import | **approved** 2026-12-07 |
+| [03-form-builder.md](03-form-builder.md) | Configurable profile: core vs custom fields, versioning, publish workflow, conditions, safe type changes | **approved** 2026-12-07 |
+| [04-authorization.md](04-authorization.md) | Permission catalog, scopes, protected health permissions, default roles | **approved** 2026-12-07 |
+| [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
+| [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-07 |
+| [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
+| [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
 | [proposed-integrity-scenarios.sql](proposed-integrity-scenarios.sql) | 31 raw-SQL attacks on those rules | all pass |
 
-## What is built (Phase 4a) and what is not
+## What is built and what is not
 
-**Built and tested:** sign-in with NextAuth.js (credentials, JWT session revocable from the
+**Phase 4a (live):** sign-in with NextAuth.js (credentials, JWT session revocable from the
 database, rate limiting, audit); Cloudflare R2 storage for uploads (public bucket) and
-presigned access to a private bucket; a one-time script to move existing files from
-Supabase Storage; an integration-test runner against a local throwaway database.
+presigned access to a private bucket; the move of existing files from Supabase Storage;
+an integration-test runner against a local throwaway database.
 
-**Not built yet (needs your approval of 02–04 and answers to the blocking questions):**
-any registry table or screen. No migration of the registry has been written or run.
+**Registry increment 1, organization core (branch `feat/registry-org-core`, not yet on
+production):** migration `20261207120000_registry_org_core` (11 new tables, purely
+additive, with its database rules and reference data) and the services in
+`src/modules/registry` (members with random codes, statuses with history, unit and group
+memberships, transfers, editable positions with stage titles, appointments, member
+history, audit in the same transaction). Proven by 27 integration tests, which cover the
+brief's scenarios 1–7 and 12, plus raw-SQL attacks. The migration was rehearsed on a
+restored copy of the production backup: every existing row unchanged. Applying it to
+production is described in [06-decisions.md](06-decisions.md) and the runbook (§4).
+
+**Not built yet:** authorization roles and scopes (increment 2), admin screens and member
+accounts (3), profile sections and verification (4), documents (5), import (6).
 
 ## Decision log
 
@@ -39,6 +50,7 @@ any registry table or screen. No migration of the registry has been written or r
 | D7 | Keep `node:test` + `tsx`; add integration tests on a wiped local `*_test` database | One test runner already works; no duplicate frameworks | Jest/Vitest (a second runner for no gain) |
 | D8 | **zod** for validation in the new modules | Your brief; schemas shared by client and server | — |
 | D9 | Roll out the registry in phases, one migration per phase | Smaller, reviewable, reversible steps | One 62-table migration |
+| D10–D16 | Stage derived from the unit's stage page; `[start, end)` periods; statuses only through history rows; holder limits under an advisory lock; suspension vs end of membership; interim authorization; schema aligned with production | See [06-decisions.md](06-decisions.md) | — |
 
 ## Verify the design yourself
 
@@ -46,25 +58,20 @@ Requires a local PostgreSQL (never production; the commands refuse non-local dat
 where it matters).
 
 ```sh
-pnpm test                       # 89 unit tests
+pnpm test                       # 98 unit tests
 TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/rf_app_test pnpm test:integration
                                 # wipes and migrates that *_test database, then runs tests/integration
 npx tsc --noEmit
 ```
 
-Validate the proposed schema: append it to a copy of `prisma/schema.prisma`, add the
-back-relations listed at the top of `proposed-schema.prisma`, then:
+`tests/integration/registry.int.ts` exercises the business rules through the services
+(scenarios 1–7 and 12 of the brief, concurrency included); `registry-db.int.ts` attacks the
+same rules with raw SQL that bypasses the services, and checks Row Level Security on every
+table and the seeded reference data.
 
-```sh
-npx prisma validate --schema combined.prisma
-npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma \
-  --to-schema-datamodel combined.prisma --script > preview.sql   # expect no DROP / ALTER COLUMN / RENAME
-```
-
-Prove the database rules on a scratch database (after `prisma migrate deploy`):
-
-```sh
-psql -d <scratch> -v ON_ERROR_STOP=1 -f preview.sql
-psql -d <scratch> -v ON_ERROR_STOP=1 -f docs/platform/proposed-integrity.sql
-psql -d <scratch> -At -f docs/platform/proposed-integrity-scenarios.sql   # every line: PASS
-```
+The proposed files (`proposed-schema.prisma`, `proposed-integrity.sql` and its scenarios)
+describe the **whole** registry as approved. The part built so far now lives in
+`prisma/schema.prisma` and the `20261207120000_registry_org_core` migration, which are
+authoritative where they differ (see the header of `proposed-schema.prisma`). The proposed
+files are no longer meant to be appended to the current schema; each later increment
+moves its part into a migration, with tests, the same way.

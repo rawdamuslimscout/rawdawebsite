@@ -1,5 +1,25 @@
 // =====================================================================
-// PROPOSED — NOT APPLIED. For review and approval (docs/platform/02-member-registry.md).
+// APPROVED 2026-12-07. Implemented increment by increment; what is built lives
+// in prisma/schema.prisma and its migrations, which are authoritative.
+//
+// Built in increment 1 (migration 20261207120000_registry_org_core), with these
+// changes from the text below, following the troop's answers (06-decisions.md):
+//   * StageDefinition: the three stages of the troop's table (cubs, scouts,
+//     rovers) with their terminology (unit/group terms, member terms); no gender
+//     column; linked to the public stage page (scoutStageId, unique).
+//   * GroupType: dropped; a group's term comes from its unit's stage.
+//   * UnitProfile (new): a unit's member gender, for warnings only.
+//   * Member: core identity only so far; registryNumber became memberCode
+//     ("RF-1234-5678", random + check digit); the other columns arrive with
+//     their sections.
+//   * UnitMembership: + formerUnitMayView; periods are [startDate, endDate).
+//   * Position: + unitId (a unit's own positions), isSystem, updatedAt;
+//     PositionTitle (new): stage-specific titles.
+//   * OfficialAssignment: documentId arrives with MemberDocument (increment 5).
+//   * MembershipStatusChange: fromStatus required, + endReason.
+// Everything else below is still to be built.
+//
+// Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).
 //
 // These models are ADDED to prisma/schema.prisma. Existing tables are not
 // changed except for back-relation fields and one composite unique on OrgNode:

@@ -92,6 +92,8 @@ model ScoutStage {
   order       Int    @default(0)
   leaders     ScoutLeader[]
   orgNodes    OrgNode[]
+  /// The registry stage whose terminology this public stage page stands for.
+  registryStage StageDefinition?
 }
 
 /// Legacy: stage leaders are now the leaders of the units linked to the stage
@@ -251,9 +253,6 @@ model JoinSchedule {
   day      String // e.g. "السبت"
   time     String // e.g. "٣:٠٠ – ٥:٠٠ م"
   location String
-  /// Legacy column created by the first migration and never removed. Declared
-  /// here only so a future `migrate dev` doesn't generate a destructive DROP COLUMN.
-  leaders  Int    @default(1)
   order    Int    @default(0)
 }
 
@@ -301,7 +300,13 @@ model OrgNode {
   order       Int      @default(0)
   isPublished Boolean  @default(false)
   assignments OrgAssignment[]
+  // Registry (units only; the composite foreign keys only accept kind = "unit").
+  unitProfile     UnitProfile?
+  unitMemberships UnitMembership[]
+  scoutGroups     ScoutGroup[]
+  unitPositions   Position[]
 
+  @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
 }
 
@@ -351,4 +356,300 @@ model OrgQualification {
   order    Int       @default(0)
 
   @@index([personId, order])
+}
+
+// =====================================================================
+// Scouting registry, increment 1: organization core
+// (docs/platform/02-member-registry.md, decisions in docs/platform/06-decisions.md)
+//
+// One unit at a time, many groups in that unit, appointments anchored on the
+// right membership, history never overwritten. The database enforces the
+// placement rules itself (partial unique indexes, CHECKs and triggers in the
+// migration's SQL); the services in src/modules/registry validate first and
+// translate the RF_* errors into Arabic.
+// =====================================================================
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+/// Organizational membership of the troop. Changed only through a
+/// MembershipStatusChange row (a trigger keeps Member.membershipStatus in sync).
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  ENDED
+}
+
+/// Why a membership ended (required when the status becomes ENDED).
+enum MembershipEndReason {
+  WITHDREW /// انسحاب
+  TRANSFERRED_TO_ANOTHER_TROOP /// انتقال إلى فوج آخر
+  DECEASED /// وفاة
+  OTHER /// غير ذلك (the reason text explains)
+}
+
+/// «هل أنت ناشط كشفيًا حاليًا؟» — independent of membership and account status.
+enum ActivityStatus {
+  ACTIVE
+  INACTIVE
+  AWAY
+}
+
+/// The registry record's review state (four-eyes verification), not the person's membership.
+enum RegistryStatus {
+  DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  VERIFIED
+  ARCHIVED
+}
+
+enum PositionCategory {
+  LEADERSHIP /// المهمة الكشفية القيادية
+  ADMINISTRATIVE /// المهمة الإدارية
+}
+
+/// GROUP positions need a current group membership, UNIT positions the current
+/// unit membership, TROOP positions neither.
+enum PositionLevel {
+  GROUP
+  UNIT
+  TROOP
+}
+
+/// A scouting stage and its terminology (قطيع/فرقة/عشيرة، سداسية/طليعة/رهط…).
+/// A unit's stage is derived: OrgNode.stageId → ScoutStage ← StageDefinition.scoutStageId.
+model StageDefinition {
+  id                 String          @id @default(cuid())
+  key                String          @unique /// cubs | scouts | rovers
+  labelAr            String /// الأشبال والزهرات
+  memberTermMaleAr   String /// أشبال
+  memberTermFemaleAr String /// زهرات
+  ageRange           String          @default("")
+  unitTermAr         String /// قطيع / فرقة / عشيرة
+  unitTermFemaleAr   String? /// باقة (when the female unit term differs)
+  groupTermAr        String /// سداسية / طليعة / رهط
+  unitNamingHint     String          @default("") /// guidance only, never enforced
+  groupNamingHint    String          @default("")
+  /// The public stage page this stage corresponds to (units point at that page).
+  scoutStageId       String?         @unique
+  scoutStage         ScoutStage?     @relation(fields: [scoutStageId], references: [id], onDelete: SetNull)
+  order              Int             @default(0)
+  isActive           Boolean         @default(true)
+  positionTitles     PositionTitle[]
+}
+
+/// Registry settings of a unit (1:1 with a unit OrgNode).
+model UnitProfile {
+  unitId      String   @id
+  unitKind    String   @default("unit") /// CHECK = 'unit'
+  unit        OrgNode  @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Cascade, onUpdate: Restrict)
+  /// Members' gender in this unit; a mismatch is a warning, never a block. NULL = mixed / not set.
+  gender      Gender?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([unitId, unitKind])
+}
+
+model Member {
+  id                String                   @id @default(cuid())
+  /// RF-1234-5678: random digits, last one a check digit. Never changes, never reused.
+  memberCode        String                   @unique
+  /// The association's official number, once it exists. Not assumed unique.
+  associationNumber String?
+  fullName          String
+  gender            Gender?
+  dateOfBirth       DateTime?                @db.Date
+  /// Current value; history in MembershipStatusChange (a trigger keeps them in sync).
+  membershipStatus  MembershipStatus         @default(ACTIVE)
+  /// Current value; history in ActivityStatusChange. NULL = not answered.
+  activityStatus    ActivityStatus?
+  registryStatus    RegistryStatus           @default(DRAFT)
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  unitMemberships   UnitMembership[]
+  groupMemberships  GroupMembership[]
+  assignments       OfficialAssignment[]
+  membershipChanges MembershipStatusChange[]
+  activityChanges   ActivityStatusChange[]
+
+  @@index([fullName])
+  @@index([membershipStatus, activityStatus])
+}
+
+model UnitMembership {
+  id                String               @id @default(cuid())
+  memberId          String
+  member            Member               @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  unitId            String
+  unitKind          String               @default("unit") /// CHECK = 'unit'; with (unitId, unitKind) the FK only accepts unit nodes
+  unit              OrgNode              @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  startDate         DateTime             @db.Date
+  /// NULL = current (at most one per member). Periods are [startDate, endDate): on its end
+  /// date the member is already out, so a transfer on day D ends here and starts there on D.
+  endDate           DateTime?            @db.Date
+  endReason         String               @default("")
+  /// After the member left this unit, may the unit still see them? Decided by the
+  /// troop leader or secretary; only meaningful (and only allowed) once ended.
+  formerUnitMayView Boolean              @default(false)
+  notes             String               @default("")
+  createdById       String?
+  createdAt         DateTime             @default(now())
+  endedById         String?
+  endedAt           DateTime?
+  groupMemberships  GroupMembership[]
+  assignments       OfficialAssignment[]
+
+  @@unique([id, memberId, unitId])
+  @@index([unitId, endDate])
+  @@index([memberId, endDate])
+}
+
+model ScoutGroup {
+  id          String            @id @default(cuid())
+  unitId      String
+  unitKind    String            @default("unit") /// CHECK = 'unit'
+  unit        OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  name        String
+  description String            @default("")
+  isActive    Boolean           @default(true) /// archived groups keep their history
+  createdById String?
+  createdAt   DateTime          @default(now())
+  archivedAt  DateTime?
+  memberships GroupMembership[]
+
+  @@unique([id, unitId])
+  @@index([unitId, isActive])
+}
+
+model GroupMembership {
+  id               String               @id @default(cuid())
+  memberId         String
+  member           Member               @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  unitId           String
+  groupId          String
+  /// The group must belong to the same unit as the membership period (composite FK).
+  group            ScoutGroup           @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  unitMembershipId String
+  /// Same member, same unit as the unit membership it hangs from (composite FK).
+  unitMembership   UnitMembership       @relation(fields: [unitMembershipId, memberId, unitId], references: [id, memberId, unitId], onDelete: Restrict, onUpdate: Restrict)
+  startDate        DateTime             @db.Date
+  endDate          DateTime?            @db.Date /// NULL = current; one current per (member, group)
+  endReason        String               @default("")
+  notes            String               @default("")
+  createdById      String?
+  createdAt        DateTime             @default(now())
+  endedById        String?
+  endedAt          DateTime?
+  assignments      OfficialAssignment[]
+
+  @@index([groupId, endDate])
+  @@index([memberId, endDate])
+  @@index([unitMembershipId])
+}
+
+/// A position (مهمة). The principal ones are seeded as system positions shared by
+/// every unit; a unit can add its own (unitId set), usable only inside that unit.
+model Position {
+  id          String               @id @default(cuid())
+  key         String               @unique
+  /// Generic title; a stage-specific title (PositionTitle) is shown when the unit has a stage.
+  titleAr     String
+  category    PositionCategory
+  level       PositionLevel
+  unitId      String? /// NULL = troop-wide definition; set = this unit's own position (GROUP or UNIT level)
+  unitKind    String               @default("unit") /// CHECK = 'unit'
+  unit        OrgNode?             @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  isSystem    Boolean              @default(false) /// seeded principal position: can't be deleted, key and scope fixed
+  /// Holders at a time per group (GROUP), per unit (UNIT) or in the troop (TROOP). NULL = no limit.
+  maxHolders  Int?
+  order       Int                  @default(0)
+  isActive    Boolean              @default(true) /// archived positions keep their history
+  createdById String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  titles      PositionTitle[]
+  assignments OfficialAssignment[]
+
+  @@unique([id, level])
+  @@index([unitId])
+}
+
+/// Stage-specific title of a position (e.g. unit leader → أكيلا / قائد / شيخ عشيرة).
+model PositionTitle {
+  id         String          @id @default(cuid())
+  positionId String
+  position   Position        @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  stageId    String
+  stage      StageDefinition @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  titleAr    String
+
+  @@unique([positionId, stageId])
+}
+
+/// An official appointment. GROUP positions hang from a group membership, UNIT
+/// positions from a unit membership, TROOP positions from neither (CHECK);
+/// an appointment never creates a membership.
+model OfficialAssignment {
+  id                  String           @id @default(cuid())
+  memberId            String
+  member              Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  positionId          String
+  level               PositionLevel
+  position            Position         @relation(fields: [positionId, level], references: [id, level], onDelete: Restrict, onUpdate: Restrict)
+  unitMembershipId    String?
+  unitMembership      UnitMembership?  @relation(fields: [unitMembershipId], references: [id], onDelete: Restrict)
+  groupMembershipId   String?
+  groupMembership     GroupMembership? @relation(fields: [groupMembershipId], references: [id], onDelete: Restrict)
+  startDate           DateTime         @db.Date
+  endDate             DateTime?        @db.Date
+  endReason           String           @default("")
+  appointingAuthority String           @default("")
+  appointmentRef      String           @default("") /// decision / letter reference
+  notes               String           @default("")
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  endedById           String?
+  endedAt             DateTime?
+
+  @@index([positionId, endDate])
+  @@index([memberId, endDate])
+  @@index([groupMembershipId])
+  @@index([unitMembershipId])
+}
+
+/// Insert-only. Inserting a row is THE way to change Member.membershipStatus.
+model MembershipStatusChange {
+  id          String               @id @default(cuid())
+  memberId    String
+  member      Member               @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromStatus  MembershipStatus
+  toStatus    MembershipStatus
+  endReason   MembershipEndReason? /// required exactly when toStatus = ENDED
+  effectiveOn DateTime             @db.Date
+  reason      String               @default("")
+  changedById String?
+  changedAt   DateTime             @default(now())
+
+  @@index([memberId, changedAt])
+}
+
+/// Insert-only. Inserting a row is THE way to change Member.activityStatus.
+model ActivityStatusChange {
+  id          String          @id @default(cuid())
+  memberId    String
+  member      Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromStatus  ActivityStatus?
+  toStatus    ActivityStatus
+  effectiveOn DateTime        @db.Date
+  reason      String          @default("")
+  changedById String?
+  changedAt   DateTime        @default(now())
+
+  @@index([memberId, changedAt])
 }

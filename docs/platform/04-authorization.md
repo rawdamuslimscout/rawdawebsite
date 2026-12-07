@@ -1,7 +1,10 @@
 # 04 — Authorization: design for approval
 
 **Status: authentication is built (NextAuth.js, Phase 4a); this authorization model is
-proposed** and lands in Phase 4b with the `User` / role tables.
+approved (2026-12-07)** and lands in increment 2 with the `User` / role tables. Until then
+every registry service already calls `authorize(actor, permission, scope)` with the scope
+derived from stored data (`src/modules/registry/access.ts`); today's admins pass it as
+system administrators (§6).
 
 ## 1. Principles
 
@@ -49,9 +52,12 @@ A role is granted to a user **at a scope** (`RoleAssignment`):
 | `UNIT` (a unit `OrgNode`) | members whose **current** unit membership is in that unit, its groups, and its unit-level assignments |
 | `GROUP` (a `ScoutGroup`) | members with a **current** membership in that group |
 
-Former members and members without a current unit are visible at ORGANIZATION scope only
-(default; question 13 in [questions-ar.md](questions-ar.md)). Scope is evaluated on current
-data, so a transfer moves the member out of the old unit leader's view immediately.
+Former members and members without a current unit are visible at ORGANIZATION scope
+(the troop leader and the troop secretary; question 13). For each ended unit membership,
+they decide whether the unit the member left may still see them
+(`UnitMembership.formerUnitMayView`, off by default, set by `members.former.manage` at
+ORGANIZATION scope). Otherwise scope is evaluated on current data, so a transfer moves the
+member out of the old unit leader's view immediately.
 
 ## 4. Evaluation
 
@@ -78,7 +84,9 @@ can(user, permission, target):
 ## 5. Protected health permissions
 
 * `members.health.read/write`, `members.export.health` and `roles.grant.health` are
-  **not** included by `grantsAll`. A system administrator can grant them (to others or
+  **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
+  health *read* (the troop's answer to question 9); the grant of those roles is itself
+  audited, and the rules below still apply. A system administrator can grant them (to others or
   to themselves), and that grant is a visible, audited act.
 * They can't be added to a role by `roles.manage` alone: changing which roles contain a
   health permission requires `roles.grant.health`.
@@ -95,7 +103,10 @@ can(user, permission, target):
 | أمين السجل (registry officer) | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, records, documents upload, reports of the unit |
 | قائد مجموعة (group leader) | GROUP | members G read, attendance (later) |
-| مسؤول صحي (health officer) | ORGANIZATION or UNIT | members G read, health read+write 🔒, medical documents |
+| قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
+| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage` |
+| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted; former members, `members.former.manage` |
+| مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
 
