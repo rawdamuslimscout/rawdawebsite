@@ -1,0 +1,157 @@
+import { Prisma } from "@prisma/client";
+
+/**
+ * Errors of the registry, each with a stable code and an Arabic message a
+ * non-technical admin can act on. The database rules raise RF_* codes (see the
+ * 20261207120000_registry_org_core migration); toRegistryError() maps those,
+ * and the partial unique indexes, to the same messages.
+ */
+
+const MESSAGES = {
+  FORBIDDEN: "ليست لديك صلاحية لهذه العملية.",
+  INVALID_INPUT: "بعض البيانات المدخلة غير صحيحة.",
+  NOT_FOUND: "العنصر المطلوب غير موجود.",
+  MEMBER_NOT_FOUND: "العضو غير موجود.",
+  UNIT_NOT_FOUND: "الوحدة غير موجودة.",
+  GROUP_NOT_FOUND: "المجموعة غير موجودة.",
+  POSITION_NOT_FOUND: "المهمة غير موجودة.",
+  MEMBERSHIP_NOT_FOUND: "فترة الانتساب غير موجودة.",
+  ASSIGNMENT_NOT_FOUND: "التكليف غير موجود.",
+  CODE_GENERATION_FAILED: "تعذّر توليد رقم عضو فريد. أعد المحاولة.",
+
+  // Members and statuses
+  MEMBER_MUST_START_ACTIVE: "يُسجَّل العضو الجديد بعضوية فعّالة، وأيّ تغيير لاحق يُسجَّل في سجلّ الحالات.",
+  MEMBER_CODE_IMMUTABLE: "رقم العضو ثابت ولا يمكن تغييره.",
+  STATUS_NEEDS_HISTORY: "تُغيَّر الحالة عبر سجلّ الحالات فقط.",
+  STATUS_STALE: "تغيّرت حالة العضو للتوّ من قِبل شخص آخر. حدّث الصفحة ثم أعد المحاولة.",
+  STATUS_UNCHANGED: "الحالة الجديدة مطابقة للحالة الحالية.",
+  END_REASON_REQUIRED: "اختر سبب انتهاء العضوية.",
+  MEMBER_HAS_CURRENT_PLACEMENT: "لا يمكن إنهاء العضوية والعضو ما زال منتسبًا إلى وحدة أو مكلّفًا بمهمة.",
+  MEMBERSHIP_ENDED: "عضوية هذا الشخص منتهية. أعد تفعيلها أولًا.",
+
+  // Placement
+  ALREADY_IN_UNIT: "هذا العضو منتسب حاليًا إلى وحدة. استخدم النقل إلى وحدة أخرى.",
+  NOT_IN_UNIT: "هذا العضو غير منتسب حاليًا إلى أيّ وحدة.",
+  SAME_UNIT: "العضو منتسب أصلًا إلى هذه الوحدة.",
+  GROUP_OF_ANOTHER_UNIT: "هذه المجموعة تابعة لوحدة أخرى غير وحدة العضو الحالية.",
+  ALREADY_IN_GROUP: "العضو منتسب حاليًا إلى هذه المجموعة.",
+  GROUP_ARCHIVED: "هذه المجموعة مؤرشفة ولا تقبل أعضاء جددًا.",
+  GROUP_HAS_CURRENT_MEMBERS: "لا يمكن أرشفة مجموعة فيها أعضاء حاليون. أنهِ انتسابهم أولًا.",
+  GROUP_NAME_TAKEN: "توجد مجموعة نشطة بهذا الاسم في الوحدة.",
+  GROUP_UNIT_IMMUTABLE: "لا يمكن نقل مجموعة إلى وحدة أخرى.",
+  STARTS_BEFORE_PARENT: "تاريخ البداية يسبق بداية الانتساب الذي يتبع له.",
+  ENDS_AFTER_PARENT: "تاريخ النهاية يتجاوز نهاية الانتساب الذي يتبع له.",
+  PARENT_NOT_CURRENT: "الانتساب الذي يتبع له منتهٍ.",
+  HAS_CURRENT_DEPENDANTS: "أنهِ أولًا الانتسابات والتكاليف التابعة (بتاريخ لا يتجاوز تاريخ النهاية).",
+  END_BEFORE_START: "تاريخ النهاية يسبق تاريخ البداية.",
+  PERIOD_OVERLAP: "هذه الفترة تتداخل مع فترة انتساب أخرى مسجّلة للعضو.",
+  ALREADY_ENDED: "هذه الفترة منتهية أصلًا.",
+  FORMER_VIEW_NEEDS_END: "يُحدَّد اطّلاع الوحدة السابقة بعد انتهاء الانتساب فقط.",
+
+  // Positions and appointments
+  POSITION_LEVEL_ANCHOR: "مستوى المهمة لا يطابق الانتساب المختار.",
+  NEEDS_GROUP_MEMBERSHIP: "مهمة على مستوى المجموعة تتطلّب انتسابًا حاليًا إلى تلك المجموعة.",
+  NEEDS_UNIT_MEMBERSHIP: "مهمة على مستوى الوحدة تتطلّب انتسابًا حاليًا إلى تلك الوحدة.",
+  ANCHOR_OF_ANOTHER_MEMBER: "الانتساب المختار يخصّ عضوًا آخر.",
+  POSITION_OF_ANOTHER_UNIT: "هذه المهمة خاصة بوحدة أخرى.",
+  POSITION_ARCHIVED: "هذه المهمة مؤرشفة.",
+  MAX_HOLDERS: "بلغ عدد شاغلي هذه المهمة الحدّ الأقصى. أنهِ تكليفًا قائمًا أولًا.",
+  DUPLICATE_ASSIGNMENT: "العضو مكلّف حاليًا بهذه المهمة نفسها.",
+  POSITION_TITLE_TAKEN: "توجد مهمة نشطة بهذا الاسم.",
+  POSITION_SYSTEM_PROTECTED: "هذه من المهامّ الأساسية: لا يمكن حذفها أو تغيير مستواها (يمكن تعديل اسمها).",
+  POSITION_SCOPE_IMMUTABLE: "لا يمكن تغيير نطاق المهمة بعد إنشائها.",
+  POSITION_IN_USE: "لهذه المهمة تكليفات مسجّلة، لذا لا تُحذف. يمكن أرشفتها.",
+  UNIT_POSITION_LEVEL: "المهمة الخاصة بوحدة تكون على مستوى المجموعة أو الوحدة فقط.",
+
+  // History
+  HISTORY_IMMUTABLE: "السجلّ التاريخي لا يُحذف ولا يُعاد فتحه. صحّح بإضافة سجلّ جديد مع ذكر السبب.",
+  APPEND_ONLY: "هذا السجلّ للإضافة فقط ولا يُعدَّل.",
+} as const;
+
+export type RegistryErrorCode = keyof typeof MESSAGES;
+
+export class RegistryError extends Error {
+  readonly code: RegistryErrorCode;
+  /** For INVALID_INPUT: the input fields that failed validation. */
+  readonly fields: string[];
+  constructor(code: RegistryErrorCode, options: { message?: string; fields?: string[] } = {}) {
+    super(options.message ?? MESSAGES[code]);
+    this.name = "RegistryError";
+    this.code = code;
+    this.fields = options.fields ?? [];
+  }
+}
+
+export function fail(code: RegistryErrorCode, options?: { message?: string; fields?: string[] }): never {
+  throw new RegistryError(code, options);
+}
+
+/** Database rule codes (RAISE EXCEPTION 'RF_...') → registry error codes. */
+const DB_CODES: Record<string, RegistryErrorCode> = {
+  RF_MEMBER_MUST_START_ACTIVE: "MEMBER_MUST_START_ACTIVE",
+  RF_MEMBER_CODE_IMMUTABLE: "MEMBER_CODE_IMMUTABLE",
+  RF_STATUS_NEEDS_HISTORY: "STATUS_NEEDS_HISTORY",
+  RF_STATUS_STALE: "STATUS_STALE",
+  RF_STATUS_UNCHANGED: "STATUS_UNCHANGED",
+  RF_MEMBER_HAS_CURRENT_PLACEMENT: "MEMBER_HAS_CURRENT_PLACEMENT",
+  RF_UM_MEMBERSHIP_ENDED: "MEMBERSHIP_ENDED",
+  RF_OA_MEMBERSHIP_ENDED: "MEMBERSHIP_ENDED",
+  RF_GM_STARTS_BEFORE_UNIT_MEMBERSHIP: "STARTS_BEFORE_PARENT",
+  RF_GM_UNIT_MEMBERSHIP_NOT_CURRENT: "PARENT_NOT_CURRENT",
+  RF_GM_ENDS_AFTER_UNIT_MEMBERSHIP: "ENDS_AFTER_PARENT",
+  RF_GM_GROUP_ARCHIVED: "GROUP_ARCHIVED",
+  RF_UM_ALREADY_CURRENT: "ALREADY_IN_UNIT",
+  RF_GM_ALREADY_CURRENT: "ALREADY_IN_GROUP",
+  RF_UM_OVERLAP: "PERIOD_OVERLAP",
+  RF_GM_OVERLAP: "PERIOD_OVERLAP",
+  RF_OA_ANCHOR_OF_ANOTHER_MEMBER: "ANCHOR_OF_ANOTHER_MEMBER",
+  RF_OA_STARTS_BEFORE_MEMBERSHIP: "STARTS_BEFORE_PARENT",
+  RF_OA_ANCHOR_NOT_CURRENT: "PARENT_NOT_CURRENT",
+  RF_OA_ENDS_AFTER_MEMBERSHIP: "ENDS_AFTER_PARENT",
+  RF_OA_POSITION_OF_ANOTHER_UNIT: "POSITION_OF_ANOTHER_UNIT",
+  RF_OA_POSITION_ARCHIVED: "POSITION_ARCHIVED",
+  RF_OA_MAX_HOLDERS: "MAX_HOLDERS",
+  RF_UM_HAS_CURRENT_DEPENDANTS: "HAS_CURRENT_DEPENDANTS",
+  RF_GM_HAS_CURRENT_ASSIGNMENTS: "HAS_CURRENT_DEPENDANTS",
+  RF_HISTORY_DELETE_FORBIDDEN: "HISTORY_IMMUTABLE",
+  RF_HISTORY_REOPEN_FORBIDDEN: "HISTORY_IMMUTABLE",
+  RF_HISTORY_IDENTITY_IMMUTABLE: "HISTORY_IMMUTABLE",
+  RF_APPEND_ONLY: "APPEND_ONLY",
+  RF_GROUP_UNIT_IMMUTABLE: "GROUP_UNIT_IMMUTABLE",
+  RF_GROUP_HAS_CURRENT_MEMBERS: "GROUP_HAS_CURRENT_MEMBERS",
+  RF_POSITION_SYSTEM_PROTECTED: "POSITION_SYSTEM_PROTECTED",
+  RF_POSITION_SCOPE_IMMUTABLE: "POSITION_SCOPE_IMMUTABLE",
+};
+
+/**
+ * Partial unique indexes (unknown to Prisma) → registry error codes. Prisma
+ * reports them as P2002 with the table and the indexed columns, not the index
+ * name, so each is recognised by its table and one distinctive column.
+ */
+const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }[] = [
+  { model: "UnitMembership", column: "memberId", code: "ALREADY_IN_UNIT" }, // UnitMembership_one_current_per_member
+  { model: "GroupMembership", column: "groupId", code: "ALREADY_IN_GROUP" }, // GroupMembership_one_current_per_member_group
+  { model: "OfficialAssignment", column: "positionId", code: "DUPLICATE_ASSIGNMENT" }, // OfficialAssignment_no_duplicate_current
+  { model: "ScoutGroup", column: "name", code: "GROUP_NAME_TAKEN" }, // ScoutGroup_unique_active_name
+  { model: "Position", column: "titleAr", code: "POSITION_TITLE_TAKEN" }, // Position_unique_active_title
+];
+
+/** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
+export function toRegistryError(err: unknown): unknown {
+  if (err instanceof RegistryError) return err;
+  const text =
+    err instanceof Prisma.PrismaClientKnownRequestError
+      ? `${err.message} ${JSON.stringify(err.meta ?? {})}`
+      : err instanceof Error
+        ? err.message
+        : "";
+  const rule = /\b(RF_[A-Z_]+)/.exec(text)?.[1];
+  if (rule && DB_CODES[rule]) return new RegistryError(DB_CODES[rule]);
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    const model = String(err.meta?.modelName ?? "");
+    const target = JSON.stringify(err.meta?.target ?? "");
+    const match = UNIQUE_INDEXES.find((u) => u.model === model && target.includes(u.column));
+    if (match) return new RegistryError(match.code);
+  }
+  return err;
+}

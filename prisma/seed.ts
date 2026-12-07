@@ -69,6 +69,21 @@ async function main() {
     });
   }
 
+  // Registry stages (created by the 20261207120000 migration) point at the
+  // public stage pages, so a unit's stage follows its page. Only fills a
+  // missing link; never re-points one an admin set.
+  const registryStageBySlug: Record<string, string> = {
+    "ashbal-zahrat": "cubs",
+    "kashafa-morshedat": "scouts",
+    "jawwala-dalilat": "rovers",
+  };
+  for (const [slug, key] of Object.entries(registryStageBySlug)) {
+    const stage = await prisma.scoutStage.findUnique({ where: { slug }, select: { id: true } });
+    if (!stage) continue;
+    const linked = await prisma.stageDefinition.findUnique({ where: { scoutStageId: stage.id }, select: { id: true } });
+    if (!linked) await prisma.stageDefinition.updateMany({ where: { key, scoutStageId: null }, data: { scoutStageId: stage.id } });
+  }
+
   // --- Activities --------------------------------------------------
   for (const [i, a] of activities.entries()) {
     await prisma.activity.upsert({

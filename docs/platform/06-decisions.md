@@ -1,0 +1,128 @@
+# 06: Decisions of 2026-12-07 (answers to the troop's questions)
+
+The design package (02–05) was **approved** on 2026-12-07, together with answers to the 17
+questions in [questions-ar.md](questions-ar.md). This page records each answer, what it
+means for the system, and where it is implemented. Where an answer left room for
+interpretation, the reading used is marked **(reading: …)**: say if it is wrong and it
+changes before anything depends on it.
+
+## Answers and their consequences
+
+| # | Question | Decision | Implemented |
+|---|---|---|---|
+| 1 | Scope | **The troop only** (فوج روضة الفيحاء). People who came from other troops keep that information (previous troop). The troop has units (وحدات / فرق), each unit has groups (طليعة or another name, by stage). | Increment 1 (units = existing `OrgNode` units; groups = `ScoutGroup`). Previous troop: with Section 6 (increment 4) |
+| 2 | Position levels and limits | **Confirmed as proposed**: group / unit / troop levels; at most 1 group leader per group, 1 unit leader per unit, 1 troop training leader, 1 troop leader; the others unlimited. Two different positions for one person: allowed; the same one twice: not. | Increment 1 (DB-enforced, race-safe) |
+| 3 | Positions list | **Editable.** The principal positions are seeded and are the same in every unit, with stage-specific titles. **A unit's leadership can create, edit and archive its unit's own positions** (reading: the principal positions themselves are edited by troop administrators). | Increment 1: 11 principal positions + unit-specific positions |
+| 4 | Stage | **Derived from the unit**, terminology from the troop's table (below). | Increment 1 (`StageDefinition`, linked to the public stage pages) |
+| 5 | Gender vs unit | **Warning only**, never a block. | Increment 1 (`UnitProfile.gender`, warning on placement) |
+| 6 | Membership statuses | **ACTIVE / SUSPENDED / ENDED**, ENDED with a reason (withdrew, moved to another troop, deceased, other + text). Separate from the activity status (active / inactive / away). | Increment 1 (append-only histories) |
+| 7 | Member number | **No association number yet** (a field is kept for it). The system generates a **random** code for everyone: `RF-1234-5678` (below). | Increment 1 |
+| 8 | Graduation / employment values | **Proposed defaults accepted.** | Section 2/4 (increment 4) |
+| 9 | Who sees health data | **The unit leader (their unit's members) and the secretary (أمين السر)** (reading: the troop secretary, for the whole troop). Still protected: granted explicitly, every read audited, never included in "all permissions". | Authorization (increment 2) + health section (increment 4) |
+| 10 | Retention | Not answered: the proposed default stands. Health data and medical documents are purged **2 years after membership ends**; the scouting record (ranks, degrees, courses) is kept. Configurable. | Documents (increment 5) |
+| 11 | Emergency contacts | **Both**: the unit leader (their unit) and the secretary. | Increment 2/4 |
+| 12 | Guardian consent | **Not needed** in the system. | — |
+| 13 | Former members | Visible to the **troop leader and the troop secretary**. For each departure they decide whether **the unit the member left can still see them** (off by default). | Flag: increment 1 (`UnitMembership.formerUnitMayView`); enforcement: increment 2 |
+| 14 | Four-eyes verification | **Yes**: the reviewer must not be the last editor of the section. | Verification workflow (increment 4) |
+| 15 | Member accounts | **Yes**: members get their own sign-in. Plus a free way to have `name@rawdamuslimscout.org` addresses (below). | Accounts with authorization (increment 2/3) |
+| 16 | Files | **Best practice**: PDF, JPEG, PNG, WebP; **10 MB** per file; uploaded straight to the private R2 bucket with a 5-minute presigned URL, checked by signature, served only through 60-second links after an authorization check. | Documents (increment 5) |
+| 17 | Data | About **150 members**. | Import (increment 6) |
+
+### Stage terminology (from the troop's table)
+
+| | الأشبال والزهرات (7–10) | الكشافة والمرشدات (11–16) | الجوالة والدليلات (17+) |
+|---|---|---|---|
+| Unit | قطيع (باقة for girls) | فرقة | عشيرة |
+| Unit named after | an animal | a Companion | a battle |
+| Group | سداسية | طليعة | رهط |
+| Groups named after | colours | animals | Companions |
+| Unit leader | أكيلا | قائد | شيخ عشيرة |
+| Assistants | بالو / باغيرا | معاون قائد / مساعد قائد | معاون قائد / مساعد قائد |
+| Senior patrol leader | كا | عريف أول | رائد أكبر |
+| Group leader | سادوس | عريف | رائد رهط |
+
+Naming conventions are shown as guidance and never enforced. Every term is editable.
+
+### Seeded principal positions
+
+| Key | Generic title | Level | Category | Max holders | Stage titles |
+|---|---|---|---|---|---|
+| `group_leader` | عريف | GROUP | leadership | 1 per group | سادوس / عريف / رائد رهط |
+| `senior_patrol_leader` | عريف أول | UNIT | leadership | — | كا / عريف أول / رائد أكبر |
+| `assistant_moaawen` | معاون قائد | UNIT | leadership | — | بالو / – / – |
+| `assistant_mosaed` | مساعد قائد | UNIT | leadership | — | باغيرا / – / – |
+| `unit_leader` | قائد الوحدة | UNIT | leadership | 1 per unit | أكيلا / قائد / شيخ عشيرة |
+| `unit_quartermaster` | أمين تجهيزات الوحدة | UNIT | administrative | — | |
+| `troop_training_leader` | قائد تدريب الفوج | TROOP | leadership | 1 | |
+| `deputy_troop_leader` | نائب عميد الفوج | TROOP | leadership | — | |
+| `troop_leader` | عميد الفوج | TROOP | leadership | 1 | |
+| `troop_secretary` | أمين سر الفوج | TROOP | administrative | — | |
+| `troop_treasurer` | أمين صندوق الفوج | TROOP | administrative | — | |
+
+Titles, limits, category and order are editable; the key and level of these principal
+positions are fixed (appointments already given keep their meaning). A position with
+appointments is archived, never deleted.
+
+## Member code (question 7)
+
+**`RF-1234-5678`**: 7 random digits (the first never 0) and a check digit (Luhn).
+
+* **Random, not sequential**: it reveals neither join order nor troop size.
+* **Digits only**: identical on Arabic and Latin keyboards (Arabic-Indic digits are accepted
+  when typed), easy to read aloud, no 0/O or 1/I confusion, kept as text by spreadsheets
+  thanks to the prefix.
+* **Check digit**: a mistyped digit or two swapped neighbouring digits are caught before
+  any lookup, so a typo never silently opens someone else's record.
+* **Permanent**: unique, never changed, never reused (enforced by the database). Room for 9
+  million codes; at 150 members a new code collides with an existing one about once in
+  60,000 draws, and the system simply draws again.
+* The association's official number, once it exists, goes in its own field
+  (`associationNumber`), which is not assumed to be unique.
+* The code is an identifier, **not a secret**: knowing it grants nothing.
+
+## Email addresses on rawdamuslimscout.org (question 15)
+
+Accounts don't need a mailbox: members sign in with their code (or a username) and a
+password, and invitations and password resets go to an address they already use, or as a
+one-time link an admin shares. For addresses on the troop's domain, the free options are:
+
+1. **Cloudflare Email Routing (free, recommended for now).** The domain is already on
+   Cloudflare (it serves media.rawdamuslimscout.org). `ahmad@rawdamuslimscout.org` forwards to
+   Ahmad's Gmail or Outlook. Limits: 200 routing rules per domain and 200 verified destination
+   addresses per account; each person confirms their destination once. It **receives
+   only**: replying *as* the troop address needs an outgoing service (point 2), so start
+   with **role addresses** (`leader@`, `secretary@`, one per unit) and add personal ones for
+   leaders who want them; 150 members plus roles would approach the 200-rule cap.
+2. **Resend (free tier) for the system's own emails**: invitations and password resets from
+   `noreply@rawdamuslimscout.org`, 100 per day / 3,000 per month, after adding its DNS
+   records (SPF/DKIM) in Cloudflare. Enough for 150 members.
+3. **Real mailboxes for everyone**: Google Workspace for Nonprofits (free for registered
+   non-profits) or Microsoft's non-profit offer. Eligibility in Lebanon and the
+   association's registration documents must be checked first; worth applying to if
+   members should send and receive from their troop address.
+
+## Other decisions made while implementing increment 1
+
+| # | Decision | Why |
+|---|---|---|
+| D10 | A unit's stage is derived through the public stage page the unit already points at (`OrgNode.stageId` → `ScoutStage` ← `StageDefinition.scoutStageId`) | One source of truth; nothing to keep in sync by hand |
+| D11 | Periods are `[startDate, endDate)`: on its end date the member is already out. A transfer on day D ends the old unit on D and starts the new one on D | No double membership on the transfer day; one date to enter |
+| D12 | Statuses change only by inserting a history row; a trigger updates the member in the same statement, and refuses a change that doesn't start from the current value | No status without history; two admins can't overwrite each other silently |
+| D13 | Holder limits are enforced in the database under an advisory lock | Two simultaneous appointments can't both take the last seat |
+| D14 | Suspension keeps the placement; ending the membership ends every placement and appointment on that date (one transaction); re-admission starts unplaced | Placement can't outlive membership; suspension is temporary (reading: tell us if suspension should end placements) |
+| D15 | Until roles exist (increment 2), every existing admin acts as system administrator, as 04 §6 already planned; each service already passes its permission and the scope derived from stored data | The next increment changes one function, not every call site |
+| D16 | The stray `JoinSchedule.leaders` declaration (added by mistake on 2026-12-06) is removed, and a migration drops that legacy column where it still exists. Production doesn't have it, so there it does nothing | The schema, the migration history and production agree again |
+
+## Increments (updated)
+
+1. **Organization core** (built, this branch): stages and terminology, unit gender, groups,
+   positions, members (core identity, code, statuses), unit and group memberships,
+   transfers, appointments, history, audit. Database rules, 27 integration tests (registry)
+   and 4 unit tests (member code).
+2. **Authorization**: `User` (today's admins keep their ids), roles, scopes, protected
+   health permissions, former-member visibility; tests 8, 9, 10 of the brief.
+3. **Admin screens** for increment 1 in the site's design, and member accounts (sign-in,
+   own profile).
+4. **Profile sections** 1–8 with the form builder, completion and four-eyes verification.
+5. **Documents** (private R2, presigned upload, retention).
+6. **Import** of the existing ~150 members; application → member workflow (test 11).

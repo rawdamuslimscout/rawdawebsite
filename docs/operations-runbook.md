@@ -168,6 +168,43 @@ Check: the project ref in `.env` (the part before `.supabase.co`) is no longer t
    (`CHECK_URL` = a session connection string; the query only reads `_prisma_migrations`.)
 5. Commit; then, on a fresh clone, re-run step 4 to confirm.
 
+### Applying the registry migrations (December 2026)
+
+State found in the 2026-12-06 backup (read-only check, rehearsed locally on 2026-12-07):
+
+- `20261015120000_library_onedrive_url` is **not recorded** in production's
+  `_prisma_migrations`, although its column (`LibraryResource.oneDriveUrl`) exists: it was
+  added by hand. `migrate deploy` would try to add the column again and stop with an error,
+  so record it as applied first (step 2). That writes one row to `_prisma_migrations` and
+  changes no table.
+- The 14 recorded migrations match the repository files byte for byte.
+
+Steps (from a clean checkout of the branch or of `main` after the merge, with
+`PROD_DIRECT_URL` = the session connection string, port 5432):
+
+1. Back up: `pnpm backup:production` (section 1).
+2. One time only: `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate resolve --applied 20261015120000_library_onedrive_url`
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+   It applies `20261207110000_join_schedule_drop_legacy_leaders` (no change on
+   production: the column is already gone) and `20261207120000_registry_org_core`
+   (11 new tables and their rules; existing tables untouched, except that `AuditLog` becomes
+   insert-only and `OrgNode` gets a unique index on `(id, kind)`).
+4. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0 (production matches the schema), and Supabase → Advisors →
+   Security shows no "RLS disabled" error.
+5. Smoke test the site (home, /structure, /join, admin login, one edit).
+
+Rehearsal on a local restore of the backup: steps 2–4 passed; all 24 existing tables kept
+their row counts; `OrgNode`, `JoinSchedule`, `ScoutStage` and `AuditLog` were identical
+before and after. Rollback while the new tables hold no real data: see the header of the
+registry migration.
+
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-registry`, as Docker was not running for `pg_dump`):
+steps 2–5 passed; no drift; content-table row counts unchanged; the 3 stages linked to the
+3 stage pages; RLS on every table; 16 `rf_*` triggers; the audit log refuses updates;
+the public pages answer 200.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

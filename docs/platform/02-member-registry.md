@@ -1,7 +1,8 @@
 # 02 — Member registry: design for approval
 
-**Status: proposed, not migrated.** Implementation starts after you approve this document and
-answer the blocking questions in [questions-ar.md](questions-ar.md). Everything below is
+**Status: approved 2026-12-07** with the troop's answers ([06-decisions.md](06-decisions.md)).
+Increment 1 (organization core) is built: migration `20261207120000_registry_org_core`
+and `src/modules/registry`. Everything below is
 grounded in the official eight-section form and your briefs; where the form is silent, the
 design leaves the rule configurable or lists it as a question instead of inventing it.
 
@@ -58,8 +59,9 @@ by itself.
    assignment can't claim a different level than its position.
 4. Several assignments are allowed (different positions; the same person in different
    groups). The same position twice for the same member and anchor is rejected.
-   Per-position limits (`Position.maxHolders`, e.g. one أكيلا per unit) are configuration,
-   enforced by the service, and empty until the troop confirms them.
+   Per-position limits (`Position.maxHolders`, e.g. one أكيلا per unit) are configuration
+   (confirmed by the troop and seeded), enforced by the service and again by the database
+   under a lock, so simultaneous appointments can't exceed them.
 5. Ending follows the hierarchy: assignments end before their membership, group
    memberships before their unit membership. A **transfer** to another unit is one
    transaction that ends the assignments, the group memberships and the unit membership
@@ -344,8 +346,8 @@ Default roles (illustrative; configurable except where marked 🔒):
 
 🔒 Health permissions can only be granted by a system administrator, are never part of
 the "registry officer" role, and every health read, edit, export or medical-document access
-is audited (who, when, which member, purpose for exports). Whether unit leaders get
-emergency-contact or health access during camps is **questions 9 and 11**.
+is audited (who, when, which member, purpose for exports). **Decided (questions 9, 11):**
+the unit leader (own unit) and the troop secretary read health data and emergency contacts.
 
 ---
 
@@ -357,8 +359,8 @@ emergency-contact or health access during camps is **questions 9 and 11**.
   (status, by, at, note), uploader and time, `supersededAt` when a newer scan replaces it.
 * **Key layout:** `members/<memberId>/<uuid>.<ext>`: server-generated; no user input in
   keys. Never a public URL.
-* **Accepted files:** PDF (and JPEG/PNG scans), validated by magic bytes, ≤ 20 MB (to
-  confirm). Identity bundles are often larger than Vercel's 4.5 MB request limit, so large
+* **Accepted files:** PDF, JPEG, PNG, WebP, validated by magic bytes, ≤ 10 MB per file
+  (decided, question 16). Identity bundles are often larger than Vercel's 4.5 MB request limit, so large
   files go **directly from the browser to R2** with a presigned PUT (5-minute expiry,
   fixed content type, `incoming/` prefix). A server "finalize" step then checks size and
   signature (ranged read), copies the object to its final key, records the row and audit
