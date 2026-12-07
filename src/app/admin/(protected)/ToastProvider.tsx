@@ -8,17 +8,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { CheckCircle2, XCircle, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle, X } from "lucide-react";
 
 type Toast = {
   id: number;
-  kind: "success" | "error";
+  kind: "success" | "error" | "warning";
   message: string;
 };
 
 type ToastContextValue = {
   showSuccess: (message: string) => void;
   showError: (message: string) => void;
+  /** Saved, but something deserves attention (e.g. a gender that doesn't match the unit). */
+  showWarning: (message: string) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -47,7 +49,7 @@ export default function ToastProvider({
     (kind: Toast["kind"], message: string) => {
       const id = ++idRef.current;
       setToasts((prev) => [...prev, { id, kind, message }]);
-      window.setTimeout(() => dismiss(id), kind === "error" ? 9000 : 4500);
+      window.setTimeout(() => dismiss(id), kind === "success" ? 4500 : 9000);
     },
     [dismiss],
   );
@@ -56,6 +58,7 @@ export default function ToastProvider({
     () => ({
       showSuccess: (message: string) => push("success", message),
       showError: (message: string) => push("error", message),
+      showWarning: (message: string) => push("warning", message),
     }),
     [push],
   );
@@ -70,15 +73,19 @@ export default function ToastProvider({
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            role={toast.kind === "error" ? "alert" : "status"}
+            role={toast.kind === "success" ? "status" : "alert"}
             className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-xl border p-3 shadow-lg backdrop-blur-sm animate-hub-in ${
               toast.kind === "success"
                 ? "border-emerald-200 bg-emerald-50/95 text-emerald-800"
-                : "border-red-200 bg-red-50/95 text-red-700"
+                : toast.kind === "warning"
+                  ? "border-amber-200 bg-amber-50/95 text-amber-800"
+                  : "border-red-200 bg-red-50/95 text-red-700"
             }`}
           >
             {toast.kind === "success" ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : toast.kind === "warning" ? (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             ) : (
               <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
             )}

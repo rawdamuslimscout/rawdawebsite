@@ -17,6 +17,12 @@
 //     PositionTitle (new): stage-specific titles.
 //   * OfficialAssignment: documentId arrives with MemberDocument (increment 5).
 //   * MembershipStatusChange: fromStatus required, + endReason.
+// Built in increment 2 (migration 20261207140000_accounts_and_roles): User,
+// Role, RolePermission and RoleAssignment, as adapted there (decisions D17-D27).
+// Built in increment 3 (migration 20261207160000_account_links): PasswordToken
+// became AccountLink: purpose INVITE/RESET, createdById required, + revokedAt
+// and revokedById (a new link cancels the previous one), never deleted
+// (onDelete Restrict), with the database rules of decision D34.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

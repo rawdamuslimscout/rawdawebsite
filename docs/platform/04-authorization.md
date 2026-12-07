@@ -167,8 +167,14 @@ sign in yet), linking it to a member (grants nothing by itself), deactivation (s
 end at once; the roles are kept and apply again on reactivation), reactivation. Accounts
 are never deleted (the database refuses). Usernames are stored lower-case, sign-in is
 case-insensitive, and a deactivated account or one without a password is answered like a
-wrong password. The invitation and reset links come with the account screens
-(increment 3).
+wrong password.
+
+Built in increment 3: the invitation and reset links as described above, issued from the
+account's page and sent by hand (no email service yet), with the rules in the database;
+issuing one is subject to the no-escalation rule of §5, and to reading the linked member's
+personal data. Members also sign in with their member code, see their own record
+(read-only), and change their own password (the current one is required; every session
+ends). Details and reasons: [06-decisions.md](06-decisions.md) D28–D34.
 
 ## 8. Tests that will guard this
 

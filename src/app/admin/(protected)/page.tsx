@@ -1,108 +1,139 @@
 import Link from "next/link";
-import { Settings, ArrowLeft } from "lucide-react";
-import {
-  resourceGroups,
-  resourceRegistry,
-  getDelegate,
-} from "@/lib/admin-resources";
-import { requireAdminPage } from "@/lib/session";
+import { ArrowLeft, Building2, CircleUser, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
+import { getContentCounts } from "@/lib/admin-dashboard";
+import { requireActor } from "@/lib/session";
+import { getWorkspace } from "@/modules/registry";
+import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminDashboard() {
-  await requireAdminPage();
-  const entries = Object.values(resourceRegistry).filter((r) => !r.navHidden);
-
-  const counts = await Promise.all(
-    entries.map(async (r) => {
-      try {
-        const delegate = getDelegate(r.key);
-        const count: number =
-          (await delegate?.count?.({ where: r.scope })) ?? 0;
-        return { key: r.key, count, error: false };
-      } catch (err) {
-        console.error(`[admin] counting ${r.key} failed`, err);
-        return { key: r.key, count: 0, error: true };
-      }
-    }),
+function Card({
+  href,
+  icon: Icon,
+  title,
+  description,
+  count,
+}: {
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  count?: number | null;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center justify-between gap-3 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+    >
+      <span className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-purple-tint text-brand-purple">
+          <Icon className="h-5 w-5" />
+        </span>
+        <span>
+          <span className="block font-display text-base font-semibold text-brand-ink">{title}</span>
+          <span className="block text-xs leading-5 text-brand-ink/55">{description}</span>
+        </span>
+      </span>
+      {typeof count === "number" ? (
+        <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">{count}</span>
+      ) : (
+        <ArrowLeft className="h-4 w-4 shrink-0 text-brand-ink/30" />
+      )}
+    </Link>
   );
-  const countByKey = new Map(counts.map((c) => [c.key, c]));
-  const anyDbError = counts.length > 0 && counts.every((c) => c.error);
+}
+
+/**
+ * The admin home: every signed-in user lands here and sees only the sections
+ * their roles open (a member without roles sees their own account).
+ */
+export default async function AdminHome() {
+  const actor = await requireActor();
+  const [workspace, contentCounts] = await Promise.all([load(() => getWorkspace(actor)), getContentCounts()]);
+  const can = workspace.sections;
+  const registryCards = [
+    can.members && { href: "/admin/members", icon: Users, title: "الأعضاء", description: "البحث في السجلّ، الملفّات، الانتساب والتكليفات", count: workspace.currentMembers },
+    can.units && { href: "/admin/units", icon: Building2, title: "الوحدات والمجموعات", description: "مجموعات كلّ وحدة، مهامّها الخاصة ومن يشغلها" },
+    can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
+    can.users && { href: "/admin/users", icon: KeyRound, title: "الحسابات", description: "إنشاء الحسابات، روابط التفعيل، منح الأدوار" },
+    can.roles && { href: "/admin/roles", icon: ShieldCheck, title: "الأدوار", description: "الأدوار وصلاحيات كلّ منها" },
+  ].filter((c): c is Exclude<typeof c, false> => Boolean(c));
+  const entries = Object.values(resourceRegistry).filter((r) => !r.navHidden);
 
   return (
     <div>
-      <h1 className="font-display text-2xl font-bold text-brand-ink">
-        لوحة التحكم
-      </h1>
+      <h1 className="font-display text-2xl font-bold text-brand-ink">أهلًا، {workspace.displayName}</h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-brand-ink/65">
-        اختر القسم الذي تريد تعديله. كل بطاقة تذكر لك أين يظهر هذا المحتوى في
-        الموقع، والتغييرات تظهر مباشرة بعد الحفظ.
+        تظهر لك هنا الأقسام التي تسمح بها أدوارك في الفوج.
       </p>
 
-      {anyDbError && (
-        <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
-          تعذّر الاتصال بقاعدة البيانات الآن. حدّث الصفحة بعد قليل، وإن استمرت
-          المشكلة تواصل مع المطوّر.
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card
+          href="/admin/me"
+          icon={CircleUser}
+          title="حسابي"
+          description={workspace.hasMemberRecord ? "بياناتي في السجلّ، وحداتي ومهامّي، وكلمة المرور" : "بيانات الحساب وكلمة المرور"}
+        />
+        {registryCards.map((c) => (
+          <Card key={c.href} {...c} />
+        ))}
+      </div>
+
+      {registryCards.length === 0 && !contentCounts && (
+        <p className="mt-6 max-w-2xl rounded-xl bg-white p-4 text-sm leading-7 text-brand-ink/70 shadow-sm">
+          لا توجد لحسابك أدوار إدارية في الفوج. إن كنت قائدًا أو مسؤولًا وتحتاج إلى أحد الأقسام، اطلب من مسؤول الحسابات منحك
+          الدور المناسب.
         </p>
       )}
 
-      <Link
-        href="/admin/site-settings"
-        className="mt-6 flex items-center justify-between rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-      >
-        <span className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-purple-tint text-brand-purple">
-            <Settings className="h-5 w-5" />
-          </span>
-          <span>
-            <span className="block font-display text-base font-semibold text-brand-ink">
-              إعدادات الموقع العامة
-            </span>
-            <span className="block text-xs text-brand-ink/55">
-              اسم الفوج، رقم الهاتف، العنوان، رابط إنستغرام، صور «عن الفوج»
-            </span>
-          </span>
-        </span>
-        <ArrowLeft className="h-4 w-4 text-brand-ink/30" />
-      </Link>
-
-      {Object.entries(resourceGroups).map(([groupKey, groupLabel]) => {
-        const items = entries.filter((r) => r.group === groupKey);
-        if (items.length === 0) return null;
-        return (
-          <section key={groupKey} className="mt-8">
-            <h2 className="font-display text-lg font-bold text-brand-purple">
-              {groupLabel}
-            </h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((r) => {
-                const stat = countByKey.get(r.key);
-                return (
-                  <Link
-                    key={r.key}
-                    href={`/admin/${r.key}`}
-                    className="flex flex-col rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display text-base font-semibold text-brand-ink">
-                        {r.label}
-                      </h3>
-                      {stat && !stat.error && (
-                        <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">
-                          {stat.count}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs leading-5 text-brand-ink/55">
-                      {r.description}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+      {contentCounts && (
+        <>
+          <h2 className="mt-10 font-display text-xl font-bold text-brand-ink">محتوى الموقع العامّ</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-brand-ink/65">
+            كلّ بطاقة تذكر لك أين يظهر هذا المحتوى في الموقع، والتغييرات تظهر مباشرة بعد الحفظ.
+          </p>
+          {[...contentCounts.values()].length > 0 && [...contentCounts.values()].every((c) => c === null) && (
+            <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
+              تعذّر الاتصال بقاعدة البيانات الآن. حدّث الصفحة بعد قليل، وإن استمرت المشكلة تواصل مع المطوّر.
+            </p>
+          )}
+          <div className="mt-4">
+            <Card href="/admin/site-settings" icon={Settings} title="إعدادات الموقع العامة" description="اسم الفوج، رقم الهاتف، العنوان، رابط إنستغرام، صور «عن الفوج»" />
+          </div>
+          {Object.entries(resourceGroups).map(([groupKey, groupLabel]) => {
+            const items = entries.filter((r) => r.group === groupKey);
+            if (items.length === 0) return null;
+            return (
+              <section key={groupKey} className="mt-8">
+                <h3 className="font-display text-lg font-bold text-brand-purple">{groupLabel}</h3>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {items.map((r) => {
+                    const count = contentCounts.get(r.key);
+                    return (
+                      <Link
+                        key={r.key}
+                        href={`/admin/${r.key}`}
+                        className="flex flex-col rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-display text-base font-semibold text-brand-ink">{r.label}</h4>
+                          {typeof count === "number" && (
+                            <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">
+                              {count}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs leading-5 text-brand-ink/55">{r.description}</p>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }

@@ -129,18 +129,37 @@ one-time link an admin shares. For addresses on the troop's domain, the free opt
 | D26 | The shipped roles follow 04 §6 as approved. Two consequences, each a one-line change to a role if the troop prefers otherwise: unit leaders don't create, rename or archive their unit's groups (`groups.manage` is with the troop leader and the system administrator), and they don't edit their members' data (that is the unit administrator role) | Nothing is granted beyond what was approved |
 | D27 | Every `rf_*` database function has a fixed `search_path` | Hardening flagged by Supabase's security advisor |
 
+## Decisions made while implementing increment 3 (admin screens and member accounts)
+
+Readings marked **(to confirm)** interpret an answer that left room; each is a small
+change if the troop prefers otherwise.
+
+| # | Decision | Why |
+|---|---|---|
+| D28 | Passwords are set through a **one-time link** that an account administrator issues on the account's page and sends by hand (WhatsApp, SMS…); the site sends no email yet **(to confirm)**. The link is shown once; it is an invitation when the account has no password yet and a reset otherwise; it works once, for 24 hours; issuing a new one cancels the previous one. The secret is after `#` in the address (`/activate#…`), so it never reaches the server's logs or another site; the page removes it from the address bar. Only its SHA-256 is stored, and the audit log records who issued, cancelled or used a link, never the link itself. Setting the password ends every session of the account | No email service is set up yet; a link that is never stored, works once and dies within a day is safe to send by hand. An email service (e.g. Resend) can send the same link later without changing the rules |
+| D29 | Issuing a link takes over the account, so it needs `users.manage` for the whole troop **and** the no-escalation rule on the account's roles (D21) **and**, when the account belongs to a member, the right to read that member's personal data. Linking an account to a member (when creating it or later) needs the same personal-data right; unlinking needs only `users.manage` | Otherwise someone who manages accounts could sign in as a leader with wider rights, or give an account of their own a view of a member's personal data that they themselves may not read |
+| D30 | A member's own page (**حسابي**) is **read-only** and shows their general and personal data, current unit, groups and appointments, and past ones, with dates. It does not show the reasons, notes and status history the administration records, nor the former-unit visibility flags. Corrections go through the leaders **(to confirm)** | Question 15 asked for members' own sign-in; what they see of the administration's own notes was not specified, so the narrower reading is used. Whether members see their own health data is decided with that section (increment 4) |
+| D31 | Members sign in with their username **or their member code** (`RF-1234-5678`; dashes, spaces, letter case and Arabic-Indic digits are accepted) **(to confirm)**. Every failure, including an account that has no password yet or is deactivated, gets the same answer, under the same rate limits | Members know their code; usernames can't look like a code, so the two never collide |
+| D32 | The admin area's home page and **حسابي** are open to every signed-in account. The menu and the home cards show only the sections the account's roles open; every page and every change still asks the services, whatever the menu shows. Website content still needs `site.content` (D24) | Members and unit leaders use the same area as administrators, without seeing what they can't use |
+| D33 | Passwords: at least 12 characters, at most 256, no composition rules; changing one's own password needs the current one, ends every session (including the current one), and is limited to 5 tries in 15 minutes. The public link page is limited to 10 tries in 15 minutes per network address | Length is what makes a password strong (NIST SP 800-63B); a stolen session can't silently change the password |
+| D34 | The database enforces the link rules, whatever the application does: a link row is never deleted and what it was issued for never changes; at most one unused link per account; at most 24 hours; a used or cancelled link can't be reopened; an expired link can't be used (checked against the database clock) | The same "rules hold even if the code has a bug" principle as the rest of the registry (D5) |
+
 ## Increments (updated)
 
 1. **Organization core** (built; live on production since 2026-12-07): stages and
    terminology, unit gender, groups, positions, members (core identity, code, statuses),
    unit and group memberships, transfers, appointments, history, audit. Database rules, 27
    integration tests (registry) and 4 unit tests (member code).
-2. **Authorization** (built, branch `feat/registry-authorization`): `User` (today's admins
+2. **Authorization** (built; live on production since 2026-12-07): `User` (today's admins
    keep their ids), roles, scopes, protected health permissions, former-member visibility,
    member list filtered in the database; tests 8, 9, 10 of the brief
    (`tests/integration/authorization.int.ts`, `tests/access.test.ts`).
-3. **Admin screens** for increment 1 in the site's design, and member accounts (sign-in,
-   own profile).
+3. **Admin screens and member accounts** (built, branch `feat/registry-admin-screens`):
+   screens in the site's design for members, units and groups, positions and stage titles,
+   accounts and roles; one-time links to set or reset a password; sign-in with the member
+   code; the member's own page; password change. Migration
+   `20261207160000_account_links` (one new table). Decisions D28–D34; tests in
+   `tests/integration/portal.int.ts`.
 4. **Profile sections** 1–8 with the form builder, completion and four-eyes verification.
 5. **Documents** (private R2, presigned upload, retention).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).

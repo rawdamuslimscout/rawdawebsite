@@ -48,7 +48,7 @@ const roleWithPermissions = { include: { permissions: { select: { permission: tr
 const permissionsOf = (role: { permissions: { permission: string }[] }) => role.permissions.map((p) => p.permission);
 
 /** Every active role of `userId` must be one the actor could grant. */
-async function assertCanManageHolder(tx: Tx, grants: Grants, userId: string) {
+export async function assertCanManageHolder(tx: Tx, grants: Grants, userId: string) {
   const held = await tx.roleAssignment.findMany({ where: { userId, revokedAt: null }, select: { role: roleWithPermissions } });
   for (const { role } of held) assertCanConfer(grants, role, permissionsOf(role));
 }
@@ -83,7 +83,7 @@ const emailSchema = z
   .max(200)
   .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
 
-const passwordSchema = z.string().min(12).max(256);
+export const passwordSchema = z.string().min(12).max(256);
 
 const createUserInput = z.object({
   username: usernameSchema,
@@ -94,16 +94,24 @@ const createUserInput = z.object({
   memberId: idSchema.nullable().default(null),
 });
 
+/**
+ * Linking an account to a member lets whoever signs in with it see that
+ * member's general and personal data (their own profile). So linking needs
+ * the right to read that member's personal data: nobody can give an account
+ * (their own included) a view they don't have.
+ */
+async function assertCanLinkMember(tx: Tx, actor: Actor, memberId: string) {
+  const member = await loadMember(tx, memberId);
+  await authorize(tx, actor, "members.personal.read", memberTarget(member.id));
+}
+
 /** Creates an account. It has no roles (no access) until one is granted. */
 export async function createUser(actor: Actor, input: z.input<typeof createUserInput>) {
   const data = parseInput(createUserInput, input);
   const passwordHash = data.password ? await hashPassword(data.password) : null;
   return inTransaction(async (tx) => {
     await authorize(tx, actor, "users.manage", ORG);
-    if (data.memberId) {
-      const member = await loadMember(tx, data.memberId);
-      await authorize(tx, actor, "members.read", memberTarget(member.id));
-    }
+    if (data.memberId) await assertCanLinkMember(tx, actor, data.memberId);
     const user = await tx.user.create({
       data: {
         username: data.username,
@@ -168,10 +176,7 @@ export async function linkUserToMember(actor: Actor, input: z.input<typeof linkI
     await authorize(tx, actor, "users.manage", ORG);
     const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, memberId: true } });
     if (!user) fail("USER_NOT_FOUND");
-    if (memberId) {
-      const member = await loadMember(tx, memberId);
-      await authorize(tx, actor, "members.read", memberTarget(member.id));
-    }
+    if (memberId) await assertCanLinkMember(tx, actor, memberId);
     const updated = await tx.user.update({ where: { id: user.id }, data: { memberId }, select: userSelect });
     await auditTx(tx, actor, memberId ? "user.member.link" : "user.member.unlink", { resource: "user", id: user.id }, {
       memberId,

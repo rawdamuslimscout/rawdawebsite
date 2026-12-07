@@ -30,7 +30,7 @@ export default function LoginForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!username.trim() || !password) {
-      setError("الرجاء إدخال اسم المستخدم وكلمة المرور");
+      setError("الرجاء إدخال اسم المستخدم (أو رقم العضوية) وكلمة المرور");
       return;
     }
     setError(null);
@@ -58,7 +58,7 @@ export default function LoginForm() {
     >
       <div>
         <label htmlFor="login-username" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
-          اسم المستخدم
+          اسم المستخدم أو رقم العضوية
         </label>
         <input
           id="login-username"
@@ -113,7 +113,8 @@ export default function LoginForm() {
         {loading ? "جارٍ الدخول..." : "تسجيل الدخول"}
       </button>
       <p className="text-center text-xs leading-6 text-brand-ink/55">
-        نسيت كلمة المرور؟ تواصل مع مسؤول النظام في الفوج لإعادة تعيينها.
+        يمكن للأعضاء الدخول برقم العضوية (مثل RF-1234-5678). نسيت كلمة المرور؟ اطلب من مسؤول
+        الحسابات في الفوج رابطًا لتعيين كلمة مرور جديدة.
       </p>
     </form>
   );

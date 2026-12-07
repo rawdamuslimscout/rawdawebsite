@@ -255,6 +255,51 @@ roles, 107 role permissions, 1 system administrator grant; RLS on every table; a
 `rf_*` functions with a fixed `search_path`; 22 `rf_*` triggers. After the deploy the
 public pages answer 200 and `/admin` redirects to the login page.
 
+### Applying increment 3: admin screens and one-time password links
+
+Migration `20261207160000_account_links` is additive: one enum, one table
+(`AccountLink`) and its guard function; no existing table or row changes. The running
+release ignores the new table, so **apply the migration first, then deploy**, as before.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; `AccountLink` has RLS enabled (Supabase → Advisors →
+   Security shows nothing new).
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, as the system administrator: the admin home shows the registry sections;
+   open الأعضاء, الوحدات والمجموعات, المهامّ والمراحل, الحسابات and الأدوار; on an
+   account's page issue a link and cancel it. Sign in once with a member code if a member has an account. The public
+   pages answer 200.
+
+To give someone access: **الحسابات → حساب جديد** (link it to their member record if they
+have one; or **إنشاء حساب للعضو** on the member's page), grant a role if they lead something (a
+plain member needs none), then **إصدار رابط تفعيل الحساب** on the account's page and send
+it to them yourself (WhatsApp, SMS). The
+link is shown once, works once, for 24 hours. A forgotten password is handled the same way:
+issue a new link.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. Nothing else is needed; links
+  issued meanwhile simply stop working, and passwords already set stay set.
+- **Database:** the steps are in the header of the migration (drop the table, the enum
+  and the function, delete the `_prisma_migrations` row). Roll the code back first.
+
+Rehearsal, 2026-12-07, on a local restore of the 2026-12-06 backup brought to
+production's current state (`20261015120000_library_onedrive_url` recorded as applied,
+then every migration up to increment 2): applying the migration, rolling it back as
+written in its header, and re-applying it each left all 39 existing tables identical
+(checksums of every row), with no drift; `AccountLink` has RLS and a pinned
+`search_path`. Through the new code on that copy: the existing administrator saw every
+section, a link for that account was a reset, set the password, ended the old sessions and
+the new password signed in; the audit log recorded the issue and the change, never the
+link. The copy was deleted afterwards. Separately, the built app ran locally on sample
+data (troop, units, groups, members, appointments, accounts): every page loaded as an
+administrator, a unit leader and a member, each saw only their scope, and the link,
+password and permission flows behaved as specified.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

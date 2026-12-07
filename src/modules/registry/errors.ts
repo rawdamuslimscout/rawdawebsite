@@ -85,6 +85,13 @@ const MESSAGES = {
   UNKNOWN_PERMISSION: "صلاحية غير معروفة.",
   HEALTH_GRANT_REQUIRED: "الصلاحيات الصحية محميّة: منحها أو سحبها أو تعديل الأدوار التي تتضمّنها يتطلّب صلاحية «منح الأدوار الصحية».",
   PRIVILEGE_ESCALATION: "لا يمكنك منح صلاحية لا تملكها أنت على مستوى الفوج.",
+
+  // Passwords and one-time links
+  PASSWORD_INVALID: "يجب أن تتكوّن كلمة المرور من 12 حرفًا على الأقل (يمكن أن تكون عدّة كلمات متتالية).",
+  WRONG_PASSWORD: "كلمة المرور الحالية غير صحيحة.",
+  LINK_INVALID: "هذا الرابط غير صالح، أو انتهت صلاحيته، أو استُخدم من قبل. اطلب رابطًا جديدًا من مسؤول الحسابات في الفوج.",
+  LINK_NONE: "لا يوجد رابط فعّال لهذا الحساب.",
+  LINK_CONFLICT: "أُصدر رابط آخر لهذا الحساب في اللحظة نفسها. حدّث الصفحة ثم أعد المحاولة.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -147,6 +154,8 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_RA_SCOPE_NOT_ALLOWED: "ROLE_SCOPE_NOT_ALLOWED",
   RF_RA_GROUP_ARCHIVED: "GROUP_ARCHIVED",
   RF_LAST_SYSTEM_ADMIN: "LAST_SYSTEM_ADMIN",
+  RF_LINK_INSERTED_CLOSED: "INVALID_INPUT",
+  RF_LINK_EXPIRED: "LINK_INVALID",
 };
 
 /**
@@ -164,6 +173,7 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "User", column: "memberId", code: "MEMBER_HAS_ACCOUNT" },
   { model: "Role", column: "key", code: "ROLE_KEY_TAKEN" },
   { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
+  { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
 ];
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

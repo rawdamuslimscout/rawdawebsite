@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
-import { getSessionUserId, getSiteEditorId } from "@/lib/session";
+import { getSessionUserId } from "@/lib/session";
 import { LOGIN_PATH } from "@/lib/session-constants";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
+import { getWorkspace } from "@/modules/registry";
 import ToastProvider from "./ToastProvider";
-import AdminNav from "./AdminNav";
+import AdminNav, { type NavSection } from "./AdminNav";
 import SkipLink from "@/components/layout/SkipLink";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -19,20 +20,47 @@ export default async function AdminLayout({
     redirect(LOGIN_PATH);
   }
 
-  // The content sections are listed only for users who may edit the site;
-  // each page and action checks the permission again on its own.
-  const canEditSite = (await getSiteEditorId()) !== null;
-  const resources = Object.values(resourceRegistry)
-    .filter((r) => canEditSite && !r.navHidden)
-    .map((r) => ({
-      key: r.key,
-      label: r.label,
-      group: r.group,
-    }));
-  const groups = Object.entries(resourceGroups).map(([key, label]) => ({
-    key,
-    label,
-  }));
+  // The sections are listed only when the user's roles allow them; every page
+  // and action checks the permission again on its own.
+  // Null only if the account was deactivated a moment ago: back to the login page.
+  const workspace = await getWorkspace({ userId }).catch(() => null);
+  if (!workspace) redirect(LOGIN_PATH);
+  const { sections: can } = workspace;
+
+  const sections: NavSection[] = [
+    {
+      links: [
+        { href: "/admin", label: "الرئيسية" },
+        { href: "/admin/me", label: "حسابي" },
+      ],
+    },
+    {
+      label: "سجلّ الفوج",
+      links: [
+        ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
+        ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات" }] : []),
+        ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل" }] : []),
+      ],
+    },
+    {
+      label: "الحسابات والصلاحيات",
+      links: [
+        ...(can.users ? [{ href: "/admin/users", label: "الحسابات" }] : []),
+        ...(can.roles ? [{ href: "/admin/roles", label: "الأدوار" }] : []),
+      ],
+    },
+  ];
+  if (can.site) {
+    sections.push({ label: "محتوى الموقع العامّ", links: [{ href: "/admin/site-settings", label: "إعدادات الموقع العامة" }] });
+    for (const [key, label] of Object.entries(resourceGroups)) {
+      sections.push({
+        label,
+        links: Object.values(resourceRegistry)
+          .filter((r) => r.group === key && !r.navHidden)
+          .map((r) => ({ href: `/admin/${r.key}`, label: r.label })),
+      });
+    }
+  }
 
   return (
     <ToastProvider>
@@ -42,7 +70,7 @@ export default async function AdminLayout({
         className="min-h-screen w-full overflow-x-hidden bg-brand-cream"
       >
         <div className="flex min-h-screen w-full flex-col md:flex-row">
-          <AdminNav resources={resources} groups={groups} />
+          <AdminNav sections={sections} userName={workspace.displayName} />
 
           <main
             id="main-content"

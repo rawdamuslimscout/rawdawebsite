@@ -1,0 +1,135 @@
+/**
+ * Arabic labels for the registry's stored codes. Pure data: safe in server
+ * and client components alike.
+ */
+
+export const GENDER_LABELS = { MALE: "ذكر", FEMALE: "أنثى" } as const;
+
+export const MEMBERSHIP_STATUS_LABELS = { ACTIVE: "عضوية فعّالة", SUSPENDED: "عضوية معلّقة", ENDED: "عضوية منتهية" } as const;
+
+export const ACTIVITY_STATUS_LABELS = { ACTIVE: "ناشط", INACTIVE: "غير ناشط", AWAY: "مسافر" } as const;
+
+export const REGISTRY_STATUS_LABELS = {
+  DRAFT: "مسودّة",
+  PENDING_REVIEW: "بانتظار المراجعة",
+  CHANGES_REQUESTED: "مطلوب تعديلات",
+  VERIFIED: "موثّق",
+  ARCHIVED: "مؤرشف",
+} as const;
+
+export const END_REASON_LABELS = {
+  WITHDREW: "انسحب",
+  TRANSFERRED_TO_ANOTHER_TROOP: "انتقل إلى فوج آخر",
+  DECEASED: "متوفّى",
+  OTHER: "سبب آخر",
+} as const;
+
+export const POSITION_LEVEL_LABELS = { GROUP: "المجموعة", UNIT: "الوحدة", TROOP: "الفوج" } as const;
+
+export const POSITION_CATEGORY_LABELS = { LEADERSHIP: "قيادية", ADMINISTRATIVE: "إدارية" } as const;
+
+export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج كلّه", UNIT: "وحدة", GROUP: "مجموعة" } as const;
+
+export const LINK_PURPOSE_LABELS = { INVITE: "رابط تفعيل الحساب", RESET: "رابط تعيين كلمة مرور جديدة" } as const;
+
+/** The permission catalog, grouped and named for the roles screen (04-authorization §2). */
+export const PERMISSION_GROUPS: { label: string; permissions: { key: string; label: string }[] }[] = [
+  {
+    label: "عام",
+    permissions: [
+      { key: "dashboard.view", label: "عرض لوحة السجلّ" },
+      { key: "reports.view", label: "عرض التقارير" },
+      { key: "reports.export", label: "تصدير التقارير" },
+    ],
+  },
+  {
+    label: "بيانات الأعضاء",
+    permissions: [
+      { key: "members.read", label: "عرض البيانات العامة للأعضاء" },
+      { key: "members.write", label: "تعديل البيانات العامة" },
+      { key: "members.personal.read", label: "عرض البيانات الشخصية (تاريخ الميلاد، التواصل)" },
+      { key: "members.personal.write", label: "تعديل البيانات الشخصية" },
+      { key: "members.restricted.read", label: "عرض البيانات المقيّدة" },
+      { key: "members.restricted.write", label: "تعديل البيانات المقيّدة" },
+      { key: "members.health.read", label: "عرض البيانات الصحية (محميّة)" },
+      { key: "members.health.write", label: "تعديل البيانات الصحية (محميّة)" },
+    ],
+  },
+  {
+    label: "إدارة العضوية",
+    permissions: [
+      { key: "members.create", label: "تسجيل أعضاء جدد" },
+      { key: "members.status", label: "تغيير حالة العضوية والنشاط" },
+      { key: "members.archive", label: "أرشفة الأعضاء" },
+      { key: "members.verify", label: "توثيق البيانات" },
+      { key: "members.export", label: "تصدير بيانات الأعضاء" },
+      { key: "members.export.health", label: "تصدير البيانات الصحية (محميّة)" },
+      { key: "members.former.read", label: "عرض الأعضاء السابقين" },
+      { key: "members.former.manage", label: "إدارة رؤية الأعضاء السابقين" },
+    ],
+  },
+  {
+    label: "الوحدات والمهامّ",
+    permissions: [
+      { key: "placement.manage", label: "الانتساب إلى الوحدات والمجموعات والنقل" },
+      { key: "groups.manage", label: "إنشاء المجموعات وتعديلها وأرشفتها" },
+      { key: "positions.manage", label: "إدارة قائمة المهامّ" },
+      { key: "appointments.manage", label: "التكليف بالمهامّ وإنهاؤه" },
+      { key: "records.write", label: "تسجيل الشارات والدورات" },
+    ],
+  },
+  {
+    label: "الوثائق والطلبات",
+    permissions: [
+      { key: "documents.upload", label: "رفع الوثائق" },
+      { key: "documents.verify", label: "التحقّق من الوثائق" },
+      { key: "documents.purge", label: "إتلاف الوثائق" },
+      { key: "applications.read", label: "عرض طلبات الانتساب" },
+      { key: "applications.process", label: "معالجة طلبات الانتساب" },
+    ],
+  },
+  {
+    label: "الأنشطة",
+    permissions: [
+      { key: "activities.manage", label: "إدارة الأنشطة" },
+      { key: "attendance.record", label: "تسجيل الحضور" },
+    ],
+  },
+  {
+    label: "الإعدادات",
+    permissions: [
+      { key: "reference-data.manage", label: "البيانات المرجعية (المراحل، جنس الوحدة)" },
+      { key: "profile-config.edit", label: "تعديل استمارة الملف" },
+      { key: "profile-config.publish", label: "نشر استمارة الملف" },
+      { key: "imports.run", label: "استيراد البيانات" },
+    ],
+  },
+  {
+    label: "الحسابات والموقع",
+    permissions: [
+      { key: "users.manage", label: "إدارة الحسابات ومنح الأدوار" },
+      { key: "roles.manage", label: "إدارة الأدوار وصلاحياتها" },
+      { key: "roles.grant.health", label: "منح الأدوار الصحية (محميّة)" },
+      { key: "audit.read", label: "عرض سجلّ العمليات" },
+      { key: "site.content", label: "تعديل محتوى الموقع العامّ" },
+    ],
+  },
+];
+
+export const formatDay = (d: Date | string | null | undefined): string => {
+  if (!d) return "";
+  const date = typeof d === "string" ? new Date(d) : d;
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+};
+
+export const formatDateTime = (d: Date | string | null | undefined): string => {
+  if (!d) return "";
+  const date = typeof d === "string" ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("ar-LB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Beirut",
+    numberingSystem: "latn",
+  }).format(date);
+};
