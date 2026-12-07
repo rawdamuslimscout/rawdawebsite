@@ -32,6 +32,55 @@ export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج كلّه", UNIT: "�
 
 export const LINK_PURPOSE_LABELS = { INVITE: "رابط تفعيل الحساب", RESET: "رابط تعيين كلمة مرور جديدة" } as const;
 
+/** The official form's words. */
+export const MARITAL_STATUS_LABELS = { SINGLE: "أعزب", MARRIED: "متأهّل", DIVORCED: "مطلّق", WIDOWED: "أرمل" } as const;
+
+/** Whose number the "personal phone" is. */
+export const PHONE_SOURCE_LABELS = { OWN: "رقمه الخاصّ", FATHER: "رقم الأب", MOTHER: "رقم الأم", NONE: "لا يوجد رقم" } as const;
+
+/** An explicit answer: "not provided" is never shown as "no". */
+export const ANSWER_LABELS = { YES: "نعم", NO: "لا", UNKNOWN: "لا أعرف", NOT_PROVIDED: "لم تُقدَّم" } as const;
+
+export const BLOOD_TYPE_LABELS = {
+  A_POS: "A+",
+  A_NEG: "A−",
+  B_POS: "B+",
+  B_NEG: "B−",
+  AB_POS: "AB+",
+  AB_NEG: "AB−",
+  O_POS: "O+",
+  O_NEG: "O−",
+  UNKNOWN: "غير معروفة",
+} as const;
+
+export const GRADUATION_STATUS_LABELS = { STUDYING: "يتابع الدراسة", GRADUATED: "متخرّج", DISCONTINUED: "توقّف عن الدراسة" } as const;
+
+/** In the stored order (Monday first). */
+export const WEEKDAY_LABELS = {
+  MON: "الاثنين",
+  TUE: "الثلاثاء",
+  WED: "الأربعاء",
+  THU: "الخميس",
+  FRI: "الجمعة",
+  SAT: "السبت",
+  SUN: "الأحد",
+} as const;
+
+/** The health questions with a "details" text, in the form's order. */
+export const HEALTH_QUESTIONS = [
+  { key: "chronicDiseases", label: "أمراض مزمنة" },
+  { key: "medicalGlasses", label: "نظّارات طبّية" },
+  { key: "surgery", label: "عمليات جراحية سابقة" },
+  { key: "regularMedication", label: "أدوية بشكل دائم" },
+  { key: "medicationAllergies", label: "حساسية من أدوية" },
+] as const;
+
+export const VACCINES = [
+  { key: "tripleVaccine", label: "اللقاح الثلاثي" },
+  { key: "polioVaccine", label: "لقاح شلل الأطفال" },
+  { key: "otherVaccines", label: "لقاحات أخرى" },
+] as const;
+
 /** The permission catalog, grouped and named for the roles screen (04-authorization §2). */
 export const PERMISSION_GROUPS: { label: string; permissions: { key: string; label: string }[] }[] = [
   {

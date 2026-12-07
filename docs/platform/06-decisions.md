@@ -144,6 +144,24 @@ change if the troop prefers otherwise.
 | D33 | Passwords: at least 12 characters, at most 256, no composition rules; changing one's own password needs the current one, ends every session (including the current one), and is limited to 5 tries in 15 minutes. The public link page is limited to 10 tries in 15 minutes per network address | Length is what makes a password strong (NIST SP 800-63B); a stolen session can't silently change the password |
 | D34 | The database enforces the link rules, whatever the application does: a link row is never deleted and what it was issued for never changes; at most one unused link per account; at most 24 hours; a used or cancelled link can't be reopened; an expired link can't be used (checked against the database clock) | The same "rules hold even if the code has a bug" principle as the rest of the registry (D5) |
 
+## Decisions made while implementing increment 4a (profile sections 1–5)
+
+Readings marked **(to confirm)** interpret an answer that left room; each is a small
+change if the troop prefers otherwise.
+
+| # | Decision | Why |
+|---|---|---|
+| D35 | Increment 4 is delivered in four parts, each with its own migration, tests and rehearsal: **4a** sections 1–5 (personal, education, address, employment, health, emergency contacts); **4b** sections 6–8 (scouting information, leadership information, general information); **4c** completion (required fields, conditional rules, "unknown / not applicable" answers) and four-eyes verification (question 14); **4d** the form builder (03) | Smaller migrations are easier to review, rehearse and roll back; health ships with its controls from the first day |
+| D36 | The classes of 02 §6 as approved: **P** personal: place of birth, marital status, phones, email, family, addresses, education, employment, and the emergency contacts (question 11); **R** restricted: nationality, civil registry number and place; **H** health. The profile page (الملف الشخصي) shows each section only to readers holding its class's read permission on the member, and its forms only with the write permission. A column the reader may not see is never read from the database | The same "hidden means never selected" rule as the core record (increment 1) |
+| D37 | Health has its own page (الملف الصحي). Opening it writes `member.health.read` to the audit log, in the same transaction, before the data is returned; a refused opening reads nothing and isn't logged as a read. Health appears nowhere else: not on the member's page, the profile page, lists or the member's own page. Only `members.health.write` changes it: in the shipped roles, the **health officer** alone (granted explicitly, by the system administrator who holds `roles.grant.health`). The unit leader and the troop secretary read it (question 9) but don't change it **(to confirm: who enters health data?)** | Question 9 named who reads health data, not who writes it; adding `members.health.write` to a role is a one-line change |
+| D38 | The member's own page (**حسابي**) adds their personal sections (contact details, family, addresses, education, work, emergency contacts), read-only, without the administration's notes or removed entries; **not** their restricted data (nationality, civil registry) nor their health data **(to confirm)** | Extends D30's narrower reading; question 15 didn't say whether members see their own restricted or health data |
+| D39 | Audit entries of profile changes name the fields that changed, never their values (02 §8 proposed before/after values) | The audit log is read with `audit.read`, a different permission from the data's class: copying values into it would show personal and health data to audit readers. A class-protected change history can be added later if the troop needs the old values |
+| D40 | Entries of the multi-row sections (addresses, education, jobs, emergency contacts) are corrected in place (audited by field). A wrong entry is **removed**: kept, marked with who, when and why, and frozen; it stays visible to registry staff and disappears from the member's own page. Removing needs `members.personal.write` for the whole troop (registry officer, troop secretary, troop leader, system administrator) and a reason; a unit administrator adds and corrects but doesn't remove **(to confirm)**. The database refuses deleting these rows, moving them to another member, inserting them already removed, or changing a removed one | 02 §8: "removal only by the registry officer, with a mandatory reason"; nothing in a member's file is ever silently destroyed |
+| D41 | Moving house: adding an address closes the current one on the new address's start date (a new address can't start before the current one); an address can also be marked "no longer current" without a new one. At most one current address per member (database). The address type (نوع العنوان) is free text until the troop fixes its values **(to confirm)** | 02 §4 section 3; the form names the field but not its values |
+| D42 | Phone numbers are stored as typed and, when recognisable, normalized to E.164 for matching (02 §3): Lebanese numbers with or without 0, +961 or 00961, Arabic-Indic digits included; other countries only with + or 00. An unrecognisable number keeps its typed form with no normalized value: nothing is guessed. The employer's phone is stored as typed only | Duplicate detection (import, increment 6) needs one form; the typed form is what people recognise |
+| D43 | The form's lists are reference tables (nationality, governorate, institution type, qualification, job title): keys never change (database), an option is deactivated rather than deleted, and an answer already stored keeps an option that was deactivated. The 8 governorates of Lebanon are seeded **(to confirm against the form)**. Qualifications have **no ranking** yet, so "highest qualification" isn't derived until the troop orders the list (02 §4 proposed one). Graduation status uses the values accepted for question 8 (studying, graduated, discontinued); job category and employment type stay free text until their values are fixed **(to confirm)** | No scouting or education rule is invented; the lists stay editable (4d) |
+| D44 | An unanswered question is "not provided", never "no" (whether working, vaccines, health questions; an empty blood type). A YES to a health question needs its details, and the details are erased when the answer changes (also a database rule). Choosing "other" nationality needs its name. The form's conditional requirements (employer fields only when working) and the required fields come with completion (4c), so partial data can be saved meanwhile | 02 §4–§5; a form half filled in by a leader must not turn into "no" answers |
+
 ## Increments (updated)
 
 1. **Organization core** (built; live on production since 2026-12-07): stages and
@@ -160,6 +178,14 @@ change if the troop prefers otherwise.
    code; the member's own page; password change. Migration
    `20261207160000_account_links` (one new table). Decisions D28–D34; tests in
    `tests/integration/portal.int.ts`.
-4. **Profile sections** 1–8 with the form builder, completion and four-eyes verification.
+4. **Profile sections** (D35):
+   - **4a** sections 1–5 (built 2026-12-07; not yet on production): personal and family
+     details, nationality and civil registry, education, addresses, employment, emergency
+     contacts, and the health page with audited reads. Migration
+     `20261207180000_profile_sections_1_5` (11 new tables, 11 new nullable or defaulted
+     `Member` columns, reference lists). Decisions D35–D44; tests in
+     `tests/integration/profile.int.ts` and `tests/phone.test.ts`.
+   - **4b** sections 6–8; **4c** completion and four-eyes verification (question 14);
+     **4d** the form builder.
 5. **Documents** (private R2, presigned upload, retention).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).

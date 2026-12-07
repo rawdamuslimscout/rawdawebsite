@@ -485,8 +485,42 @@ model Member {
   /// The member's own sign-in, if they have one (a user is not a member, and most members have no account).
   user              User?
 
+  // Profile sections 1 and 4 (increment 4a). Sensitivity class per column
+  // (02-member-registry.md §6): P personal, R restricted.
+  /// P. مكان الولادة
+  placeOfBirth        String?
+  /// P. الوضع العائلي
+  maritalStatus       MaritalStatus?
+  /// P. As entered (leading zeros kept).
+  personalPhone       String?
+  /// P. Normalized for matching (+961…); NULL when the number isn't recognisable.
+  personalPhoneE164   String?
+  /// P. Whose number the "personal phone" is: the form allows a parent's.
+  personalPhoneSource PhoneSource?
+  /// P. Not assumed unique (siblings share their parents' address).
+  email               String?
+  /// R. الجنسية
+  nationalityId       String?
+  nationality         Nationality?        @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
+  /// R. The name, when the nationality is "other".
+  nationalityOther    String?
+  /// R. رقم السجل: never unique (not even with the place).
+  civilRegistryNumber String?
+  /// R. محل السجل
+  civilRegistryPlace  String?
+  /// P. «هل تعمل حاليًا؟» NOT_PROVIDED until answered, never assumed "no".
+  isEmployed          Answer              @default(NOT_PROVIDED)
+  family              MemberFamily?
+  health              MemberHealthProfile?
+  emergencyContacts   EmergencyContact[]
+  addresses           MemberAddress[]
+  education           MemberEducation[]
+  employments         MemberEmployment[]
+
   @@index([fullName])
   @@index([membershipStatus, activityStatus])
+  @@index([civilRegistryNumber, civilRegistryPlace])
+  @@index([personalPhoneE164])
 }
 
 model UnitMembership {
@@ -660,6 +694,287 @@ model ActivityStatusChange {
   changedAt   DateTime        @default(now())
 
   @@index([memberId, changedAt])
+}
+
+// =====================================================================
+// Profile sections 1–5 (increment 4a; 02-member-registry.md §4–§6, §8).
+// Sensitivity: P personal (members.personal.*), R restricted
+// (members.restricted.*), H health (members.health.*, every read audited).
+// Rows of the multi-row sections are never deleted: a wrong entry is marked
+// removed (who, when, why) and kept. Rules in the migration's SQL.
+// =====================================================================
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+/// Whose number the "personal phone" answer is (the form allows a parent's).
+enum PhoneSource {
+  OWN
+  FATHER
+  MOTHER
+  NONE
+}
+
+/// An explicit answer: a question nobody answered is NOT_PROVIDED, never "no".
+enum Answer {
+  YES
+  NO
+  UNKNOWN
+  NOT_PROVIDED
+}
+
+enum BloodType {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+  UNKNOWN
+}
+
+/// حالة التخرّج (question 8: the proposed values).
+enum GraduationStatus {
+  STUDYING
+  GRADUATED
+  DISCONTINUED
+}
+
+enum Weekday {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+/// Reference lists from the official form. Editable; an entry in use is
+/// deactivated, never deleted (foreign keys refuse it); keys never change.
+model Nationality {
+  id       String   @id @default(cuid())
+  key      String   @unique
+  labelAr  String
+  labelEn  String?
+  /// Choosing it asks for the name (Member.nationalityOther).
+  isOther  Boolean  @default(false)
+  order    Int      @default(0)
+  isActive Boolean  @default(true)
+  members  Member[]
+}
+
+model Governorate {
+  id        String          @id @default(cuid())
+  key       String          @unique
+  labelAr   String
+  labelEn   String?
+  order     Int             @default(0)
+  isActive  Boolean         @default(true)
+  addresses MemberAddress[]
+}
+
+model InstitutionType {
+  id        String            @id @default(cuid())
+  key       String            @unique
+  labelAr   String
+  labelEn   String?
+  isOther   Boolean           @default(false)
+  order     Int               @default(0)
+  isActive  Boolean           @default(true)
+  education MemberEducation[]
+}
+
+model QualificationType {
+  id        String            @id @default(cuid())
+  key       String            @unique
+  labelAr   String
+  labelEn   String?
+  isOther   Boolean           @default(false)
+  order     Int               @default(0)
+  isActive  Boolean           @default(true)
+  education MemberEducation[]
+}
+
+model JobTitle {
+  id          String             @id @default(cuid())
+  key         String             @unique
+  labelAr     String
+  labelEn     String?
+  /// Choosing it asks for the title (MemberEmployment.jobTitleOther).
+  isOther     Boolean            @default(false)
+  order       Int                @default(0)
+  isActive    Boolean            @default(true)
+  employments MemberEmployment[]
+}
+
+/// Section 1, family (P), one per member.
+model MemberFamily {
+  memberId         String   @id
+  member           Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// اسم الأم الثلاثي قبل الزواج
+  motherMaidenName String?
+  fatherPhone      String?
+  fatherPhoneE164  String?
+  motherPhone      String?
+  motherPhoneE164  String?
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/// Section 5, emergency contacts: personal data (P), as decided for question 11.
+model EmergencyContact {
+  id           String    @id @default(cuid())
+  memberId     String
+  member       Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fullName     String
+  relationship String
+  phone        String
+  phoneE164    String?
+  altPhone     String?
+  altPhoneE164 String?
+  notes        String    @default("")
+  order        Int       @default(0)
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedById  String?
+  updatedAt    DateTime  @updatedAt
+  removedAt    DateTime?
+  removedById  String?
+  removeReason String?
+
+  @@index([memberId])
+}
+
+/// Section 5, health (H). Read only with members.health.read, and every read
+/// is written to the audit log; never in lists. A "details" field holds text
+/// only while its question is answered YES.
+model MemberHealthProfile {
+  memberId                   String     @id
+  member                     Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// NULL = not provided; UNKNOWN = the person doesn't know.
+  bloodType                  BloodType?
+  tripleVaccine              Answer     @default(NOT_PROVIDED)
+  polioVaccine               Answer     @default(NOT_PROVIDED)
+  otherVaccines              Answer     @default(NOT_PROVIDED)
+  chronicDiseases            Answer     @default(NOT_PROVIDED)
+  chronicDiseasesDetails     String?
+  medicalGlasses             Answer     @default(NOT_PROVIDED)
+  medicalGlassesDetails      String?
+  surgery                    Answer     @default(NOT_PROVIDED)
+  surgeryDetails             String?
+  regularMedication          Answer     @default(NOT_PROVIDED)
+  regularMedicationDetails   String?
+  medicationAllergies        Answer     @default(NOT_PROVIDED)
+  medicationAllergiesDetails String?
+  updatedById                String?
+  createdAt                  DateTime   @default(now())
+  updatedAt                  DateTime   @updatedAt
+}
+
+/// Section 3 (P). Moving house adds a row and closes the previous one; one current address per member.
+model MemberAddress {
+  id            String       @id @default(cuid())
+  memberId      String
+  member        Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// نوع العنوان: free text until the troop fixes the values.
+  addressType   String?
+  governorateId String?
+  governorate   Governorate? @relation(fields: [governorateId], references: [id], onDelete: Restrict)
+  /// المنطقة / القضاء
+  district      String?
+  neighborhood  String?
+  street        String?
+  building      String?
+  floor         String?
+  landline      String?
+  landlineE164  String?
+  isCurrent     Boolean      @default(true)
+  startDate     DateTime?    @db.Date
+  endDate       DateTime?    @db.Date
+  notes         String       @default("")
+  createdById   String?
+  createdAt     DateTime     @default(now())
+  updatedById   String?
+  updatedAt     DateTime     @updatedAt
+  removedAt     DateTime?
+  removedById   String?
+  removeReason  String?
+
+  @@index([memberId])
+  @@index([governorateId])
+}
+
+/// Section 2 (P). One row per institution and period; rows are added, not overwritten.
+model MemberEducation {
+  id                  String             @id @default(cuid())
+  memberId            String
+  member              Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  institutionName     String
+  institutionTypeId   String?
+  institutionType     InstitutionType?   @relation(fields: [institutionTypeId], references: [id], onDelete: Restrict)
+  /// المستوى / الصف الحالي
+  currentLevel        String?
+  specialization      String?
+  qualificationTypeId String?
+  qualificationType   QualificationType? @relation(fields: [qualificationTypeId], references: [id], onDelete: Restrict)
+  graduationStatus    GraduationStatus?
+  startDate           DateTime?          @db.Date
+  graduationDate      DateTime?          @db.Date
+  isCurrent           Boolean            @default(false)
+  notes               String             @default("")
+  createdById         String?
+  createdAt           DateTime           @default(now())
+  updatedById         String?
+  updatedAt           DateTime           @updatedAt
+  removedAt           DateTime?
+  removedById         String?
+  removeReason        String?
+
+  @@index([memberId])
+}
+
+/// Section 4 (P). One row per job; the history is kept.
+model MemberEmployment {
+  id              String     @id @default(cuid())
+  memberId        String
+  member          Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  isCurrent       Boolean    @default(true)
+  employerName    String
+  employerAddress String?
+  employerPhone   String?
+  jobTitleId      String?
+  jobTitle        JobTitle?  @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  jobTitleOther   String?
+  /// فئة الوظيفة: free text until the troop fixes the values (question 8).
+  jobCategory     String?
+  /// الوضع الوظيفي: free text until the troop fixes the values (question 8).
+  employmentType  String?
+  startDate       DateTime?  @db.Date
+  endDate         DateTime?  @db.Date
+  /// "HH:MM"
+  scheduleStart   String?
+  /// "HH:MM"
+  scheduleEnd     String?
+  scheduleNote    String?
+  workdays        Weekday[]
+  notes           String     @default("")
+  createdById     String?
+  createdAt       DateTime   @default(now())
+  updatedById     String?
+  updatedAt       DateTime   @updatedAt
+  removedAt       DateTime?
+  removedById     String?
+  removeReason    String?
+
+  @@index([memberId])
 }
 
 // ---------------------------------------------------------------

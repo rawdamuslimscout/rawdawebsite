@@ -210,8 +210,8 @@ NULL). **Class** = sensitivity class (§6): G general, P personal, R restricted,
 | نوع المؤسسة | `institutionTypeId` → `InstitutionType` (مدرسة، ثانوية، جامعة، معهد مهني، أخرى) | P | |
 | المستوى / الصف الحالي | `currentLevel` | P | |
 | الاختصاص | `specialization` | P | |
-| أعلى شهادة / الشهادة | `qualificationTypeId` → `QualificationType` (ثانوية عامة، شهادة فنية، إجازة جامعية، دبلوم، ماستر، أخرى) | P | `QualificationType.rank` lets the system **derive** the highest qualification. |
-| حالة التخرج / تاريخ التخرج / تاريخ البدء | `graduationStatus`, `graduationDate`, `startDate` | P | Status values to confirm. |
+| أعلى شهادة / الشهادة | `qualificationTypeId` → `QualificationType` (ثانوية عامة، شهادة فنية، إجازة جامعية، دبلوم، ماستر، أخرى) | P | `QualificationType.rank` lets the system **derive** the highest qualification. *Increment 4a: no ranking until the troop orders the list (06 D43).* |
+| حالة التخرج / تاريخ التخرج / تاريخ البدء | `graduationStatus`, `graduationDate`, `startDate` | P | Values accepted with question 8: studying, graduated, discontinued. |
 | ملاحظات | `notes` | P | |
 | (current vs previous) | `isCurrent` | P | |
 
@@ -387,7 +387,7 @@ the unit leader (own unit) and the troop secretary read health data and emergenc
 |---|---|---|
 | Placement periods: unit membership, group membership, official assignment | Start/end dates + who/when; **never deleted**; an ended period can't be reopened or re-pointed; corrections are new records with a reason | partial unique indexes + triggers `rf_*_guard`, `rf_history_guard` ([SQL](proposed-integrity.sql)) |
 | Status (membership, scouting activity) | Current value on `Member` + insert-only history row, same transaction | service + `rf_append_only` |
-| Multi-row sections (addresses, education, employment, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, external positions, tasks) | New facts add rows; "current" is a flag or derived; typo corrections allowed with audit before/after; removal only by the registry officer with a mandatory reason, the full row snapshot kept in the audit log | service + audit |
+| Multi-row sections (addresses, education, employment, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, external positions, tasks) | New facts add rows; "current" is a flag or derived; typo corrections allowed with audit before/after; removal only by the registry officer with a mandatory reason, the full row snapshot kept in the audit log. *Increment 4a: the removed row itself is kept, frozen, with who/when/why; the audit log names changed fields, not values (06 D39, D40).* | service + audit |
 | Single values (name, phone, …) | Overwritten; the structured audit entry keeps before/after | audit |
 | Health values | Overwritten; the audit records *which* health fields changed, **not their values** (no medical data copied into the log) | audit |
 | Audit log | Append-only, written in the same transaction as the change; actor, action, entity type/id, before/after (changed fields only), reason, IP | `rf_append_only` on `AuditLog` |

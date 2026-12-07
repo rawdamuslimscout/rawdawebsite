@@ -66,8 +66,25 @@ rehearsed on a local restore of the production backup, rollback and re-apply inc
 every existing row unchanged. Decisions D28–D34 in
 [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Not built yet:** profile sections, health and verification (4), documents (5), import
-(6).
+**Registry increment 4a, profile sections 1–5 (built 2026-12-07; not yet on
+production):** migration `20261207180000_profile_sections_1_5` (11 new tables, 11 new
+`Member` columns that are nullable or have a default, the form's reference lists, with
+database rules: no deletion, one current address, E.164 formats, health details only with
+a YES, fixed reference keys). Under each member, a **profile page** (personal and family
+details, nationality and civil registry, education, addresses, work, emergency contacts),
+each section shown only with its class's permission, and a separate **health page** whose
+every opening is written to the audit log. Entries are corrected in place or removed (kept,
+with a reason) by troop-level registry staff; the member sees their personal sections on
+**حسابي**. Services in `src/modules/registry/profile.ts` and `profile-screens.ts`. Proven
+by 12 integration tests (who reads and writes each class, audited health reads, entries
+reached by their own id, removal rules, the member's own view, raw-SQL attacks) and phone
+normalization unit tests; checked as six roles on a local copy of the app; rehearsed on a
+local restore of the production backup, rollback and re-apply included: every existing row
+unchanged. Decisions D35–D44 in [06-decisions.md](06-decisions.md); applying it is in the
+runbook (§4).
+
+**Not built yet:** sections 6–8 (4b), completion and verification (4c), the form builder
+(4d), documents (5), import (6).
 
 ## Decision log
 
@@ -85,6 +102,7 @@ every existing row unchanged. Decisions D28–D34 in
 | D10–D16 | Stage derived from the unit's stage page; `[start, end)` periods; statuses only through history rows; holder limits under an advisory lock; suspension vs end of membership; interim authorization; schema aligned with production | See [06-decisions.md](06-decisions.md) | — |
 | D17–D27 | Accounts copied from `Admin` with the same ids; former members at troop level only; the former-unit flag is read-only; unplaced members are troop-only; no escalation; always one system administrator; accounts never deleted; `site.content` for the website pages; `AuditLog.adminId` kept; shipped roles as approved; pinned `search_path` | See [06-decisions.md](06-decisions.md) | — |
 | D28–D34 | One-time password links sent by hand (token after `#`, only its hash stored); issuing one follows the no-escalation rule; the member's own page is read-only; sign-in with the member code; menu by role, checks in the services; 12-character passwords; link rules in the database | See [06-decisions.md](06-decisions.md) | An email service now (none set up yet; can be added without changing the rules) |
+| D35–D44 | Increment 4 in four parts; profile sections by sensitivity class; health on its own audited page, written by the health officer only; the member sees their personal sections, not restricted or health data; the audit log names changed fields, never values; wrong entries removed (kept, with a reason) by troop-level registry staff; one current address; phones typed + E.164; editable reference lists without an invented ranking; "not provided" is never "no" | See [06-decisions.md](06-decisions.md) | Before/after values in the audit log (would show personal and health data to audit readers) |
 
 ## Verify the design yourself
 
@@ -92,7 +110,7 @@ Requires a local PostgreSQL (never production; the commands refuse non-local dat
 where it matters).
 
 ```sh
-pnpm test                       # 114 unit tests
+pnpm test                       # 117 unit tests
 TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/rf_app_test pnpm test:integration
                                 # wipes and migrates that *_test database, then runs tests/integration
 npx tsc --noEmit
@@ -104,12 +122,16 @@ same rules with raw SQL that bypasses the services, and checks Row Level Securit
 table and the seeded reference data; `authorization.int.ts` covers scenarios 8–10, roles,
 scopes, protected health permissions and the account rules; `auth.int.ts` covers sign-in
 and session revocation; `portal.int.ts` covers the one-time links, member-code sign-in, the
-member's own page and the screens' read models. 59 integration tests in all.
+member's own page and the screens' read models; `profile.int.ts` covers the profile
+sections and the health page (who reads and writes each class, audited health reads, entries
+reached by their own id, removal, the member's own view, raw-SQL attacks). 71 integration
+tests in all.
 
 The proposed files (`proposed-schema.prisma`, `proposed-integrity.sql` and its scenarios)
 describe the **whole** registry as approved. The part built so far now lives in
 `prisma/schema.prisma` and the `20261207120000_registry_org_core` and
-`20261207140000_accounts_and_roles` and `20261207160000_account_links` migrations (the
-proposal's `PasswordToken` became `AccountLink`), which are authoritative where they differ (see the header of `proposed-schema.prisma`). The proposed
+`20261207140000_accounts_and_roles`, `20261207160000_account_links` and
+`20261207180000_profile_sections_1_5` migrations (the proposal's `PasswordToken` became
+`AccountLink`), which are authoritative where they differ (see the header of `proposed-schema.prisma`). The proposed
 files are no longer meant to be appended to the current schema; each later increment
 moves its part into a migration, with tests, the same way.

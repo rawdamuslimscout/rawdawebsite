@@ -173,3 +173,44 @@ export function todayInBeirut(): string {
     new Date(),
   );
 }
+
+/**
+ * The pages of one member: the record, the profile and the health page. A
+ * tab is offered only to readers its page has something for; each page
+ * checks again on the server.
+ */
+export function MemberTabs({
+  memberId,
+  current,
+  show,
+}: {
+  memberId: string;
+  current: "record" | "profile" | "health";
+  show: { profile: boolean; health: boolean };
+}) {
+  const tabs = [
+    { key: "record", label: "السجلّ", href: `/admin/members/${memberId}` },
+    ...(show.profile ? [{ key: "profile", label: "الملف الشخصي", href: `/admin/members/${memberId}/profile` }] : []),
+    ...(show.health ? [{ key: "health", label: "الملف الصحي", href: `/admin/members/${memberId}/health` }] : []),
+  ];
+  if (tabs.length < 2) return null;
+  return (
+    <nav aria-label="صفحات العضو" className="mb-6 flex flex-wrap gap-2 border-b border-brand-purple/10 pb-3">
+      {tabs.map((t) =>
+        t.key === current ? (
+          <span key={t.key} aria-current="page" className="rounded-xl bg-brand-purple px-4 py-2 text-sm font-semibold text-white">
+            {t.label}
+          </span>
+        ) : (
+          <Link
+            key={t.key}
+            href={t.href}
+            className="rounded-xl px-4 py-2 text-sm font-semibold text-brand-purple hover:bg-brand-purple-tint"
+          >
+            {t.label}
+          </Link>
+        ),
+      )}
+    </nav>
+  );
+}

@@ -18,6 +18,7 @@ import { fail, RegistryError } from "./errors";
 import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
 import { memberTarget } from "./placement";
+import { loadPersonalSections } from "./profile-screens";
 import { loadUnit, positionTitle, unitTerm } from "./structure";
 
 /**
@@ -83,11 +84,13 @@ export async function getWorkspace(actor: Actor) {
 
 /**
  * The signed-in user's own account and, when it belongs to a member, that
- * member's own record: general and personal data, units, groups and
- * appointments with their dates. Read-only; without the internal notes,
- * reasons and status history the administration keeps (reading of question
- * 15, 06-decisions D30). Nothing here comes from the request: the member is
- * the one linked to the signed-in account.
+ * member's own record: general and personal data (with the personal profile
+ * sections: contact details, family, addresses, education, work, emergency
+ * contacts), units, groups and appointments with their dates. Read-only;
+ * without the internal notes, removed entries, reasons and status history
+ * the administration keeps (reading of question 15, 06-decisions D30), and
+ * without restricted or health data (D35). Nothing here comes from the
+ * request: the member is the one linked to the signed-in account.
  */
 export async function getMyAccount(actor: Actor) {
   return read(async (db) => {
@@ -119,6 +122,7 @@ export async function getMyAccount(actor: Actor) {
       const full = await loadMemberRecord(db, user.memberId, true);
       record = {
         member: full.member,
+        profile: await loadPersonalSections(db, user.memberId, false),
         current: {
           unit: full.current.unit && { title: full.current.unit.unitTitle, stage: full.current.unit.stage, since: full.current.unit.startDate },
           groups: full.current.groups.map((g) => ({ name: g.groupName, since: g.startDate })),
@@ -272,12 +276,14 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
     const ended = record.member.membershipStatus === "ENDED";
     const currentUnit = record.current.unit;
 
-    const [write, personalWrite, status, placeMember, formerManage] = await Promise.all([
+    const [write, personalWrite, status, placeMember, formerManage, restricted, health] = await Promise.all([
       may("members.write"),
       may("members.personal.write"),
       may("members.status"),
       may("placement.manage"),
       Promise.resolve(holdsAt(grants, "members.former.manage", ORGANIZATION)),
+      may("members.restricted.read"),
+      may("members.health.read"),
     ]);
 
     // Placement choices.
@@ -380,6 +386,10 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
         setFormerVisibility: formerManage,
         manageAccount: manageUsers,
         createAccount: manageUsers && personal && account === null,
+        /** The profile page (sections 1–4, emergency contacts) has something for this reader. */
+        viewProfile: personal || restricted,
+        /** The health page: opening it is audited. */
+        viewHealth: health,
       },
       options: { placeUnits, transferUnits, joinGroups, appointOptions },
       account,
