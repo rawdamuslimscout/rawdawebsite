@@ -2,14 +2,14 @@
  * Scouting registry: organization core (members, units, groups, positions,
  * appointments, status histories; increment 1), accounts with roles and
  * scopes (increment 2), passwords by one-time link and the read models of the
- * admin screens (increment 3). Server-only: client components import labels
+ * admin screens (increment 3), profile sections 1–5 (increment 4a). Server-only: client components import labels
  * from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
  * the server), validates its input with zod, authorises against stored data
  * (src/modules/access), and writes its change, history and audit entry in one
  * transaction. The database enforces the same rules again (migrations
- * 20261207120000 and 20261207140000).
+ * 20261207120000, 20261207140000, 20261207160000 and 20261207180000).
  */
 export type { Actor, Permission, Target } from "./access";
 export type { MemberView } from "./views";
@@ -51,6 +51,22 @@ export {
   archivePosition,
   deletePosition,
 } from "./structure";
+export {
+  updatePersonalDetails,
+  updateRestrictedDetails,
+  addAddress,
+  updateAddress,
+  addEducation,
+  updateEducation,
+  addEmployment,
+  updateEmployment,
+  addEmergencyContact,
+  updateEmergencyContact,
+  removeProfileEntry,
+  updateHealthProfile,
+  type ProfileRowKind,
+} from "./profile";
+export { getMemberProfileScreen, getMemberHealthScreen } from "./profile-screens";
 export { getMemberRecord } from "./history";
 export { listMembers } from "./directory";
 export {

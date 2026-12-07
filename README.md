@@ -73,13 +73,17 @@ them, then check **Supabase Dashboard → Advisors → Security**. Don't run
 
 Go to **`/admin`** (you are sent to **`/login`** first) and sign in with your
 username (not case-sensitive) or your member code (`RF-1234-5678`), and password. Every
-account has **حسابي** (its roles and, for a member, their own record, read-only; plus a
-password change); the menu shows the other sections the account's roles open:
+account has **حسابي** (its roles and, for a member, their own record and personal
+details, read-only; plus a password change); the menu shows the other sections the
+account's roles open:
 
 - **سجلّ الفوج**: members (list, registration, each member's record with statuses,
-  placement, transfers, groups, appointments and history), units and their groups and
-  positions, principal positions and stage titles. A unit or group leader sees only their
-  unit or group.
+  placement, transfers, groups, appointments and history; their profile, الملف الشخصي:
+  personal and family details, nationality and civil registry, education, addresses, work,
+  emergency contacts; and their health page, الملف الصحي, for the roles allowed to see it,
+  every opening logged), units and their groups and positions, principal positions and
+  stage titles. A unit or group leader sees only their unit or group, and each part of a
+  profile only if their role covers that kind of data.
 - **الحسابات والصلاحيات**: accounts (create, link to a member, grant and revoke roles,
   deactivate, issue a one-time link to set a password) and roles.
 - **محتوى الموقع العامّ**: the website content below.
@@ -187,7 +191,7 @@ src/
     admin-resources.ts  # registry driving the generic admin UI
   modules/
     access/         # permissions, scopes, the authorization decision
-    registry/       # members, units, positions, accounts, links: services that authorise every call
+    registry/       # members, profiles, units, positions, accounts, links: services that authorise every call
   data/content.ts   # seed source for structural content
 ```
 

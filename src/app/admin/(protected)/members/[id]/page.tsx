@@ -12,7 +12,7 @@ import {
 } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
 import { ActionForm, Disclosure } from "../../_registry/forms";
-import { Badge, Empty, Facts, Field, FieldGrid, PageHeader, Section, Table, inputClass, todayInBeirut } from "../../_registry/ui";
+import { Badge, Empty, Facts, Field, FieldGrid, MemberTabs, PageHeader, Section, Table, inputClass, todayInBeirut } from "../../_registry/ui";
 import {
   appointAction,
   changeActivityAction,
@@ -87,6 +87,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </span>
         }
       />
+      <MemberTabs memberId={member.id} current="record" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
       <Section
         title="البيانات الأساسية"

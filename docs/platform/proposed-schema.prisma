@@ -23,6 +23,19 @@
 // became AccountLink: purpose INVITE/RESET, createdById required, + revokedAt
 // and revokedById (a new link cancels the previous one), never deleted
 // (onDelete Restrict), with the database rules of decision D34.
+// Built in increment 4a (migration 20261207180000_profile_sections_1_5): the
+// section 1 columns of Member, MemberFamily, EmergencyContact,
+// MemberHealthProfile, MemberAddress, MemberEducation, MemberEmployment and
+// the reference lists Nationality, Governorate, InstitutionType,
+// QualificationType and JobTitle, with these changes (decisions D35-D44):
+//   * EmergencyContact, MemberAddress, MemberEducation, MemberEmployment:
+//     + createdById/updatedById/updatedAt and removedAt/removedById/
+//     removeReason (a wrong entry is kept and frozen, never deleted);
+//     MemberAddress.addressType nullable free text (no assumed "home");
+//     MemberAddress + notes.
+//   * MemberFamily, MemberHealthProfile: + createdAt.
+//   * QualificationType: no rank (no ordering invented), + isOther and order;
+//     InstitutionType: + isOther.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

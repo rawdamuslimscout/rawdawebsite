@@ -24,8 +24,21 @@ function genderWarnings(member: { gender: string | null }, unit: UnitContext): P
   return member.gender && unit.gender && member.gender !== unit.gender ? [GENDER_MISMATCH] : [];
 }
 
+/** The core columns services decide on; the profile sections' columns are read by their own services. */
+const CORE_MEMBER = {
+  id: true,
+  memberCode: true,
+  associationNumber: true,
+  fullName: true,
+  gender: true,
+  dateOfBirth: true,
+  membershipStatus: true,
+  activityStatus: true,
+  registryStatus: true,
+} as const;
+
 export async function loadMember(db: Tx, memberId: string) {
-  const member = await db.member.findUnique({ where: { id: memberId } });
+  const member = await db.member.findUnique({ where: { id: memberId }, select: CORE_MEMBER });
   if (!member) fail("MEMBER_NOT_FOUND");
   return member;
 }

@@ -8,6 +8,7 @@ import {
   formatDay,
 } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
+import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../_registry/profile-facts";
 import { Badge, Empty, Facts, PageHeader, Section, Table } from "../_registry/ui";
 import ChangePasswordForm from "./ChangePasswordForm";
 
@@ -49,6 +50,32 @@ export default async function MyAccountPage() {
               ]}
             />
           </Section>
+
+          <Section title="معلوماتي الشخصية" description="للاطّلاع فقط، كما هي في السجلّ.">
+            <Facts items={personalFacts(record.profile.details, record.profile.family, { birthDate: false })} />
+          </Section>
+
+          <ProfileList
+            title="الوضع العلمي والأكاديمي"
+            rows={record.profile.education.map((e) => ({ id: e.id, title: e.institutionName, current: e.isCurrent, facts: educationFacts(e) }))}
+          />
+          <ProfileList
+            title="بيانات السكن"
+            rows={record.profile.addresses.map((a) => ({
+              id: a.id,
+              title: [a.governorate?.labelAr, a.district, a.neighborhood].filter(Boolean).join("، ") || "عنوان",
+              current: a.isCurrent,
+              facts: addressFacts(a),
+            }))}
+          />
+          <ProfileList
+            title="الوضع المهني"
+            rows={record.profile.employments.map((e) => ({ id: e.id, title: e.employerName, current: e.isCurrent, facts: employmentFacts(e) }))}
+          />
+          <ProfileList
+            title="جهات الاتصال في حالات الطوارئ"
+            rows={record.profile.emergencyContacts.map((c) => ({ id: c.id, title: c.fullName, current: false, facts: contactFacts(c) }))}
+          />
 
           <Section title="مهامّي الحالية">
             {record.current.appointments.length === 0 ? (
@@ -140,5 +167,34 @@ export default async function MyAccountPage() {
         <ChangePasswordForm />
       </Section>
     </div>
+  );
+}
+
+/** A read-only list of profile entries (the member's own view: no notes, no removed entries). */
+function ProfileList({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { id: string; title: string; current: boolean; facts: { label: string; value: React.ReactNode }[] }[];
+}) {
+  return (
+    <Section title={title}>
+      {rows.length === 0 ? (
+        <Empty>لا توجد بيانات.</Empty>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((r) => (
+            <li key={r.id} className="rounded-xl border border-brand-purple/10 p-4">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-brand-ink">{r.title}</h3>
+                {r.current && <Badge tone="green">حالي</Badge>}
+              </div>
+              <Facts items={r.facts} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }

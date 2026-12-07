@@ -310,6 +310,69 @@ now mentions the member code) and `/activate` (no referrer, not indexed) answer 
 every `/admin` page redirects to the login page. The signed-in part of step 5 is for the
 system administrator to do.
 
+### Applying increment 4a: profile sections 1–5
+
+Migration `20261207180000_profile_sections_1_5` is additive: 11 new tables (the profile
+sections and the form's reference lists, seeded), 6 enums, 3 guard functions, and 11 new
+`Member` columns, all nullable except `isEmployed`, which every existing member gets as
+`NOT_PROVIDED`. No existing value changes. The running release ignores the new columns and
+tables, but **the new release needs them** (it fails on a database without them), so
+**apply the migration first, then deploy right away**, as before.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; the 11 new tables have RLS enabled (Supabase → Advisors →
+   Security shows nothing new).
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, as the system administrator: on a member's page the **الملف الشخصي** tab
+   opens the profile; add and correct an address, then remove it with a reason (it stays,
+   marked removed). The **الملف الصحي** tab does not appear for the system administrator
+   (health is protected). To enter health data, grant **المسؤول الصحي** to the account that
+   will do it (الحسابات → the account → منح دور), then open the tab from that account.
+   The public pages answer 200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It ignores the new tables and
+  columns; data entered in them stays for the next deploy.
+- **Database:** the steps are in the header of the migration (in one transaction: the
+  `Member` columns first, then the tables, enums and functions, then the
+  `_prisma_migrations` row). Roll the code back first. Data entered in the profile
+  sections is lost, so once they hold data, fix forward instead.
+
+Rehearsal, 2026-12-07, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 3), with three members added
+first so that existing `Member` rows were covered: applying the migration left all 40
+existing tables identical (checksums of every row, on their existing columns), with no
+drift, RLS on all 52 tables, 34 `rf_*` triggers and every `rf_*` function with a fixed
+`search_path`; the existing members read `isEmployed = NOT_PROVIDED` and nothing else
+new. The first rollback attempt, following the header as first written, was refused by
+PostgreSQL (`Member.nationalityId` references `Nationality`) and changed nothing; the
+header was corrected (columns first). The corrected rollback returned the schema exactly
+to increment 3's; re-applying, rolling back again and re-applying each left every
+existing table identical. Through the new code on that copy, the existing administrator
+saw the profile, saved a phone (kept as typed, plus `+961…`) and an address (audited by
+field name only), and was refused the health page. The new release, run against the
+copy before the migration, fails on the missing columns: hence the order above. The copy
+was deleted afterwards. Separately, the built app ran locally on sample data as six
+accounts (system administrator, registry officer, unit leader, unit administrator, health
+officer, member): each saw exactly the sections its roles allow, health details appeared
+only on the health page, and refused changes (another unit's member, a read-only role,
+restricted or health data without the permission, a removal below troop level) came back
+with their Arabic message.
+
+**Done on production, 2026-12-07** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-07-before-profile`, as Docker was not running): steps 2–3
+passed, then `main` was deployed. No drift; every existing table's contents identical to
+the snapshot on their existing columns (`_prisma_migrations` +1 row); the one existing
+member reads `isEmployed = NOT_PROVIDED` with every other new column empty; 52 tables,
+RLS on every one; the reference lists seeded (4 nationalities, 8 governorates, 5
+institution types, 6 qualifications, 14 job titles), the section tables empty; the
+one-current-address index present; 34 `rf_*` triggers; every `rf_*` function with a fixed
+`search_path`. The signed-in part of step 5 is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

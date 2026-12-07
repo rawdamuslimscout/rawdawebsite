@@ -92,6 +92,17 @@ const MESSAGES = {
   LINK_INVALID: "هذا الرابط غير صالح، أو انتهت صلاحيته، أو استُخدم من قبل. اطلب رابطًا جديدًا من مسؤول الحسابات في الفوج.",
   LINK_NONE: "لا يوجد رابط فعّال لهذا الحساب.",
   LINK_CONFLICT: "أُصدر رابط آخر لهذا الحساب في اللحظة نفسها. حدّث الصفحة ثم أعد المحاولة.",
+
+  // Profile sections
+  ENTRY_NOT_FOUND: "هذا البند غير موجود.",
+  ENTRY_REMOVED: "هذا البند محذوف من الملف، ويبقى للاطّلاع فقط.",
+  ADDRESS_ALREADY_CURRENT: "للعضو عنوان حالي آخر. أضِف العنوان الجديد ليُغلَق السابق تلقائيًا.",
+  NEW_ADDRESS_BEFORE_CURRENT: "تاريخ بدء السكن الجديد يسبق تاريخ بدء العنوان الحالي.",
+  OPTION_INACTIVE: "هذا الخيار لم يعد معتمدًا. اختر خيارًا آخر.",
+  REFERENCE_KEY_IMMUTABLE: "معرّف هذا الخيار ثابت ولا يمكن تغييره.",
+  REMOVAL_NEEDS_TROOP_LEVEL: "حذف بند من ملفّ العضو يقوم به أمين السجلّ أو إدارة الفوج، مع ذكر السبب.",
+  NATIONALITY_OTHER_REQUIRED: "اكتب اسم الجنسية عند اختيار «أخرى».",
+  DETAILS_REQUIRED: "عند الإجابة بـ«نعم» اكتب التفاصيل.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -156,6 +167,8 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_LAST_SYSTEM_ADMIN: "LAST_SYSTEM_ADMIN",
   RF_LINK_INSERTED_CLOSED: "INVALID_INPUT",
   RF_LINK_EXPIRED: "LINK_INVALID",
+  RF_PROFILE_INSERTED_REMOVED: "INVALID_INPUT",
+  RF_REFERENCE_KEY_IMMUTABLE: "REFERENCE_KEY_IMMUTABLE",
 };
 
 /**
@@ -174,7 +187,15 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "Role", column: "key", code: "ROLE_KEY_TAKEN" },
   { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
+  { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
 ];
+
+/** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
+const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
+  MemberAddress_period: "END_BEFORE_START",
+  MemberEducation_period: "END_BEFORE_START",
+  MemberEmployment_period: "END_BEFORE_START",
+};
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
 export function toRegistryError(err: unknown): unknown {
@@ -187,6 +208,8 @@ export function toRegistryError(err: unknown): unknown {
         : "";
   const rule = /\b(RF_[A-Z_]+)/.exec(text)?.[1];
   if (rule && DB_CODES[rule]) return new RegistryError(DB_CODES[rule]);
+  const check = /check constraint \\?"(\w+)\\?"/.exec(text)?.[1];
+  if (check && CHECK_CONSTRAINTS[check]) return new RegistryError(CHECK_CONSTRAINTS[check]);
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
     const model = String(err.meta?.modelName ?? "");
     const target = JSON.stringify(err.meta?.target ?? "");
