@@ -1,0 +1,179 @@
+import type { RegistryStatus, ReviewDecision } from "@prisma/client";
+import type { Actor } from "./access";
+import type { Tx } from "./common";
+
+/**
+ * The sections of a member's file that are verified one by one (02 §9): the
+ * official form's eight sections, with section 5 split so that health is
+ * reviewed only by those who may read it.
+ */
+export const SECTION_KEYS = ["personal", "education", "residence", "employment", "health", "emergency", "scouting", "leadership", "general"] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+export const isSectionKey = (value: unknown): value is SectionKey => typeof value === "string" && (SECTION_KEYS as readonly string[]).includes(value);
+
+export type SectionStatus = "PENDING" | ReviewDecision;
+
+const EXACT: Record<string, SectionKey[]> = {
+  "member.create": ["personal"],
+  "member.restricted.update": ["personal"],
+  "member.health.update": ["health"],
+  "member.scouting.update": ["scouting"],
+  "member.languages.update": ["general"],
+  "member.hobbies.update": ["general"],
+};
+
+const PREFIXES: [string, SectionKey][] = [
+  ["member.address.", "residence"],
+  ["member.education.", "education"],
+  ["member.employment.", "employment"],
+  ["member.emergency_contact.", "emergency"],
+  ["member.rank.", "scouting"],
+  ["member.degree.", "scouting"],
+  ["member.course.", "scouting"],
+  ["member.task.", "scouting"],
+  ["member.study.", "leadership"],
+  ["member.wood_badge.", "leadership"],
+  ["member.leadership_body.", "leadership"],
+  ["member.external_position.", "leadership"],
+];
+
+type Meta = Record<string, string | number | boolean | null | undefined>;
+
+/**
+ * The sections an audited change of a member touches. The same mapping fills
+ * SectionState from the existing audit log in migration 20261208180000.
+ * Placement, appointments and statuses have their own history and rights and
+ * are not part of the verified sections; reads (member.health.read) are not
+ * changes, nor is anything recorded with no field changed.
+ */
+export function sectionsOfChange(action: string, meta: Meta): SectionKey[] {
+  const fields = typeof meta.fields === "string" ? meta.fields.split(",").filter(Boolean) : null;
+  if (action === "member.update") return fields?.length ? ["personal"] : [];
+  if (action === "member.personal.update") {
+    if (!fields?.length) return [];
+    const out: SectionKey[] = [];
+    if (fields.some((f) => f !== "isEmployed")) out.push("personal");
+    if (fields.includes("isEmployed")) out.push("employment");
+    return out;
+  }
+  if (action === "member.field_response.set" || action === "member.field_response.clear") {
+    return isSectionKey(meta.section) ? [meta.section] : [];
+  }
+  if (EXACT[action]) return EXACT[action];
+  const prefix = PREFIXES.find(([p]) => action.startsWith(p));
+  return prefix ? [prefix[1]] : [];
+}
+
+/** Audited field names whose new value supersedes an explicit "unknown / not applicable" answer. */
+const RESPONSE_KEY_OF_FIELD: Record<string, string> = {
+  dateOfBirth: "member.dateOfBirth",
+  placeOfBirth: "member.placeOfBirth",
+  email: "member.email",
+  motherMaidenName: "family.motherMaidenName",
+  fatherPhone: "family.fatherPhone",
+  motherPhone: "family.motherPhone",
+  nationalityId: "member.nationality",
+  nationalityOther: "member.nationality",
+  civilRegistryNumber: "member.civilRegistryNumber",
+  civilRegistryPlace: "member.civilRegistryPlace",
+};
+
+/** Records `userId` as the last editor of a section, at the database's clock (UTC). */
+async function touchSection(tx: Tx, memberId: string, key: SectionKey, userId: string) {
+  await tx.$executeRaw`
+    INSERT INTO "SectionState" ("memberId", "sectionKey", "lastEditedById", "lastEditedAt")
+    VALUES (${memberId}, ${key}, ${userId}, clock_timestamp() AT TIME ZONE 'UTC')
+    ON CONFLICT ("memberId", "sectionKey") DO UPDATE
+      SET "lastEditedById" = EXCLUDED."lastEditedById", "lastEditedAt" = EXCLUDED."lastEditedAt"`;
+}
+
+/**
+ * Called by auditTx for every audited change, inside its transaction: the
+ * sections it touches get their last editor, an explicit non-answer is
+ * cleared when its field is changed, and the member's verification status
+ * follows (an edit reopens a verified section). A correction of a shared
+ * course or study touches the section of every participant.
+ */
+export async function recordSectionEdit(tx: Tx, actor: Actor, action: string, target: { resource: string; id: string }, meta: Meta) {
+  if (target.resource === "member") {
+    const keys = sectionsOfChange(action, meta);
+    if (!keys.length) return;
+    for (const key of keys) await touchSection(tx, target.id, key, actor.userId);
+    if (typeof meta.fields === "string" && !action.startsWith("member.field_response.")) {
+      const responseKeys = [...new Set(meta.fields.split(",").flatMap((f) => (RESPONSE_KEY_OF_FIELD[f] ? [RESPONSE_KEY_OF_FIELD[f]] : [])))];
+      if (responseKeys.length) await tx.memberFieldResponse.deleteMany({ where: { memberId: target.id, fieldKey: { in: responseKeys } } });
+    }
+    await refreshRecordStatus(tx, actor, target.id);
+    return;
+  }
+  const shared =
+    target.resource === "course" && action === "course.update"
+      ? { key: "scouting" as const, members: tx.courseParticipation.findMany({ where: { courseId: target.id, removedAt: null }, select: { memberId: true } }) }
+      : target.resource === "study" && action === "study.update"
+        ? { key: "leadership" as const, members: tx.studyParticipation.findMany({ where: { studyId: target.id, removedAt: null }, select: { memberId: true } }) }
+        : null;
+  if (!shared || !meta.fields) return;
+  for (const memberId of new Set((await shared.members).map((p) => p.memberId))) {
+    await touchSection(tx, memberId, shared.key, actor.userId);
+    await refreshRecordStatus(tx, actor, memberId);
+  }
+}
+
+export type SectionView = {
+  status: SectionStatus;
+  lastEditedById: string | null;
+  lastEditedAt: Date | null;
+  latest: { decision: ReviewDecision; note: string; reviewerId: string; reviewedAt: Date } | null;
+};
+
+/**
+ * Each section's state: VERIFIED or CHANGES_REQUESTED while its latest review
+ * says so and nothing changed since (the rule the database applies before a
+ * file becomes VERIFIED); PENDING otherwise.
+ */
+export async function loadSectionViews(db: Tx, memberId: string): Promise<Record<SectionKey, SectionView>> {
+  const [states, reviews] = await Promise.all([
+    db.sectionState.findMany({ where: { memberId } }),
+    db.sectionReview.findMany({ where: { memberId }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }),
+  ]);
+  const out = {} as Record<SectionKey, SectionView>;
+  for (const key of SECTION_KEYS) {
+    const state = states.find((s) => s.sectionKey === key) ?? null;
+    const latest = reviews.find((r) => r.sectionKey === key) ?? null;
+    const standing = latest && (!state || state.lastEditedAt.getTime() < latest.reviewedAt.getTime());
+    out[key] = {
+      status: standing ? latest.decision : "PENDING",
+      lastEditedById: state?.lastEditedById ?? null,
+      lastEditedAt: state?.lastEditedAt ?? null,
+      latest: latest && { decision: latest.decision, note: latest.note, reviewerId: latest.reviewerId, reviewedAt: latest.reviewedAt },
+    };
+  }
+  return out;
+}
+
+/** The file's status from its sections, once it was sent for review (a draft stays a draft). */
+export function recordStatusOf(current: RegistryStatus, sections: Record<SectionKey, SectionView>): RegistryStatus {
+  if (current === "DRAFT" || current === "ARCHIVED") return current;
+  const statuses = SECTION_KEYS.map((k) => sections[k].status);
+  if (statuses.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED";
+  return statuses.every((s) => s === "VERIFIED") ? "VERIFIED" : "PENDING_REVIEW";
+}
+
+/** Brings Member.registryStatus in line with its sections, and audits a change. */
+export async function refreshRecordStatus(tx: Tx, actor: Actor, memberId: string) {
+  const member = await tx.member.findUnique({ where: { id: memberId }, select: { registryStatus: true } });
+  if (!member) return;
+  const next = recordStatusOf(member.registryStatus, await loadSectionViews(tx, memberId));
+  if (next === member.registryStatus) return;
+  await tx.member.update({ where: { id: memberId }, data: { registryStatus: next } });
+  // Written directly: this entry is not itself a change of a section.
+  await tx.auditLog.create({
+    data: {
+      action: "member.verification.status",
+      adminId: actor.userId,
+      resource: "member",
+      targetId: memberId,
+      meta: JSON.stringify({ from: member.registryStatus, to: next }),
+    },
+  });
+}

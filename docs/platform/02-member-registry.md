@@ -447,6 +447,14 @@ DRAFT ──submit──▶ PENDING_REVIEW ──all sections VERIFIED + require
 * Four-eyes by default: the reviewer must not be the last editor of that section
   (configurable).
 
+*Increment 4c (06 D55–D60):* built as above with nine sections (section 5 split into
+health and emergency contacts), the required fields of the official form built in until
+the form builder (4d), the section's last editor recorded with every audited change (and
+taken from the audit log for existing data), and these database rules: no review by the
+section's last editor, none on a view the section changed since, none before the file is
+sent for review, reviews append-only, and «موثّق» only while every section is verified.
+`schemaVersionId` comes with the form builder; required documents with increment 5.
+
 ---
 
 ## 10. Migration and import plan

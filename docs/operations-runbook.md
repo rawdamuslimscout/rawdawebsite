@@ -460,6 +460,69 @@ with a fixed `search_path`. The account holding «عميد الفوج» no longe
 courses, and can't grant «أمين السجلّ»; the system administrator can. The signed-in part
 of step 5 is for the system administrator to do.
 
+### Applying increment 4c: completion and four-eyes verification
+
+Migration `20261208180000_profile_verification` is additive: 3 new tables
+(`MemberFieldResponse`, `SectionState`, `SectionReview`), 2 enums, an index on
+`Member.registryStatus` and 4 guard functions. No existing value changes; the members
+keep their status «مسودّة»; `SectionState` is filled from the audit log (who changed each
+section of each member last). The running release ignores the new tables, but **the new
+release needs them** (it reads members, but fails to save any change on a database
+without them, and the failed change leaves nothing behind), so **apply the migration
+first, then deploy right away**, as before.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; the 3 new tables have RLS enabled.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test: a member's page has the **التحقّق** tab with the missing required fields;
+   «إرسال الملف للمراجعة» makes the file «بانتظار المراجعة». Verifying needs a second
+   account: the account that last changed a section can't verify it. The public pages
+   answer 200.
+
+**Who can verify:** `members.verify` with the section's read permissions: in the shipped
+roles the troop secretary (every section, health included), the registry officer, the
+troop leader and the system administrator (every section but health). Since nobody
+verifies a section they changed last, the troop needs **at least two such accounts**
+(for example a troop secretary and a registry officer).
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It ignores the new tables;
+  reviews and answers recorded stay for the next deploy (edits made meanwhile don't
+  update the last editor).
+- **Database:** the steps are in the header of the migration (in one transaction: the
+  `Member` trigger and index, every member back to «مسودّة», then the 3 tables, the 2
+  enums and the 4 functions, then the `_prisma_migrations` row). Roll the code back
+  first. Reviews and explicit answers are lost (the audit log keeps who did what), so
+  once they exist, fix forward instead.
+
+Rehearsal, 2026-12-08, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 4b), with three members and
+an audit history added first (two editors; a change touching only «هل يعمل حاليًا؟»,
+one touching personal fields and it, one with no field changed, a health reading): run
+before the migration, the new release read a member but failed to save a change, which
+left nothing behind: hence the order above. Applying the migration left every existing
+table identical (checksums of every row, on their existing columns) apart from
+`_prisma_migrations`, with no drift, RLS on all 74 tables, 62 `rf_*` triggers and every
+`rf_*` function with a fixed `search_path`; the last editors taken from the audit log
+were exactly the expected ones (the "working" change counted for employment, the empty
+change and the health reading for nothing). Through the new code on that copy, the
+existing administrator sent a file for review, verified a section someone else edited,
+and was refused the section they had edited last (four eyes), the personal section with
+missing fields, and health. The rollback, as written in the header, worked at the first
+attempt and returned the schema exactly to increment 4b's and every file to «مسودّة»,
+leaving only the audit entries and the member changed by the code run; rolling back
+again gave the same tables, and re-applying filled the same last editors. The copy was
+deleted afterwards. Separately, the built app ran locally on sample data as six accounts:
+each saw the sections its roles allow (health only for health readers, restricted fields
+only for restricted readers, none for the member's own account), and the refused actions
+(before submission, without `members.write` or `members.verify`, health without its
+permission, the section's last editor, an outdated view, a request for changes without a
+note, a restricted answer without its permission) came back with their Arabic message.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

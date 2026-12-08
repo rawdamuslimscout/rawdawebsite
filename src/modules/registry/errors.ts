@@ -117,6 +117,17 @@ const MESSAGES = {
   ALREADY_LISTED: "هذا الخيار مسجّل للعضو أصلًا. حدّث الصفحة ثم أعد المحاولة.",
   SHARED_EDIT_NEEDS_TROOP_LEVEL: "بيانات الدورة أو الدراسة مشتركة بين كلّ المشاركين فيها، ويعدّلها أمين السجلّ أو إدارة الفوج.",
   RECORD_REMOVAL_NEEDS_TROOP_LEVEL: "حذف بند من السجلّ الكشفي يقوم به أمين السجلّ أو إدارة الفوج، مع ذكر السبب.",
+
+  // Completion and verification
+  ALREADY_SUBMITTED: "أُرسل ملف هذا العضو للمراجعة من قبل.",
+  NOT_SUBMITTED: "يُرسل ملف العضو للمراجعة أولًا، ثم يُتحقّق من أقسامه.",
+  FOUR_EYES: "لا يمكنك التحقّق من قسم كنت آخر من عدّله: يراجعه شخص آخر.",
+  REVIEW_STALE: "تغيّر هذا القسم بعد فتحك الصفحة. حدّث الصفحة وراجع التعديلات ثم أعد المحاولة.",
+  SECTION_INCOMPLETE: "في هذا القسم حقول مطلوبة ناقصة: أكملها، أو سجّلها «غير معروف» أو «لا ينطبق»، قبل التحقّق منه.",
+  NOTE_REQUIRED: "اكتب ما يجب تعديله في هذا القسم.",
+  FIELD_HAS_VALUE: "لهذا الحقل قيمة مسجّلة: لا يُسجَّل «غير معروف» أو «لا ينطبق» إلا لحقل فارغ.",
+  RESPONSE_NOT_ALLOWED: "هذا الحقل لا يقبل هذه الإجابة.",
+  MEMBER_NOT_VERIFIED: "لا يُعتمد ملف العضو قبل التحقّق من كلّ أقسامه.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -183,6 +194,11 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_LINK_EXPIRED: "LINK_INVALID",
   RF_PROFILE_INSERTED_REMOVED: "INVALID_INPUT",
   RF_REFERENCE_KEY_IMMUTABLE: "REFERENCE_KEY_IMMUTABLE",
+  RF_FOUR_EYES: "FOUR_EYES",
+  RF_REVIEW_STALE: "REVIEW_STALE",
+  RF_REVIEW_NOT_SUBMITTED: "NOT_SUBMITTED",
+  RF_MEMBER_NOT_VERIFIED: "MEMBER_NOT_VERIFIED",
+  RF_MEMBER_MUST_START_DRAFT: "INVALID_INPUT",
 };
 
 /**
@@ -219,6 +235,7 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   LeadershipMembership_period: "END_BEFORE_START",
   ExternalPosition_period: "END_BEFORE_START",
   ScoutingTask_period: "END_BEFORE_START",
+  SectionReview_note: "NOTE_REQUIRED",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

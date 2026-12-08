@@ -183,7 +183,19 @@ the secretariat's work.
 | D53 | A wrong record is removed as in D40: kept, marked with who, when and why, frozen, visible to whoever reads the scouting page and absent from the member's own page. Removing needs `records.write` for the whole troop: in the shipped roles, the secretariat (troop secretary, registry officer) and the system administrator. A unit-scoped role given `records.write` later would add and correct, not remove. The database refuses deleting these records, moving them to another member, moving a participation to another course or study, inserting one already removed, or changing a removed one; courses and studies are never deleted | 02 §8; the same rule as sections 1–5 |
 | D54 | The member's own page (**حسابي**) adds their scouting sections, read-only (general data, as D30), without the administration's notes, course or study notes, removed records or unticked choices; only sections with entries are shown | Most members have few records; empty headings would crowd the page |
 
-## Increments (updated)
+## Decisions made while implementing increment 4c (completion and four-eyes verification)
+
+Readings marked **(to confirm)** interpret an answer that left room; each is a small
+change if the troop prefers otherwise.
+
+| # | Decision | Why |
+|---|---|---|
+| D55 | **Completion is computed, never stored** (02 §9), from rules built in until the form builder (4d) makes them configurable: the 13 fields the official form marks required in section 1 (full name, gender, date and place of birth, marital status, personal phone, email, father's phone, mother's maiden name, mother's phone, nationality, civil registry number and place); the personal phone is answered by a number (own or a parent's) or «لا يوجد رقم»; "other" nationality needs its name; when «هل يعمل حاليًا؟» is YES, a current job is required **(to confirm: which other employment fields the form requires)**. The other sections have no required field until the troop marks some in the form builder. The identity PDF comes with documents (5) | The form's own list; nothing invented. The form's contradiction on employment is resolved as 02 §4 proposed |
+| D56 | **"Unknown / not applicable"** are explicit answers, never values ("N.A." is never stored in a field). Accepted per field **(to confirm)**: unknown only for the date and place of birth, the mother's maiden name and the nationality; unknown or not applicable for the email, the parents' phones and the civil registry number and place; neither for the name, gender, marital status, and the personal phone (which has «لا يوجد رقم»). Recording one needs the field's write permission (restricted fields: `members.restricted.write`), only while the field is empty; entering a value clears it. The original text (e.g. "N.A." in an imported sheet) is kept; the audit log names the field, not the text | 02 §9, form §12: not answered, unknown, not applicable and verified must stay distinct |
+| D57 | **Nine verified sections**: the form's eight, with section 5 split into health and emergency contacts, so that health is reviewed only by someone who reads it. Reviewing a section needs `members.verify` and the read permission of every class in it (section 1: personal and restricted; health: `members.health.read`). In the shipped roles: the **troop secretary** verifies every section, health included; the registry officer, the troop leader and the system administrator every section but health; unit roles and the health officer don't verify **(to confirm: 04's matrix suggested unit administrators for their unit and the health officer for health; the shipped roles never had `members.verify`, a one-line change)** | Health stays with the people question 9 named; no role gains a permission |
+| D58 | **Four eyes** (question 14): the reviewer must not be the **last editor of the section**, a database rule. Every audited change records its section's last editor and time (database clock), including explicit answers, removals, and the correction of a shared course or study, for each of its participants; for existing data the migration takes them from the audit log. A review of a section changed since the reviewer opened the page is refused (database). Placement, appointments and statuses are not part of the verified sections: they have their own history and permissions **(to confirm)** | The rule holds even if the application has a bug, and no review can approve data the reviewer didn't see |
+| D59 | **Workflow**: a file starts as «مسودّة»; «إرسال للمراجعة» (`members.write`; completeness not required, reviewers see what is missing) makes it «بانتظار المراجعة»; each section is verified, or sent back with a note, which makes the file «مطلوب تعديلات»; a section with missing required fields can't be verified; the file is «موثّق» only when all nine sections are (a database rule). An edit reopens its section, and the file returns to «بانتظار المراجعة» (from «مطلوب تعديلات» too, once no section remains sent back): no second submission. Reviews are kept, never changed (who, when, decision, note). Required documents join the rule with increment 5 | 02 §9's diagram; "filling every field does not approve a profile" |
+| D60 | The member's page gets an **التحقّق** tab for every reader of the member: per section they may see, its state, its required fields of the classes they read (restricted fields only for restricted readers, health only for health readers), the last edit (who, when) and the review history, with the forms the reader may use. The member list filters and shows the verification status. The member's own page (حسابي) is unchanged: review notes are the administration's (D30) | Form §12 "show completed sections, missing required fields, pending verification, last update and by whom" |
 
 1. **Organization core** (built; live on production since 2026-12-07): stages and
    terminology, unit gender, groups, positions, members (core identity, code, statuses),
@@ -215,6 +227,13 @@ the secretariat's work.
      `20261208120000_profile_sections_6_8` (19 new tables, 4 new nullable `Member`
      columns, reference lists, `records.write` taken from the unit administrator and the
      troop leader). Decisions D45–D54; tests in `tests/integration/scouting.int.ts`.
-   - **4c** completion and four-eyes verification (question 14); **4d** the form builder.
+   - **4c** completion and four-eyes verification (built 2026-12-08; not yet on
+     production): required fields with explicit "unknown / not applicable" answers,
+     nine sections verified one by one by someone other than their last editor, the
+     file's status (draft, pending review, changes requested, verified), the التحقّق
+     page and the list filter. Migration `20261208180000_profile_verification` (3 new
+     tables, last editors filled from the audit log). Decisions D55–D60; tests in
+     `tests/integration/verification.int.ts` and `tests/sections.test.ts`.
+   - **4d** the form builder.
 5. **Documents** (private R2, presigned upload, retention).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).

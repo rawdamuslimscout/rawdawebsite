@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { Actor } from "./access";
 import { fail, toRegistryError } from "./errors";
+import { recordSectionEdit } from "./sections";
 
 export type Tx = Prisma.TransactionClient;
 
@@ -53,6 +54,8 @@ export async function auditTx(
       meta: JSON.stringify(clean),
     },
   });
+  // The same change makes its author the section's last editor (four eyes, 02 §9).
+  await recordSectionEdit(tx, actor, action, target, clean);
 }
 
 /** Validates input with zod; failures become INVALID_INPUT listing the fields. */

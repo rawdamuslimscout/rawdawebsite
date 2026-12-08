@@ -542,7 +542,13 @@ model Member {
   languages              MemberLanguage[]
   hobbies                MemberHobby[]
 
+  // Completion and verification (increment 4c).
+  fieldResponses         MemberFieldResponse[]
+  sectionStates          SectionState[]
+  sectionReviews         SectionReview[]
+
   @@index([fullName])
+  @@index([registryStatus])
   @@index([membershipStatus, activityStatus])
   @@index([civilRegistryNumber, civilRegistryPlace])
   @@index([personalPhoneE164])
@@ -1407,6 +1413,73 @@ model MemberHobby {
   removeReason String?
 
   @@index([memberId])
+}
+
+// =====================================================================
+// Completion and verification (increment 4c; 02-member-registry.md §9).
+// Completion is computed from the form's required fields, never stored.
+// Verification is a separate decision, per section, by someone other than
+// the section's last editor (question 14). Rules in the migration's SQL.
+// =====================================================================
+
+/// An explicit non-answer to a required field: never stored as a value ("N.A.").
+enum ResponseState {
+  UNKNOWN /// the person doesn't know
+  NOT_APPLICABLE /// the question doesn't apply to them
+}
+
+enum ReviewDecision {
+  VERIFIED
+  CHANGES_REQUESTED
+}
+
+/// Sparse: only explicit non-answers. No row and no value = not answered.
+/// Entering a value clears the row; who recorded it is kept in the audit log.
+model MemberFieldResponse {
+  memberId      String
+  member        Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// e.g. "member.email", "family.fatherPhone"
+  fieldKey      String
+  state         ResponseState
+  /// The original text, e.g. "N.A." from an imported sheet, kept for traceability.
+  originalValue String?
+  recordedById  String?
+  recordedAt    DateTime      @default(now())
+
+  @@id([memberId, fieldKey])
+}
+
+/// Who changed a section of a member's file last, and when (the database
+/// clock). Kept by every audited change of the section; the four-eyes rule
+/// reads it. Never deleted.
+model SectionState {
+  memberId       String
+  member         Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// personal | education | residence | employment | health | emergency | scouting | leadership | general
+  sectionKey     String
+  lastEditedById String?
+  lastEditedAt   DateTime
+
+  @@id([memberId, sectionKey])
+}
+
+/// A reviewer's decision on one section (append-only history). A section is
+/// verified while its latest decision is VERIFIED and it hasn't changed since.
+model SectionReview {
+  id         String         @id @default(cuid())
+  memberId   String
+  member     Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sectionKey String
+  decision   ReviewDecision
+  /// Required when changes are requested: what to correct.
+  note       String         @default("")
+  reviewerId String
+  /// Set by the database clock.
+  reviewedAt DateTime       @default(now())
+  /// The section's last edit the reviewer saw; the database refuses a review of a section changed since.
+  seenEditAt DateTime?
+
+  @@index([memberId, sectionKey, reviewedAt])
 }
 
 // ---------------------------------------------------------------
