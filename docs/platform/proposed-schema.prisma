@@ -36,6 +36,35 @@
 //   * MemberFamily, MemberHealthProfile: + createdAt.
 //   * QualificationType: no rank (no ordering invented), + isOther and order;
 //     InstitutionType: + isOther.
+// Built in increment 4b (migration 20261208120000_profile_sections_6_8): the
+// section 6 columns of Member (firstScoutingDate, associationJoinDate,
+// previousTroopId, previousTroopOther), Troop, Rank, DegreeType,
+// WoodBadgeLevel, LeadershipBody, Language, Hobby, RankRecord, DegreeRecord,
+// ScoutingCourse, CourseParticipation, LeadershipStudy, StudyParticipation,
+// WoodBadgeQualification, LeadershipMembership, ExternalPosition, ScoutingTask,
+// MemberLanguage and MemberHobby, with these changes (decisions D45-D54):
+//   * MemberStageRecord: not built (question 4: the stage is derived from the
+//     unit); StageDefinition stays increment 1's.
+//   * documentId columns arrive with MemberDocument (increment 5);
+//     verificationStatus/verifiedById/verifiedAt with verification (4c);
+//     certificate references (certificationRef, certificateRef) meanwhile.
+//   * Every member record: + updatedById/updatedAt and removedAt/removedById/
+//     removeReason (kept and frozen, never deleted); optional text is nullable.
+//   * Rank: no level (no seniority invented); RankRecord.rankId fixed once
+//     inserted (a new rank is a new record: the history of ranks is kept);
+//     DegreeType: no stageId;
+//     WoodBadgeLevel: no isPreparatory; LeadershipBody: no level, no orgNodeId;
+//     all reference lists + labelEn.
+//   * ScoutingCourse: organizerLevel became level (nullable), + updatedById/At;
+//     LeadershipStudy: + updatedById/At; participations: + certificateRef, one
+//     per member enforced by partial unique indexes (rows not removed).
+//   * StudyParticipation: + unique (id, memberId), target of
+//     WoodBadgeQualification's same-member foreign key; WoodBadgeQualification:
+//     + notes, one per level by a partial unique index.
+//   * LeadershipMembership, ExternalPosition: + scopeName (ExternalPosition's
+//     bodyName); ExternalPosition.level nullable; ScoutingTask.level nullable.
+//   * MemberLanguage: languageId or customName (no "other" list entry), no
+//     proficiency; MemberHobby: + updatedById/At.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

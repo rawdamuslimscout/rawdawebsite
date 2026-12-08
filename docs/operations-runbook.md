@@ -373,6 +373,79 @@ institution types, 6 qualifications, 14 job titles), the section tables empty; t
 one-current-address index present; 34 `rf_*` triggers; every `rf_*` function with a fixed
 `search_path`. The signed-in part of step 5 is for the system administrator to do.
 
+### Applying increment 4b: profile sections 6–8
+
+Migration `20261208120000_profile_sections_6_8` is additive for the data: 19 new tables
+(the scouting, leadership and general sections, and the form's lists, seeded), 3 enums, 2
+guard functions, and 4 new nullable `Member` columns (`firstScoutingDate`,
+`associationJoinDate`, `previousTroopId`, `previousTroopOther`). No member data changes;
+the seed links the list entry «فوج روضة الفيحاء - الضم والفرز» to our troop's node without
+changing the node. **One configuration change**, the troop's answer of 2026-12-08: the
+scouting records are the secretariat's work, so the shipped roles «مسؤول الوحدة» and
+«عميد الفوج» lose `records.write` (2 `RolePermission` rows, written to the audit log) and
+their descriptions say so; «أمين سرّ الفوج» and «أمين السجلّ» keep it. As a consequence of
+the no-escalation rule, a troop leader can no longer grant the registry officer role; the
+system administrator does. The running release ignores the new columns and tables, but **the new release
+needs them** (it reads members, but fails to change one, on a database without them),
+so **apply the migration first, then deploy right away**, as before.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; the 19 new tables have RLS enabled (Supabase → Advisors →
+   Security shows nothing new).
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, as the system administrator: a member's page has the **الملف الكشفي** tab;
+   set the scouting dates and the previous troop, add a rank (it shows as «الرتبة
+   الأخيرة») and a course, then add a second member to the same course (choose it in
+   «دورة مسجّلة»); remove a wrong record with a reason (it stays, marked removed). Under
+   الحسابات → الأدوار, «مسؤول الوحدة» and «عميد الفوج» no longer list «تسجيل الشارات
+   والدورات». The public pages answer 200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It ignores the new tables and
+  columns; data entered in them stays for the next deploy.
+- **Database:** the steps are in the header of the migration (in one transaction: the
+  two `Member` constraints and 4 columns first, then the 19 tables, the 3 enums and the
+  2 new functions, then `records.write` given back to the two roles with their previous
+  descriptions, then the `_prisma_migrations` row; increment 4a's guard functions stay;
+  the audit entries stay). Roll the code back first. Data entered in sections 6–8 is lost, so once they
+  hold data, fix forward instead.
+
+Rehearsal, 2026-12-08, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 4a), with three members, a
+unit membership, an address, an education entry and family details added first so that
+existing `Member` and 4a rows were covered: run before the migration, the new release
+read a member but failed to change one (missing `Member.firstScoutingDate`): hence the
+order above. Applying the migration left every existing table identical (checksums of
+every row, on their existing columns) except, as intended, `RolePermission` (the two
+`records.write` rows gone: only the troop secretary and the registry officer hold it),
+`Role` (the two descriptions), `AuditLog` (the two entries of that change) and
+`_prisma_migrations`; with no drift, RLS on all 71 tables, 58 `rf_*` triggers and every
+`rf_*` function with a fixed `search_path`; the reference lists seeded
+(14 troops, 6 ranks, 9 degrees, 6 wood badge levels, 6 leadership bodies, 3 languages, 12
+hobbies), our troop's entry linked to the restored troop node, the existing members with
+every new column empty. Through the new code on that copy, the existing administrator
+opened the scouting page, saved the dates and the previous troop (audited by field name
+only), added a rank, a course shared by two members and two languages; the member's unit
+membership was unchanged. The rollback, as written in the header, worked at the first
+attempt: it returned the roles, their permissions and the schema exactly to increment
+4a's, leaving only the audit entries (the log is append-only); re-applying, rolling back
+again and re-applying each left every existing table identical apart from new audit
+entries. (The rehearsal was run twice, the second time after the troop's answers added
+the role change and the rule that a rank record keeps its rank.)
+The copy was deleted afterwards. Separately, the built app ran locally on sample data as
+six accounts (system administrator, registry officer, unit leader, unit administrator,
+health officer, member): each saw the forms its roles allow (unit and health readers
+none; the unit administrator the dates, previous troop, languages and hobbies but no
+record; the registry officer every record form), the latest rank marked «الرتبة
+الأخيرة», the member's own page showed the records without notes or removed ones, and
+refused changes (another unit's member or record named by id, a role without the
+permission, a removal or course edit below troop level, a second participation in the
+same course) came back with their Arabic message.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

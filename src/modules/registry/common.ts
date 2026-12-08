@@ -85,5 +85,22 @@ export const dateSchema = z
 export const textSchema = (max: number) => z.string().trim().max(max);
 export const requiredTextSchema = (max: number) => z.string().trim().min(1).max(max);
 
+// Optional profile fields: "" clears the value, an absent field leaves it unchanged.
+export const nullableText = (max: number) => textSchema(max).nullable().optional();
+export const nullableId = idSchema.nullable().optional();
+export const nullableDate = z.union([z.literal(""), dateSchema]).nullable().optional();
+
+/** "" and whitespace become NULL; undefined stays undefined ("not changed"). */
+export function blank<T>(value: T | "" | null | undefined): T | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  return typeof value === "string" && value.trim() === "" ? null : value;
+}
+
+/** Field names whose value differs between two snapshots (the audit log names fields, never values). */
+export function changedFields(before: Record<string, unknown> | null, after: Record<string, unknown>, keys: string[]) {
+  return keys.filter((k) => JSON.stringify(before?.[k] ?? null) !== JSON.stringify(after[k] ?? null));
+}
+
 export const sameOrAfter = (a: Date, b: Date) => a.getTime() >= b.getTime();
 export const isoDay = (d: Date) => d.toISOString().slice(0, 10);

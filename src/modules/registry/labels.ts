@@ -67,6 +67,39 @@ export const WEEKDAY_LABELS = {
 } as const;
 
 /** The health questions with a "details" text, in the form's order. */
+// Sections 6–8 (increment 4b).
+export const ORG_LEVEL_LABELS = {
+  GROUP: "مجموعة / طليعة",
+  UNIT: "وحدة",
+  TROOP: "فوج",
+  COMMISSIONATE: "مفوضية",
+  GENERAL_COMMISSIONATE: "مفوضية عامة",
+  ASSOCIATION: "الجمعية",
+  FEDERATION: "اتحاد كشاف لبنان",
+  OTHER: "غير ذلك",
+} as const;
+
+/** The form: «الدورات التي شاركت بها على صعيد فوج - مفوضية - مفوضية عامة». */
+export const COURSE_LEVEL_LABELS = {
+  TROOP: "فوج",
+  COMMISSIONATE: "مفوضية",
+  GENERAL_COMMISSIONATE: "مفوضية عامة",
+  OTHER: "غير ذلك",
+} as const;
+
+export const COMPLETION_LABELS = {
+  COMPLETED: "أنهاها",
+  IN_PROGRESS: "قيد المتابعة",
+  NOT_COMPLETED: "لم يُنهِها",
+  UNKNOWN: "غير معروف",
+} as const;
+
+export const STUDY_TRACK_LABELS = {
+  COMMISSIONATE: "على صعيد مفوضية",
+  GENERAL_COMMISSIONATE: "على صعيد مفوضية عامة",
+  FEDERATION: "اتحاد كشاف لبنان",
+} as const;
+
 export const HEALTH_QUESTIONS = [
   { key: "chronicDiseases", label: "أمراض مزمنة" },
   { key: "medicalGlasses", label: "نظّارات طبّية" },

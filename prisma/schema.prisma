@@ -310,6 +310,8 @@ model OrgNode {
   scoutGroups     ScoutGroup[]
   unitPositions   Position[]
   roleAssignments RoleAssignment[]
+  /// The form's "previous troop" entries that stand for this node (increment 4b).
+  troops          Troop[]
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -444,6 +446,8 @@ model StageDefinition {
   order              Int             @default(0)
   isActive           Boolean         @default(true)
   positionTitles     PositionTitle[]
+  rankRecords        RankRecord[]
+  degreeRecords      DegreeRecord[]
 }
 
 /// Registry settings of a unit (1:1 with a unit OrgNode).
@@ -516,6 +520,27 @@ model Member {
   addresses           MemberAddress[]
   education           MemberEducation[]
   employments         MemberEmployment[]
+
+  // Profile sections 6–8 (increment 4b), class G.
+  /// تاريخ أول انتساب للحركة الكشفية
+  firstScoutingDate      DateTime?                @db.Date
+  /// تاريخ الانتساب لجمعية الكشاف المسلم في لبنان: a different date from the first one.
+  associationJoinDate    DateTime?                @db.Date
+  /// الفوج السابق / الأصلي: a historical reference, never used to place the member.
+  previousTroopId        String?
+  previousTroop          Troop?                   @relation(fields: [previousTroopId], references: [id], onDelete: Restrict)
+  /// The troop's name, when it isn't in the list (Troop.isOther).
+  previousTroopOther     String?
+  rankRecords            RankRecord[]
+  degreeRecords          DegreeRecord[]
+  courseParticipations   CourseParticipation[]
+  studyParticipations    StudyParticipation[]
+  woodBadges             WoodBadgeQualification[]
+  leadershipMemberships  LeadershipMembership[]
+  externalPositions      ExternalPosition[]
+  scoutingTasks          ScoutingTask[]
+  languages              MemberLanguage[]
+  hobbies                MemberHobby[]
 
   @@index([fullName])
   @@index([membershipStatus, activityStatus])
@@ -973,6 +998,413 @@ model MemberEmployment {
   removedAt       DateTime?
   removedById     String?
   removeReason    String?
+
+  @@index([memberId])
+}
+
+// =====================================================================
+// Profile sections 6–8 (increment 4b; 02-member-registry.md §4, sections
+// 6–8). Class G: read with members.read. The scouting and leadership
+// records are written with records.write, the dates, previous troop,
+// languages and hobbies with members.write. Rows are never deleted: a wrong
+// entry is marked removed (who, when, why) and kept. Certificates (files)
+// come with documents (increment 5), verification with increment 4c.
+// The current stage, unit, groups and appointments are the placement model
+// of increment 1 (question 4: the stage is derived from the unit).
+// =====================================================================
+
+/// The level an activity, course, task or position belongs to.
+enum OrgLevel {
+  GROUP /// طليعة / مجموعة
+  UNIT /// وحدة
+  TROOP /// فوج
+  COMMISSIONATE /// مفوضية
+  GENERAL_COMMISSIONATE /// مفوضية عامة
+  ASSOCIATION /// الجمعية
+  FEDERATION /// اتحاد كشاف لبنان
+  OTHER
+}
+
+enum CompletionStatus {
+  COMPLETED
+  IN_PROGRESS
+  NOT_COMPLETED
+  UNKNOWN
+}
+
+/// Leadership studies, kept apart from courses (the form separates them).
+enum StudyTrack {
+  COMMISSIONATE /// على صعيد مفوضية
+  GENERAL_COMMISSIONATE /// على صعيد مفوضية عامة
+  FEDERATION /// اتحاد كشاف لبنان, tracked separately
+}
+
+/// The form's "previous / original troop" list. Historical references only:
+/// never used to place a member in a unit.
+model Troop {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  labelAr   String
+  labelEn   String?
+  /// Set when the troop is in our own structure (our troop's node).
+  orgNodeId String?
+  orgNode   OrgNode? @relation(fields: [orgNodeId], references: [id], onDelete: SetNull)
+  /// "a troop not in the list": its name goes in Member.previousTroopOther.
+  isOther   Boolean  @default(false)
+  /// "never belonged to a troop".
+  isNone    Boolean  @default(false)
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  members   Member[]
+}
+
+/// Officially consecrated ranks (الرتبة المكرّس بها رسميًّا), not appointments.
+/// Listed as on the form; no seniority is derived from the order.
+model Rank {
+  id       String       @id @default(cuid())
+  key      String       @unique
+  labelAr  String
+  labelEn  String?
+  order    Int          @default(0)
+  isActive Boolean      @default(true)
+  records  RankRecord[]
+}
+
+/// الدرجات الكشفية (ناعم الظفر، نجم أول…), distinct from ranks.
+model DegreeType {
+  id       String         @id @default(cuid())
+  key      String         @unique
+  labelAr  String
+  labelEn  String?
+  order    Int            @default(0)
+  isActive Boolean        @default(true)
+  records  DegreeRecord[]
+}
+
+model WoodBadgeLevel {
+  id             String                   @id @default(cuid())
+  key            String                   @unique
+  labelAr        String
+  labelEn        String?
+  order          Int                      @default(0)
+  isActive       Boolean                  @default(true)
+  qualifications WoodBadgeQualification[]
+}
+
+/// مجلس فوج، مفوضية منطقة… ("no membership" is simply no row).
+model LeadershipBody {
+  id          String                 @id @default(cuid())
+  key         String                 @unique
+  labelAr     String
+  labelEn     String?
+  order       Int                    @default(0)
+  isActive    Boolean                @default(true)
+  memberships LeadershipMembership[]
+}
+
+/// "Other" languages are stored by name on MemberLanguage, without a list entry.
+model Language {
+  id       String           @id @default(cuid())
+  key      String           @unique
+  labelAr  String
+  labelEn  String?
+  order    Int              @default(0)
+  isActive Boolean          @default(true)
+  members  MemberLanguage[]
+}
+
+/// "Other" hobbies are stored by name on MemberHobby, without a list entry.
+model Hobby {
+  id       String        @id @default(cuid())
+  key      String        @unique
+  labelAr  String
+  labelEn  String?
+  order    Int           @default(0)
+  isActive Boolean       @default(true)
+  members  MemberHobby[]
+}
+
+/// Section 6, الرتبة: attained officially, separate from the current assignment.
+model RankRecord {
+  id               String           @id @default(cuid())
+  memberId         String
+  member           Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  rankId           String
+  rank             Rank             @relation(fields: [rankId], references: [id], onDelete: Restrict)
+  stageId          String?
+  stage            StageDefinition? @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  attainedOn       DateTime?        @db.Date
+  /// مرجع التكريس (decision or letter)
+  certificationRef String?
+  notes            String           @default("")
+  createdById      String?
+  createdAt        DateTime         @default(now())
+  updatedById      String?
+  updatedAt        DateTime         @updatedAt
+  removedAt        DateTime?
+  removedById      String?
+  removeReason     String?
+
+  @@index([memberId])
+  @@index([rankId])
+}
+
+/// Section 6, الدرجات الكشفية مع المرحلة وتاريخ نيل البراءة. Several per member.
+model DegreeRecord {
+  id               String           @id @default(cuid())
+  memberId         String
+  member           Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  degreeTypeId     String
+  degreeType       DegreeType       @relation(fields: [degreeTypeId], references: [id], onDelete: Restrict)
+  stageId          String?
+  stage            StageDefinition? @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  awardedOn        DateTime?        @db.Date
+  certificateRef   String?
+  issuingAuthority String?
+  notes            String           @default("")
+  createdById      String?
+  createdAt        DateTime         @default(now())
+  updatedById      String?
+  updatedAt        DateTime         @updatedAt
+  removedAt        DateTime?
+  removedById      String?
+  removeReason     String?
+
+  @@index([memberId])
+  @@index([degreeTypeId])
+}
+
+/// A course run once. Every participant points at the same row, so "who took
+/// this course" is one query. Never deleted.
+model ScoutingCourse {
+  id             String                @id @default(cuid())
+  name           String
+  /// فوج / مفوضية / مفوضية عامة
+  level          OrgLevel?
+  /// الجهة المنظِّمة
+  organizerName  String?
+  /// قائد الدورة
+  leaderName     String?
+  location       String?
+  startDate      DateTime?             @db.Date
+  endDate        DateTime?             @db.Date
+  notes          String                @default("")
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  updatedById    String?
+  updatedAt      DateTime              @updatedAt
+  participations CourseParticipation[]
+
+  @@index([name])
+}
+
+/// A member's participation in a course. One per course and member (while not removed).
+model CourseParticipation {
+  id             String           @id @default(cuid())
+  courseId       String
+  course         ScoutingCourse   @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  memberId       String
+  member         Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  completion     CompletionStatus @default(UNKNOWN)
+  /// The certificate's reference (the scanned file comes with increment 5).
+  certificateRef String?
+  notes          String           @default("")
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  updatedById    String?
+  updatedAt      DateTime         @updatedAt
+  removedAt      DateTime?
+  removedById    String?
+  removeReason   String?
+
+  @@index([memberId])
+  @@index([courseId])
+}
+
+/// A leadership study run once (commissionate, general commissionate or the
+/// Lebanon Scouts Federation). Never deleted.
+model LeadershipStudy {
+  id                   String               @id @default(cuid())
+  name                 String
+  track                StudyTrack
+  leaderName           String?
+  /// Federation studies: the trainer qualification or level (e.g. قائد وحدة (حطبتين)).
+  trainerQualification String?
+  location             String?
+  startDate            DateTime?            @db.Date
+  endDate              DateTime?            @db.Date
+  notes                String               @default("")
+  createdById          String?
+  createdAt            DateTime             @default(now())
+  updatedById          String?
+  updatedAt            DateTime             @updatedAt
+  participations       StudyParticipation[]
+
+  @@index([track, name])
+}
+
+model StudyParticipation {
+  id             String                   @id @default(cuid())
+  studyId        String
+  study          LeadershipStudy          @relation(fields: [studyId], references: [id], onDelete: Restrict)
+  memberId       String
+  member         Member                   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  completion     CompletionStatus         @default(UNKNOWN)
+  certificateRef String?
+  notes          String                   @default("")
+  createdById    String?
+  createdAt      DateTime                 @default(now())
+  updatedById    String?
+  updatedAt      DateTime                 @updatedAt
+  removedAt      DateTime?
+  removedById    String?
+  removeReason   String?
+  woodBadges     WoodBadgeQualification[]
+
+  @@unique([id, memberId]) /// target of the wood badge's "same member" foreign key
+  @@index([memberId])
+  @@index([studyId])
+}
+
+/// Section 7, الشارات الخشبية: one row per level held ("لا أملك" = no row).
+model WoodBadgeQualification {
+  id                   String              @id @default(cuid())
+  memberId             String
+  member               Member              @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  levelId              String
+  level                WoodBadgeLevel      @relation(fields: [levelId], references: [id], onDelete: Restrict)
+  awardedOn            DateTime?           @db.Date
+  issuingAuthority     String?
+  /// The study it was earned through: a participation of the same member (composite foreign key).
+  studyParticipationId String?
+  studyParticipation   StudyParticipation? @relation(fields: [studyParticipationId, memberId], references: [id, memberId], onDelete: Restrict, onUpdate: Restrict)
+  notes                String              @default("")
+  createdById          String?
+  createdAt            DateTime            @default(now())
+  updatedById          String?
+  updatedAt            DateTime            @updatedAt
+  removedAt            DateTime?
+  removedById          String?
+  removeReason         String?
+
+  @@index([memberId])
+  @@index([levelId])
+}
+
+/// Section 7, العضوية الحالية / السابقة. isCurrent is explicit because old
+/// memberships are often recorded without an end date.
+model LeadershipMembership {
+  id                  String         @id @default(cuid())
+  memberId            String
+  member              Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  bodyId              String
+  body                LeadershipBody @relation(fields: [bodyId], references: [id], onDelete: Restrict)
+  /// النطاق (e.g. مفوضية الشمال)
+  scopeName           String?
+  isCurrent           Boolean
+  startDate           DateTime?      @db.Date
+  endDate             DateTime?      @db.Date
+  appointingAuthority String?
+  notes               String         @default("")
+  createdById         String?
+  createdAt           DateTime       @default(now())
+  updatedById         String?
+  updatedAt           DateTime       @updatedAt
+  removedAt           DateTime?
+  removedById         String?
+  removeReason        String?
+
+  @@index([memberId])
+  @@index([bodyId, isCurrent])
+}
+
+/// Positions outside the troop's own structure: «مناصب سابقة في المفوضية» and
+/// commissionate-level administrative roles (e.g. أمين العلاقات العامة في مجلس
+/// المفوضية). The troop's own positions are OfficialAssignment.
+model ExternalPosition {
+  id                  String    @id @default(cuid())
+  memberId            String
+  member              Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  title               String
+  level               OrgLevel?
+  /// النطاق (e.g. مفوضية الشمال)
+  scopeName           String?
+  isCurrent           Boolean   @default(false)
+  startDate           DateTime? @db.Date
+  endDate             DateTime? @db.Date
+  appointingAuthority String?
+  description         String?
+  notes               String    @default("")
+  createdById         String?
+  createdAt           DateTime  @default(now())
+  updatedById         String?
+  updatedAt           DateTime  @updatedAt
+  removedAt           DateTime?
+  removedById         String?
+  removeReason        String?
+
+  @@index([memberId])
+}
+
+/// Section 6, المهام التي كُلّف بها (أمين سر دورة، قائد مسيرة…). Never overwritten.
+model ScoutingTask {
+  id                  String    @id @default(cuid())
+  memberId            String
+  member              Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  title               String
+  description         String?
+  level               OrgLevel?
+  location            String?
+  startDate           DateTime? @db.Date
+  endDate             DateTime? @db.Date
+  appointingAuthority String?
+  /// The event or activity, as text until the activities module exists.
+  relatedActivity     String?
+  notes               String    @default("")
+  createdById         String?
+  createdAt           DateTime  @default(now())
+  updatedById         String?
+  updatedAt           DateTime  @updatedAt
+  removedAt           DateTime?
+  removedById         String?
+  removeReason        String?
+
+  @@index([memberId])
+}
+
+/// Section 8: a language from the list, or another one by name (CHECK: exactly one).
+model MemberLanguage {
+  id           String    @id @default(cuid())
+  memberId     String
+  member       Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  languageId   String?
+  language     Language? @relation(fields: [languageId], references: [id], onDelete: Restrict)
+  customName   String?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  removedAt    DateTime?
+  removedById  String?
+  removeReason String?
+
+  @@index([memberId])
+}
+
+/// Section 8: a hobby from the list, or another one by name (CHECK: exactly one).
+model MemberHobby {
+  id           String    @id @default(cuid())
+  memberId     String
+  member       Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  hobbyId      String?
+  hobby        Hobby?    @relation(fields: [hobbyId], references: [id], onDelete: Restrict)
+  customName   String?
+  notes        String    @default("")
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedById  String?
+  updatedAt    DateTime  @updatedAt
+  removedAt    DateTime?
+  removedById  String?
+  removeReason String?
 
   @@index([memberId])
 }

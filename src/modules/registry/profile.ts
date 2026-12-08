@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { holdsAt, ORGANIZATION } from "@/modules/access";
 import { authorize, type Actor } from "./access";
-import { auditTx, dateSchema, idSchema, inTransaction, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
+import { auditTx, blank, changedFields, idSchema, inTransaction, nullableDate, nullableId, nullableText, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
 import { PHONE_TYPED, toE164 } from "./phone";
 import { loadMember, memberTarget } from "./placement";
@@ -21,27 +21,12 @@ import { loadMember, memberTarget } from "./placement";
 
 const answerSchema = z.enum(["YES", "NO", "UNKNOWN", "NOT_PROVIDED"]);
 const phoneSchema = z.string().trim().max(30).regex(PHONE_TYPED);
-const nullableText = (max: number) => textSchema(max).nullable().optional();
-const nullableId = idSchema.nullable().optional();
-const nullableDate = z.union([z.literal(""), dateSchema]).nullable().optional();
 const timeSchema = z.union([z.literal(""), z.string().trim().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)]).nullable().optional();
-
-/** "" and whitespace become NULL; undefined stays undefined ("not changed"). */
-function blank<T>(value: T | "" | null | undefined): T | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
-  return typeof value === "string" && value.trim() === "" ? null : value;
-}
 
 function phonePair(value: string | null | undefined) {
   const typed = blank(value);
   if (typed === undefined) return {};
   return { typed, e164: typed ? toE164(typed) : null };
-}
-
-/** Field names whose value differs between two snapshots. */
-function changedFields(before: Record<string, unknown> | null, after: Record<string, unknown>, keys: string[]) {
-  return keys.filter((k) => JSON.stringify(before?.[k] ?? null) !== JSON.stringify(after[k] ?? null));
 }
 
 type ListModel = "nationality" | "governorate" | "institutionType" | "qualificationType" | "jobTitle";

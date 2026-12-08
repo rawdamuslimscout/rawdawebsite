@@ -103,6 +103,20 @@ const MESSAGES = {
   REMOVAL_NEEDS_TROOP_LEVEL: "حذف بند من ملفّ العضو يقوم به أمين السجلّ أو إدارة الفوج، مع ذكر السبب.",
   NATIONALITY_OTHER_REQUIRED: "اكتب اسم الجنسية عند اختيار «أخرى».",
   DETAILS_REQUIRED: "عند الإجابة بـ«نعم» اكتب التفاصيل.",
+
+  // Scouting and leadership records (sections 6–8)
+  PREVIOUS_TROOP_OTHER_REQUIRED: "اكتب اسم الفوج عند اختيار «فوج غير مذكور».",
+  COURSE_NOT_FOUND: "الدورة غير موجودة.",
+  STUDY_NOT_FOUND: "الدراسة غير موجودة.",
+  COURSE_REQUIRED: "اختر دورة مسجّلة، أو اكتب اسم الدورة الجديدة.",
+  STUDY_REQUIRED: "اختر دراسة مسجّلة، أو اكتب اسم الدراسة الجديدة ومستواها.",
+  ALREADY_IN_COURSE: "مشاركة العضو في هذه الدورة مسجّلة أصلًا.",
+  ALREADY_IN_STUDY: "مشاركة العضو في هذه الدراسة مسجّلة أصلًا.",
+  WOOD_BADGE_ALREADY_HELD: "هذه الشارة مسجّلة للعضو أصلًا.",
+  STUDY_OF_ANOTHER_MEMBER: "الدراسة المختارة ليست من الدراسات المسجّلة لهذا العضو.",
+  ALREADY_LISTED: "هذا الخيار مسجّل للعضو أصلًا. حدّث الصفحة ثم أعد المحاولة.",
+  SHARED_EDIT_NEEDS_TROOP_LEVEL: "بيانات الدورة أو الدراسة مشتركة بين كلّ المشاركين فيها، ويعدّلها أمين السجلّ أو إدارة الفوج.",
+  RECORD_REMOVAL_NEEDS_TROOP_LEVEL: "حذف بند من السجلّ الكشفي يقوم به أمين السجلّ أو إدارة الفوج، مع ذكر السبب.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -188,6 +202,11 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
   { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
+  { model: "CourseParticipation", column: "courseId", code: "ALREADY_IN_COURSE" }, // CourseParticipation_one_per_member
+  { model: "StudyParticipation", column: "studyId", code: "ALREADY_IN_STUDY" }, // StudyParticipation_one_per_member
+  { model: "WoodBadgeQualification", column: "levelId", code: "WOOD_BADGE_ALREADY_HELD" }, // WoodBadgeQualification_one_per_level
+  { model: "MemberLanguage", column: "memberId", code: "ALREADY_LISTED" }, // MemberLanguage_one_listed / _one_named
+  { model: "MemberHobby", column: "memberId", code: "ALREADY_LISTED" }, // MemberHobby_one_listed / _one_named
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
@@ -195,6 +214,11 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   MemberAddress_period: "END_BEFORE_START",
   MemberEducation_period: "END_BEFORE_START",
   MemberEmployment_period: "END_BEFORE_START",
+  ScoutingCourse_period: "END_BEFORE_START",
+  LeadershipStudy_period: "END_BEFORE_START",
+  LeadershipMembership_period: "END_BEFORE_START",
+  ExternalPosition_period: "END_BEFORE_START",
+  ScoutingTask_period: "END_BEFORE_START",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
