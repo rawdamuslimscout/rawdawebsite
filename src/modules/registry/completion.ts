@@ -1,19 +1,24 @@
-import type { ResponseState } from "@prisma/client";
+import type { ResponseState, Sensitivity } from "@prisma/client";
 import type { Tx } from "./common";
+import { fieldByKey, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import { answerOf, shownFields } from "./field-values";
+import { loadAnswers } from "./custom-fields";
 import type { SectionKey } from "./sections";
 
 /**
- * Completion (02 §9): computed, never stored. Built in until the form builder
- * (increment 4d) makes it configurable: the fields the official form marks
- * required (section 1), and, when the member answers that they work, a
- * current job (the form's employment fields, required only then). A required
- * field is complete with a value, or with an explicit answer it allows
- * ("unknown", "not applicable"). Each field belongs to a sensitivity class
- * and is evaluated only for readers of that class.
+ * Completion (02 §9): computed, never stored, from the published
+ * configuration (increment 4d): every enabled field marked required, in an
+ * enabled section, whose conditions hold. Version 1 carries the official
+ * form's rules of increment 4c. A required field is complete with a value, or
+ * with an explicit answer its configuration accepts ("unknown", "not
+ * applicable"). Each field is evaluated only for readers of its class (and of
+ * the field, when it has access rules).
  */
 
-export type FieldClass = "G" | "P" | "R";
+export type FieldClass = "G" | "P" | "R" | "H";
 export type FieldState = "value" | ResponseState | "missing";
+
+const CLASS: Record<Sensitivity, FieldClass> = { GENERAL: "G", PERSONAL: "P", RESTRICTED: "R", HEALTH: "H" };
 
 export type RequiredField = {
   key: string;
@@ -24,44 +29,51 @@ export type RequiredField = {
   responses: readonly ResponseState[];
 };
 
-const BOTH = ["UNKNOWN", "NOT_APPLICABLE"] as const;
-
-export const REQUIRED_FIELDS: readonly RequiredField[] = [
-  { key: "member.fullName", section: "personal", label: "الاسم الكامل", cls: "G", responses: [] },
-  { key: "member.gender", section: "personal", label: "الجنس", cls: "G", responses: [] },
-  { key: "member.dateOfBirth", section: "personal", label: "تاريخ الميلاد", cls: "P", responses: ["UNKNOWN"] },
-  { key: "member.placeOfBirth", section: "personal", label: "مكان الولادة", cls: "P", responses: ["UNKNOWN"] },
-  { key: "member.maritalStatus", section: "personal", label: "الوضع العائلي", cls: "P", responses: [] },
-  // A number (the member's or a parent's) or «لا يوجد رقم» answers it.
-  { key: "member.personalPhone", section: "personal", label: "رقم الهاتف الشخصي", cls: "P", responses: [] },
-  { key: "member.email", section: "personal", label: "البريد الإلكتروني", cls: "P", responses: BOTH },
-  { key: "family.fatherPhone", section: "personal", label: "رقم هاتف الأب", cls: "P", responses: BOTH },
-  { key: "family.motherMaidenName", section: "personal", label: "اسم الأم الثلاثي قبل الزواج", cls: "P", responses: ["UNKNOWN"] },
-  { key: "family.motherPhone", section: "personal", label: "رقم هاتف الأم", cls: "P", responses: BOTH },
-  // "Other" needs its name.
-  { key: "member.nationality", section: "personal", label: "الجنسية", cls: "R", responses: ["UNKNOWN"] },
-  { key: "member.civilRegistryNumber", section: "personal", label: "رقم السجل", cls: "R", responses: BOTH },
-  { key: "member.civilRegistryPlace", section: "personal", label: "محل السجل", cls: "R", responses: BOTH },
-  // Only when «هل يعمل حاليًا؟» is YES.
-  { key: "employment.currentJob", section: "employment", label: "العمل الحالي (عند الإجابة «نعم» على «هل يعمل حاليًا؟»)", cls: "P", responses: [] },
+export const responsesOf = (f: Pick<ConfigField, "allowUnknown" | "allowNotApplicable">): ResponseState[] => [
+  ...(f.allowUnknown ? (["UNKNOWN"] as const) : []),
+  ...(f.allowNotApplicable ? (["NOT_APPLICABLE"] as const) : []),
 ];
 
-export const requiredField = (key: string) => REQUIRED_FIELDS.find((f) => f.key === key) ?? null;
+/** A field of the published configuration that accepts explicit answers (or null). */
+export async function requiredField(db: Tx, key: string): Promise<(RequiredField & { field: ConfigField }) | null> {
+  const config = await loadConfig(db, "published");
+  const field = fieldByKey(config, key);
+  if (!field || !liveFields(config).some((f) => f.key === key)) return null;
+  return { key: field.key, section: field.sectionKey, label: field.labelAr, cls: CLASS[field.sensitivity], responses: responsesOf(field), field };
+}
 
 export type CompletionItem = RequiredField & { state: FieldState; originalValue: string | null };
 
+type Reader = { P: boolean; R: boolean; H: boolean; canView?: (field: ConfigField) => boolean };
+
 /**
- * The required fields of one member that the reader may see (`read.P`,
- * `read.R`; general fields always), with their state. Conditional fields are
- * listed only when their condition holds.
+ * The required fields of one member that the reader may see, with their state.
+ * Conditional fields are listed only when their condition holds (custom
+ * conditions from the configuration; the employment rule of the form built in).
  */
-export async function loadCompletion(db: Tx, memberId: string, read: { P: boolean; R: boolean }): Promise<CompletionItem[]> {
+export async function loadCompletion(db: Tx, memberId: string, read: Reader, given?: ProfileConfig): Promise<CompletionItem[]> {
+  const config = given ?? (await loadConfig(db, "published"));
+  const live = liveFields(config);
+  const readable = (f: ConfigField) =>
+    (f.sensitivity === "GENERAL" || (f.sensitivity === "PERSONAL" && read.P) || (f.sensitivity === "RESTRICTED" && read.R) || (f.sensitivity === "HEALTH" && read.H)) &&
+    (!read.canView || read.canView(f));
+  const candidates = live.filter((f) => f.isRequired && readable(f));
+  if (!candidates.length) return [];
+
+  const needP = candidates.some((f) => f.sensitivity === "PERSONAL") || candidates.some((f) => f.key === "employment.currentJob");
+  const needR = candidates.some((f) => f.sensitivity === "RESTRICTED");
+  const needH = candidates.some((f) => f.sensitivity === "HEALTH");
   const m = await db.member.findUniqueOrThrow({
     where: { id: memberId },
     select: {
       fullName: true,
       gender: true,
-      ...(read.P
+      firstScoutingDate: true,
+      associationJoinDate: true,
+      previousTroopId: true,
+      previousTroop: { select: { isOther: true } },
+      previousTroopOther: true,
+      ...(needP
         ? {
             dateOfBirth: true,
             placeOfBirth: true,
@@ -71,62 +83,104 @@ export async function loadCompletion(db: Tx, memberId: string, read: { P: boolea
             email: true,
             isEmployed: true,
             family: { select: { fatherPhone: true, motherMaidenName: true, motherPhone: true } },
-            employments: { where: { isCurrent: true, removedAt: null }, select: { id: true }, take: 1 },
           }
         : {}),
-      ...(read.R
-        ? {
-            nationalityId: true,
-            nationality: { select: { isOther: true } },
-            nationalityOther: true,
-            civilRegistryNumber: true,
-            civilRegistryPlace: true,
-          }
+      ...(needR
+        ? { nationalityId: true, nationality: { select: { isOther: true } }, nationalityOther: true, civilRegistryNumber: true, civilRegistryPlace: true }
         : {}),
+      ...(needH ? { health: true } : {}),
     },
   });
-  const v = m as typeof m & {
-    dateOfBirth?: Date | null;
-    placeOfBirth?: string | null;
-    maritalStatus?: string | null;
-    personalPhone?: string | null;
-    personalPhoneSource?: string | null;
-    email?: string | null;
-    isEmployed?: string;
+  const v = m as typeof m & Record<string, unknown> & {
     family?: { fatherPhone: string | null; motherMaidenName: string | null; motherPhone: string | null } | null;
-    employments?: { id: string }[];
-    nationalityId?: string | null;
     nationality?: { isOther: boolean } | null;
-    nationalityOther?: string | null;
-    civilRegistryNumber?: string | null;
-    civilRegistryPlace?: string | null;
+    health?: Record<string, unknown> | null;
   };
-  const has: Record<string, () => boolean> = {
-    "member.fullName": () => !!v.fullName,
-    "member.gender": () => !!v.gender,
-    "member.dateOfBirth": () => !!v.dateOfBirth,
-    "member.placeOfBirth": () => !!v.placeOfBirth,
-    "member.maritalStatus": () => !!v.maritalStatus,
-    "member.personalPhone": () => !!v.personalPhone || v.personalPhoneSource === "NONE",
-    "member.email": () => !!v.email,
-    "family.fatherPhone": () => !!v.family?.fatherPhone,
-    "family.motherMaidenName": () => !!v.family?.motherMaidenName,
-    "family.motherPhone": () => !!v.family?.motherPhone,
-    "member.nationality": () => !!v.nationalityId && (!v.nationality?.isOther || !!v.nationalityOther),
-    "member.civilRegistryNumber": () => !!v.civilRegistryNumber,
-    "member.civilRegistryPlace": () => !!v.civilRegistryPlace,
-    "employment.currentJob": () => (v.employments?.length ?? 0) > 0,
+  const count = async (key: string) => {
+    const live = { memberId, removedAt: null };
+    switch (key) {
+      case "education.entries":
+        return db.memberEducation.count({ where: live });
+      case "residence.currentAddress":
+        return db.memberAddress.count({ where: { ...live, isCurrent: true } });
+      case "employment.currentJob":
+        return db.memberEmployment.count({ where: { ...live, isCurrent: true } });
+      case "emergency.contacts":
+        return db.emergencyContact.count({ where: live });
+      case "scouting.ranks":
+        return db.rankRecord.count({ where: live });
+      case "scouting.degrees":
+        return db.degreeRecord.count({ where: live });
+      case "scouting.courses":
+        return db.courseParticipation.count({ where: live });
+      case "leadership.bodies":
+        return db.leadershipMembership.count({ where: live });
+      case "leadership.studies":
+        return db.studyParticipation.count({ where: live });
+      case "leadership.woodBadges":
+        return db.woodBadgeQualification.count({ where: live });
+      case "general.languages":
+        return db.memberLanguage.count({ where: live });
+      case "general.hobbies":
+        return db.memberHobby.count({ where: live });
+      default:
+        return 0;
+    }
   };
-  const applies = (f: RequiredField) =>
-    (f.cls === "G" || (f.cls === "P" && read.P) || (f.cls === "R" && read.R)) && (f.key !== "employment.currentJob" || v.isEmployed === "YES");
-  const fields = REQUIRED_FIELDS.filter(applies);
+  const health = (q: string) => {
+    const value = v.health?.[q];
+    return value !== undefined && value !== null && value !== "NOT_PROVIDED";
+  };
+  /** Whether a core field holds a value (multi-row fields: at least one entry). */
+  const coreHas = async (f: ConfigField): Promise<boolean> => {
+    if (f.dataType === "RECORDS") return (await count(f.key)) > 0;
+    switch (f.key) {
+      case "member.fullName":
+        return !!v.fullName;
+      case "member.gender":
+        return !!v.gender;
+      case "member.personalPhone":
+        return !!v.personalPhone || v.personalPhoneSource === "NONE";
+      case "member.nationality":
+        return !!v.nationalityId && (!v.nationality?.isOther || !!v.nationalityOther);
+      case "member.isEmployed":
+        return !!v.isEmployed && v.isEmployed !== "NOT_PROVIDED";
+      case "member.previousTroop":
+        return !!v.previousTroopId && (!v.previousTroop?.isOther || !!v.previousTroopOther);
+      case "family.fatherPhone":
+      case "family.motherMaidenName":
+      case "family.motherPhone":
+        return !!v.family?.[f.key.slice("family.".length) as "fatherPhone"];
+      default:
+        if (f.key.startsWith("health.")) return health(f.key.slice("health.".length));
+        return !!v[f.key.slice("member.".length)];
+    }
+  };
+
+  // Conditions: custom ones from the configuration; the form's employment rule built in.
+  const { answers, stored } = await loadAnswers(db, memberId, config);
+  const shown = shownFields(live, answers);
+  const applies = (f: ConfigField) => shown.has(f.key) && (f.key !== "employment.currentJob" || (answers.get("member.isEmployed") ?? [])[0] === "YES");
+  const fields = candidates.filter(applies);
   const responses = await db.memberFieldResponse.findMany({
-    where: { memberId, fieldKey: { in: fields.filter((f) => f.responses.length).map((f) => f.key) } },
+    where: { memberId, fieldKey: { in: fields.map((f) => f.key) } },
     select: { fieldKey: true, state: true, originalValue: true },
   });
-  return fields.map((f) => {
+  const items: CompletionItem[] = [];
+  for (const f of fields) {
+    const allowed = responsesOf(f);
+    const has = f.source === "CORE" ? await coreHas(f) : answerOf(stored.get(f.id) ?? null).length > 0;
     const response = responses.find((r) => r.fieldKey === f.key);
-    const state: FieldState = has[f.key]() ? "value" : response && f.responses.includes(response.state) ? response.state : "missing";
-    return { ...f, state, originalValue: state === "value" ? null : (response?.originalValue ?? null) };
-  });
+    const state: FieldState = has ? "value" : response && allowed.includes(response.state) ? response.state : "missing";
+    items.push({
+      key: f.key,
+      section: f.sectionKey,
+      label: f.labelAr,
+      cls: CLASS[f.sensitivity],
+      responses: allowed,
+      state,
+      originalValue: state === "value" ? null : (response?.originalValue ?? null),
+    });
+  }
+  return items;
 }

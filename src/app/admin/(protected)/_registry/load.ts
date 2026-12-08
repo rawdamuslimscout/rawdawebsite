@@ -13,6 +13,8 @@ export async function load<T>(read: () => Promise<T>): Promise<T> {
   } catch (err) {
     if (err instanceof RegistryError) {
       if (err.code === "FORBIDDEN") redirect(NO_ACCESS_PATH);
+      // A builder page about a draft that no longer exists (published or discarded meanwhile).
+      if (err.code === "NO_DRAFT") redirect("/admin/profile-config");
       if (err.code.endsWith("NOT_FOUND") || err.code === "INVALID_INPUT") notFound();
     }
     throw err;

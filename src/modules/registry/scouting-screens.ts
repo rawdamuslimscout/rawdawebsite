@@ -4,6 +4,7 @@ import { idSchema, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
 import { loadMemberRecord } from "./history";
 import { memberTarget } from "./placement";
+import { loadCustomBlocks } from "./custom-fields";
 
 /**
  * Read models of the scouting profile page (sections 6–8: scouting
@@ -300,7 +301,10 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       memberStudies: sections.studies.filter((s) => !s.removed).map((s) => ({ id: s.id, name: s.study.name })),
     };
 
+    const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"]);
+
     return {
+      custom,
       member: {
         id: record.member.id,
         memberCode: record.member.memberCode,

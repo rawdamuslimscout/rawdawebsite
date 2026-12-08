@@ -1,0 +1,449 @@
+import Link from "next/link";
+import { requireActor } from "@/lib/session";
+import { getProfileConfigScreen } from "@/modules/registry";
+import {
+  ANSWER_LABELS,
+  FIELD_TYPE_LABELS,
+  GENDER_LABELS,
+  MARITAL_STATUS_LABELS,
+  OPERATOR_LABELS,
+  SCHEMA_STATUS_LABELS,
+  SENSITIVITY_LABELS,
+  formatDateTime,
+} from "@/modules/registry/labels";
+import { load } from "../_registry/load";
+import { ActionForm, Disclosure } from "../_registry/forms";
+import { Check, TextField } from "../_registry/profile-fields";
+import { Badge, Empty, Field, FieldGrid, PageHeader, Section, Table, inputClass } from "../_registry/ui";
+import { buttonClass } from "../_registry/buttons";
+import {
+  addOptionAction,
+  createFieldAction,
+  createSectionAction,
+  discardDraftAction,
+  setAccessRulesAction,
+  setConditionsAction,
+  setDraftNotesAction,
+  startDraftAction,
+  updateFieldAction,
+  updateOptionAction,
+  updateSectionAction,
+} from "./actions";
+
+export const dynamic = "force-dynamic";
+
+type Screen = Awaited<ReturnType<typeof getProfileConfigScreen>>;
+type Config = NonNullable<Screen["draft"]>;
+type ConfigField = Config["fields"][number];
+
+const CUSTOM_TYPES = Object.keys(FIELD_TYPE_LABELS).filter((t) => t !== "RECORDS") as (keyof typeof FIELD_TYPE_LABELS)[];
+const CORE_VALUE_LABELS: Record<string, Record<string, string>> = {
+  "member.gender": GENDER_LABELS,
+  "member.maritalStatus": MARITAL_STATUS_LABELS,
+  "member.isEmployed": ANSWER_LABELS,
+};
+const TONE = { GENERAL: "gray", PERSONAL: "purple", RESTRICTED: "amber", HEALTH: "red" } as const;
+
+/** The values a condition on this source can compare with. */
+function sourceValues(source: ConfigField): { value: string; label: string }[] {
+  const core = CORE_VALUE_LABELS[source.key];
+  if (core) return Object.entries(core).map(([value, label]) => ({ value, label }));
+  if (source.dataType === "ANSWER") return Object.entries(ANSWER_LABELS).map(([value, label]) => ({ value, label }));
+  return source.options.map((o) => ({ value: o.key, label: o.labelAr }));
+}
+
+/**
+ * The form builder (increment 4d, 03-form-builder.md): the configuration in
+ * force, and its draft with every editor. Changes are made to the draft only;
+ * the "review and publish" page validates it and shows its impact on the
+ * members before anyone publishes it.
+ */
+export default async function ProfileConfigPage() {
+  const actor = await requireActor();
+  const screen = await load(() => getProfileConfigScreen(actor));
+  const { published, draft, versions, roles, can } = screen;
+  const config: Config = draft ?? published;
+  const editing = !!draft && can.edit;
+  const sectionOrder = (key: string) => config.sections.find((s) => s.key === key)?.order ?? 0;
+
+  return (
+    <div>
+      <PageHeader
+        title="استمارة الملف"
+        subtitle="ما يُطلب في ملفّ العضو: الحقول المطلوبة، والحقول والأقسام التي يضيفها الفوج، وشروط ظهورها ومن يطّلع عليها. يُعدَّل كلّ ذلك في مسودّة تُراجَع ثم تُنشر؛ القيم المحفوظة لا تتغيّر بتعديل الاستمارة."
+      >
+        <Link href="/admin/profile-config/preview" className={buttonClass("secondary")}>
+          معاينة الاستمارة المنشورة
+        </Link>
+      </PageHeader>
+
+      <Section
+        title={`النسخة المنشورة رقم ${published.number}`}
+        description={
+          versions.find((v) => v.number === published.number)?.publishedAt
+            ? `نُشرت ${formatDateTime(versions.find((v) => v.number === published.number)!.publishedAt)}${versions.find((v) => v.number === published.number)?.publishedBy ? `، ${versions.find((v) => v.number === published.number)!.publishedBy}` : ""}.`
+            : undefined
+        }
+      >
+        {!draft && can.edit && (
+          <ActionForm action={startDraftAction} submitLabel="بدء مسودّة جديدة" success="أُنشئت المسودّة: عدّل فيها ثم راجعها وانشرها." className="" />
+        )}
+        {!draft && !can.edit && <Empty>لا توجد مسودّة قيد التعديل.</Empty>}
+        {draft && (
+          <div className="space-y-4">
+            <p className="text-sm text-brand-ink/75">
+              <Badge tone="amber">مسودّة رقم {draft.number}</Badge> التعديلات أدناه على المسودّة، ولا تسري قبل نشرها.
+            </p>
+            <div className="flex flex-wrap items-start gap-3">
+              <Link href="/admin/profile-config/preview?which=draft" className={buttonClass("secondary")}>
+                معاينة المسودّة
+              </Link>
+              <Link href="/admin/profile-config/publish" className={buttonClass("primary")}>
+                مراجعة المسودّة ونشرها
+              </Link>
+              {can.edit && (
+                <Disclosure label="إلغاء المسودّة" variant="danger">
+                  <ActionForm
+                    action={discardDraftAction}
+                    submitLabel="إلغاء المسودّة"
+                    variant="danger"
+                    success="أُلغيت المسودّة."
+                    confirm="تُحذف المسودّة وكلّ تعديلاتها، وتبقى الاستمارة المنشورة كما هي. متابعة؟"
+                  />
+                </Disclosure>
+              )}
+            </div>
+            {can.edit && (
+              <ActionForm action={setDraftNotesAction} submitLabel="حفظ الملاحظة" success="حُفظت الملاحظة." reset={false}>
+                <TextField name="notes" label="ملاحظة على هذه النسخة (تظهر في السجلّ)" value={screen.draftNotes} max={500} />
+              </ActionForm>
+            )}
+          </div>
+        )}
+      </Section>
+
+      {config.sections.map((section) => {
+        const fields = config.fields.filter((f) => f.sectionKey === section.key);
+        return (
+          <Section
+            key={section.key}
+            title={section.labelAr}
+            description={`${section.isCore ? "قسم من الاستمارة الرسمية" : "قسم أضافه الفوج"} · ${section.key}${section.descriptionAr ? ` · ${section.descriptionAr}` : ""}`}
+            actions={section.isEnabled ? null : <Badge tone="gray">معطّل</Badge>}
+          >
+            {editing && !section.isCore && (
+              <div className="mb-4">
+                <Disclosure label="تعديل القسم">
+                  <ActionForm action={updateSectionAction.bind(null, section.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    <FieldGrid>
+                      <TextField name="labelAr" label="الاسم بالعربية" value={section.labelAr} required />
+                      <TextField name="labelEn" label="الاسم بالإنكليزية" value={section.labelEn} ltr />
+                      <TextField name="descriptionAr" label="الوصف" value={section.descriptionAr} max={500} />
+                      <TextField name="order" label="الترتيب" type="number" value={String(section.order)} max={6} ltr />
+                    </FieldGrid>
+                    <Check name="isEnabled" label="القسم مفعّل" checked={section.isEnabled} />
+                  </ActionForm>
+                </Disclosure>
+              </div>
+            )}
+            {fields.length === 0 ? (
+              <Empty>لا حقول في هذا القسم.</Empty>
+            ) : (
+              <ul className="space-y-2">
+                {fields.map((f) => (
+                  <li key={f.key} className={`rounded-xl border p-3 ${f.isEnabled ? "border-brand-purple/10" : "border-gray-200 bg-gray-50"}`}>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-semibold text-brand-ink">{f.labelAr}</span>
+                      <span className="text-xs text-brand-ink/50" dir="ltr">
+                        {f.key}
+                      </span>
+                      <Badge tone="gray">{FIELD_TYPE_LABELS[f.dataType]}</Badge>
+                      <Badge tone={TONE[f.sensitivity]}>{SENSITIVITY_LABELS[f.sensitivity]}</Badge>
+                      {f.isRequired && <Badge tone="green">مطلوب</Badge>}
+                      {f.allowUnknown && <Badge tone="gray">يقبل «غير معروف»</Badge>}
+                      {f.allowNotApplicable && <Badge tone="gray">يقبل «لا ينطبق»</Badge>}
+                      {!f.isEnabled && <Badge tone="gray">معطّل</Badge>}
+                      {f.source === "CORE" && <Badge tone="purple">أساسي</Badge>}
+                      {f.conditions.length > 0 && <Badge tone="amber">بشرط</Badge>}
+                      {f.accessRules.length > 0 && <Badge tone="amber">وصول محدود</Badge>}
+                    </div>
+                    {f.conditions.length > 0 && (
+                      <p className="mt-1 text-xs text-brand-ink/60">
+                        يظهر عندما:{" "}
+                        {f.conditions
+                          .map((c) => {
+                            const source = config.fields.find((x) => x.key === c.dependsOnKey);
+                            const values = c.values.map((v) => (source ? (sourceValues(source).find((x) => x.value === v)?.label ?? v) : v)).join(" أو ");
+                            return `«${source?.labelAr ?? c.dependsOnKey}» ${OPERATOR_LABELS[c.operator]}${values ? ` ${values}` : ""}`;
+                          })
+                          .join("، و")}
+                      </p>
+                    )}
+                    {editing && (
+                      <div className="mt-2 flex flex-wrap items-start gap-2">
+                        <Disclosure label="تعديل">
+                          <FieldForm field={f} canSensitive={can.sensitive} />
+                        </Disclosure>
+                        {f.source === "CUSTOM" && (f.dataType === "SINGLE_SELECT" || f.dataType === "MULTI_SELECT") && (
+                          <Disclosure label={`الخيارات (${f.options.length})`}>
+                            <OptionsEditor field={f} />
+                          </Disclosure>
+                        )}
+                        {f.source === "CUSTOM" && (
+                          <Disclosure label="شروط الظهور">
+                            <ConditionsEditor
+                              field={f}
+                              sources={config.fields.filter(
+                                (x) =>
+                                  x.key !== f.key &&
+                                  x.isEnabled &&
+                                  (x.source === "CUSTOM" || CORE_VALUE_LABELS[x.key]) &&
+                                  sectionOrder(x.sectionKey) <= sectionOrder(f.sectionKey),
+                              )}
+                            />
+                          </Disclosure>
+                        )}
+                        {f.source === "CUSTOM" && (
+                          <Disclosure label="من يطّلع ويعدّل">
+                            <AccessEditor field={f} roles={roles} canSensitive={can.sensitive} />
+                          </Disclosure>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {editing && (
+              <div className="mt-4">
+                <Disclosure label="إضافة حقل">
+                  <ActionForm action={createFieldAction.bind(null, section.id)} submitLabel="إضافة الحقل" success="أُضيف الحقل إلى المسودّة.">
+                    <FieldGrid>
+                      <TextField name="labelAr" label="اسم الحقل بالعربية" required />
+                      <Field label="نوع الحقل" hint="لا يتغيّر النوع بعد إنشاء الحقل.">
+                        <select name="dataType" required defaultValue="TEXT" className={inputClass}>
+                          {CUSTOM_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {FIELD_TYPE_LABELS[t]}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <TextField name="labelEn" label="الاسم بالإنكليزية (اختياري)" ltr />
+                      <TextField name="keyName" label="معرّف ثابت (اختياري)" ltr hint="أحرف إنكليزية صغيرة وأرقام و _ ، مثل tshirt_size. يُستعمل في الاستيراد ولا يتغيّر." />
+                      <TextField name="helpAr" label="شرح (اختياري)" max={500} />
+                      {section.key !== "health" && (
+                        <Field label="الحساسية" hint="لا تقلّ عن حساسية القسم. المقيّدة والصحية لمدير الأدوار.">
+                          <select name="sensitivity" defaultValue="" className={inputClass}>
+                            <option value="">حساسية القسم</option>
+                            {(Object.keys(SENSITIVITY_LABELS) as (keyof typeof SENSITIVITY_LABELS)[])
+                              .filter((s) => s !== "HEALTH")
+                              .map((s) => (
+                                <option key={s} value={s} disabled={(s === "RESTRICTED" && !can.sensitive)}>
+                                  {SENSITIVITY_LABELS[s]}
+                                </option>
+                              ))}
+                          </select>
+                        </Field>
+                      )}
+                    </FieldGrid>
+                    <Check name="isRequired" label="حقل مطلوب" />
+                  </ActionForm>
+                </Disclosure>
+              </div>
+            )}
+          </Section>
+        );
+      })}
+
+      {editing && (
+        <Section title="قسم جديد" description="قسم يضيفه الفوج لحقوله الخاصة؛ يظهر في صفحة «معلومات إضافية» لكلّ عضو، ويُتحقّق منه كبقية الأقسام.">
+          <Disclosure label="إضافة قسم">
+            <ActionForm action={createSectionAction} submitLabel="إضافة القسم" success="أُضيف القسم إلى المسودّة.">
+              <FieldGrid>
+                <TextField name="labelAr" label="اسم القسم بالعربية" required />
+                <TextField name="labelEn" label="الاسم بالإنكليزية (اختياري)" ltr />
+                <TextField name="descriptionAr" label="الوصف (اختياري)" max={500} />
+              </FieldGrid>
+            </ActionForm>
+          </Disclosure>
+        </Section>
+      )}
+
+      <Section title="سجلّ النسخ">
+        <Table head={["النسخة", "الحالة", "أُنشئت", "نُشرت", "ملاحظة"]}>
+          {versions.map((v) => (
+            <tr key={v.number}>
+              <td className="px-2 py-2">{v.number}</td>
+              <td className="px-2 py-2">
+                <Badge tone={v.status === "PUBLISHED" ? "green" : v.status === "DRAFT" ? "amber" : "gray"}>{SCHEMA_STATUS_LABELS[v.status]}</Badge>
+              </td>
+              <td className="px-2 py-2 text-xs">
+                {formatDateTime(v.createdAt)}
+                {v.createdBy ? `، ${v.createdBy}` : ""}
+              </td>
+              <td className="px-2 py-2 text-xs">
+                {v.publishedAt ? formatDateTime(v.publishedAt) : "—"}
+                {v.publishedBy ? `، ${v.publishedBy}` : ""}
+              </td>
+              <td className="px-2 py-2 text-xs">{v.notes}</td>
+            </tr>
+          ))}
+        </Table>
+      </Section>
+    </div>
+  );
+}
+
+function FieldForm({ field: f, canSensitive }: { field: ConfigField; canSensitive: boolean }) {
+  const core = f.source === "CORE";
+  return (
+    <ActionForm action={updateFieldAction.bind(null, f.id, core)} submitLabel="حفظ" success="تمّ الحفظ في المسودّة." reset={false}>
+      {core && <p className="text-xs leading-5 text-brand-ink/60">حقل أساسي: يُغيَّر فيه الإلزام والإجابات الصريحة والشرح؛ اسمه ومكانه كما في صفحة العضو.</p>}
+      <FieldGrid>
+        {!core && <TextField name="labelAr" label="الاسم بالعربية" value={f.labelAr} required />}
+        {!core && <TextField name="labelEn" label="الاسم بالإنكليزية" value={f.labelEn} ltr />}
+        <TextField name="helpAr" label="الشرح" value={f.helpAr} max={500} />
+        {!core && <TextField name="order" label="الترتيب" type="number" value={String(f.order)} max={6} ltr />}
+        {!core && (f.dataType === "INTEGER" || f.dataType === "DECIMAL") && (
+          <>
+            <TextField name="minNumber" label="أصغر قيمة" value={f.minNumber} ltr max={20} />
+            <TextField name="maxNumber" label="أكبر قيمة" value={f.maxNumber} ltr max={20} />
+          </>
+        )}
+        {!core && (f.dataType === "TEXT" || f.dataType === "LONG_TEXT") && (
+          <>
+            <TextField name="minLength" label="أقلّ عدد من الأحرف" type="number" value={f.minLength === null ? "" : String(f.minLength)} ltr max={4} />
+            <TextField name="maxLength" label="أكثر عدد من الأحرف" type="number" value={f.maxLength === null ? "" : String(f.maxLength)} ltr max={4} />
+          </>
+        )}
+        {!core && f.dataType === "SINGLE_SELECT" && (
+          <Field label="طريقة العرض">
+            <select name="displayAs" defaultValue={f.displayAs ?? "select"} className={inputClass}>
+              <option value="select">قائمة</option>
+              <option value="radio">أزرار اختيار</option>
+            </select>
+          </Field>
+        )}
+        {!core && f.sectionKey !== "health" && (
+          <Field label="الحساسية" hint="لا تقلّ عن الحدّ الأدنى للحقل. المقيّدة لمدير الأدوار.">
+            <select name="sensitivity" defaultValue={f.sensitivity} className={inputClass}>
+              {(["GENERAL", "PERSONAL", "RESTRICTED"] as const).map((s) => (
+                <option key={s} value={s} disabled={(s === "RESTRICTED" || f.sensitivity === "RESTRICTED") && !canSensitive && s !== f.sensitivity}>
+                  {SENSITIVITY_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </FieldGrid>
+      <div className="flex flex-wrap gap-4">
+        <Check name="isRequired" label={f.lockedRequired ? "مطلوب دائمًا" : "حقل مطلوب"} checked={f.isRequired} />
+        <Check name="allowUnknown" label="يقبل «غير معروف»" checked={f.allowUnknown} />
+        <Check name="allowNotApplicable" label={f.dataType === "RECORDS" ? "يقبل «لا يوجد»" : "يقبل «لا ينطبق»"} checked={f.allowNotApplicable} />
+        {!core && <Check name="isEnabled" label="الحقل مفعّل" checked={f.isEnabled} />}
+        {!core && <Check name="isExportable" label="يُصدَّر" checked={f.isExportable} />}
+      </div>
+    </ActionForm>
+  );
+}
+
+function OptionsEditor({ field: f }: { field: ConfigField }) {
+  return (
+    <div className="space-y-3">
+      {f.options.length === 0 && <Empty>لا خيارات بعد.</Empty>}
+      {f.options.map((o) => (
+        <ActionForm key={o.key} action={updateOptionAction.bind(null, o.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false} className="space-y-2 rounded-xl border border-brand-purple/10 p-3">
+          <p className="text-xs text-brand-ink/50" dir="ltr">
+            {o.key}
+          </p>
+          <FieldGrid>
+            <TextField name="labelAr" label="الاسم بالعربية" value={o.labelAr} required />
+            <TextField name="labelEn" label="الاسم بالإنكليزية" value={o.labelEn} ltr />
+            <TextField name="order" label="الترتيب" type="number" value={String(o.order)} max={6} ltr />
+          </FieldGrid>
+          <Check name="isActive" label="الخيار فعّال (المعطّل يبقى للإجابات المحفوظة)" checked={o.isActive} />
+        </ActionForm>
+      ))}
+      <ActionForm action={addOptionAction.bind(null, f.id)} submitLabel="إضافة خيار" success="أُضيف الخيار.">
+        <FieldGrid>
+          <TextField name="labelAr" label="خيار جديد" required />
+          <TextField name="keyName" label="معرّف ثابت (اختياري)" ltr />
+        </FieldGrid>
+      </ActionForm>
+    </div>
+  );
+}
+
+function ConditionsEditor({ field: f, sources }: { field: ConfigField; sources: ConfigField[] }) {
+  if (!sources.length) return <Empty>لا حقول يمكن الاعتماد عليها في هذا القسم أو قبله.</Empty>;
+  return (
+    <ActionForm action={setConditionsAction.bind(null, f.id)} submitLabel="حفظ الشروط" success="حُفظت الشروط." reset={false}>
+      <p className="text-xs leading-5 text-brand-ink/60">
+        يظهر الحقل عندما تتحقّق كلّ الشروط. يُعتمد على حقل في القسم نفسه أو قسم سابق، لا يكون أكثر حساسية من هذا الحقل. اترك الصفّ فارغًا لحذف الشرط.
+      </p>
+      {[0, 1, 2].map((i) => {
+        const current = f.conditions[i];
+        return (
+          <div key={i} className="grid gap-2 sm:grid-cols-3">
+            <select name={`source${i}`} defaultValue={current?.dependsOnKey ?? ""} className={inputClass} aria-label="الحقل">
+              <option value="">— بلا شرط —</option>
+              {sources.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.labelAr}
+                </option>
+              ))}
+            </select>
+            <select name={`operator${i}`} defaultValue={current?.operator ?? "EQUALS"} className={inputClass} aria-label="الشرط">
+              {(Object.keys(OPERATOR_LABELS) as (keyof typeof OPERATOR_LABELS)[]).map((op) => (
+                <option key={op} value={op}>
+                  {OPERATOR_LABELS[op]}
+                </option>
+              ))}
+            </select>
+            <select name={`values${i}`} multiple defaultValue={(current?.values ?? []).map((v) => `${current!.dependsOnKey}|${v}`)} className={inputClass} aria-label="القيم">
+              {sources
+                .filter((s) => sourceValues(s).length)
+                .map((s) => (
+                  <optgroup key={s.key} label={s.labelAr}>
+                    {sourceValues(s).map((v) => (
+                      <option key={v.value} value={`${s.key}|${v.value}`}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+            </select>
+          </div>
+        );
+      })}
+    </ActionForm>
+  );
+}
+
+function AccessEditor({ field: f, roles, canSensitive }: { field: ConfigField; roles: Screen["roles"]; canSensitive: boolean }) {
+  if ((f.sensitivity === "RESTRICTED" || f.sensitivity === "HEALTH") && !canSensitive) {
+    return <Empty>قيود الوصول إلى الحقول المقيّدة والصحية يعدّلها مدير الأدوار.</Empty>;
+  }
+  const has = (roleId: string, access: "VIEW" | "EDIT") => f.accessRules.some((r) => r.roleId === roleId && r.access === access);
+  return (
+    <ActionForm action={setAccessRulesAction.bind(null, f.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+      <p className="text-xs leading-5 text-brand-ink/60">
+        بلا اختيار: يطّلع على الحقل ويعدّله كلّ من تسمح له أدواره بهذه الحساسية. عند الاختيار: يقتصر ذلك على الأدوار المختارة، ولا يتّسع أبدًا.
+      </p>
+      <Table head={["الدور", "يطّلع", "يعدّل"]}>
+        {roles.map((r) => (
+          <tr key={r.id}>
+            <td className="px-2 py-1.5 text-sm">{r.nameAr}</td>
+            <td className="px-2 py-1.5">
+              <input type="checkbox" name="rule" value={`${r.id}|VIEW`} defaultChecked={has(r.id, "VIEW")} className="h-4 w-4 accent-brand-purple" aria-label={`${r.nameAr}: يطّلع`} />
+            </td>
+            <td className="px-2 py-1.5">
+              <input type="checkbox" name="rule" value={`${r.id}|EDIT`} defaultChecked={has(r.id, "EDIT")} className="h-4 w-4 accent-brand-purple" aria-label={`${r.nameAr}: يعدّل`} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </ActionForm>
+  );
+}

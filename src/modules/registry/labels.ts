@@ -119,6 +119,36 @@ export const REVIEW_DECISION_LABELS = { VERIFIED: "تحقّق منه", CHANGES_R
 
 export const RESPONSE_STATE_LABELS = { UNKNOWN: "غير معروف", NOT_APPLICABLE: "لا ينطبق" } as const;
 
+// Configurable profile (increment 4d).
+export const FIELD_TYPE_LABELS = {
+  TEXT: "نص قصير",
+  LONG_TEXT: "نص طويل",
+  INTEGER: "عدد صحيح",
+  DECIMAL: "عدد عشري",
+  DATE: "تاريخ",
+  DATETIME: "تاريخ ووقت",
+  PHONE: "رقم هاتف",
+  EMAIL: "بريد إلكتروني",
+  URL: "رابط",
+  ANSWER: "نعم / لا",
+  SINGLE_SELECT: "اختيار واحد",
+  MULTI_SELECT: "اختيار متعدّد",
+  RECORDS: "بنود (قسم متعدّد البنود)",
+} as const;
+
+export const SENSITIVITY_LABELS = { GENERAL: "عامة", PERSONAL: "شخصية", RESTRICTED: "مقيّدة", HEALTH: "صحية" } as const;
+
+export const OPERATOR_LABELS = {
+  EQUALS: "يساوي",
+  NOT_EQUALS: "لا يساوي",
+  IN: "أحد الخيارات",
+  IS_ANSWERED: "مُجاب عنه",
+  IS_YES: "الإجابة «نعم»",
+  IS_NO: "الإجابة «لا»",
+} as const;
+
+export const SCHEMA_STATUS_LABELS = { DRAFT: "مسودّة", PUBLISHED: "منشورة", SUPERSEDED: "سابقة" } as const;
+
 export const HEALTH_QUESTIONS = [
   { key: "chronicDiseases", label: "أمراض مزمنة" },
   { key: "medicalGlasses", label: "نظّارات طبّية" },

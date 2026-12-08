@@ -5,6 +5,7 @@ import { ANSWER_LABELS, BLOOD_TYPE_LABELS, HEALTH_QUESTIONS, VACCINES, formatDat
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { Badge, Empty, Facts, Field, FieldGrid, MemberTabs, PageHeader, Section, inputClass } from "../../../_registry/ui";
+import { CustomFieldsBlock } from "../../../_registry/custom-fields-block";
 import { updateHealthAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ const answerTone = (a: AnswerKey) => (a === "YES" ? "amber" : a === "NO" ? "gree
 export default async function MemberHealthPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, health, can } = await load(() => getMemberHealthScreen(actor, id));
+  const { member, health, custom, can } = await load(() => getMemberHealthScreen(actor, id));
   const h = health ?? {
     bloodType: null,
     tripleVaccine: "NOT_PROVIDED" as const,
@@ -129,6 +130,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
             </Disclosure>
           </div>
         )}
+        <CustomFieldsBlock memberId={member.id} sectionKey="health" fields={custom.fields} />
       </Section>
     </div>
   );

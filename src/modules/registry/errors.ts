@@ -128,6 +128,22 @@ const MESSAGES = {
   FIELD_HAS_VALUE: "لهذا الحقل قيمة مسجّلة: لا يُسجَّل «غير معروف» أو «لا ينطبق» إلا لحقل فارغ.",
   RESPONSE_NOT_ALLOWED: "هذا الحقل لا يقبل هذه الإجابة.",
   MEMBER_NOT_VERIFIED: "لا يُعتمد ملف العضو قبل التحقّق من كلّ أقسامه.",
+
+  // Configurable profile (form builder)
+  FIELD_VALUE_INVALID: "قيمة غير صالحة لهذا الحقل.",
+  NO_DRAFT: "لا توجد مسودّة للاستمارة. ابدأ مسودّة جديدة أولًا.",
+  DRAFT_EXISTS: "توجد مسودّة للاستمارة قيد التعديل. أكملها أو ألغها أولًا.",
+  CONFIG_FROZEN: "الاستمارة المنشورة لا تُعدَّل: تُعدَّل المسودّة ثم تُنشر.",
+  CONFIG_INVALID: "في المسودّة أخطاء تمنع نشرها. راجع قائمة المشكلات.",
+  FIELD_KEY_TAKEN: "هذا المعرّف مستعمل لحقل آخر (ولو كان معطّلًا): اختر معرّفًا آخر.",
+  CORE_FIELD_FIXED: "هذا حقل أساسي من الاستمارة الرسمية: يُغيَّر فيه الإلزام والإجابات الصريحة والشرح فقط.",
+  CORE_SECTION_FIXED: "أقسام الاستمارة الرسمية ثابتة في هذه النسخة: تُضاف أقسام جديدة، ويُعدَّل ما أُضيف.",
+  FIELD_LOCKED_REQUIRED: "هذا الحقل مطلوب دائمًا ولا يُجعل اختياريًا.",
+  HEALTH_PINNED: "الحقول الصحية تبقى في قسم الوضع الصحي وبحساسية «صحية»، ولا تُغيَّر قيود الوصول إليها إلا بالصلاحيات الصحية.",
+  SENSITIVITY_BELOW_FLOOR: "لا تُخفَّض حساسية الحقل عن حدّها الأدنى.",
+  SENSITIVE_CONFIG_NEEDS_ROLES_MANAGE: "تغيير الوصول إلى الحقول المقيّدة أو الصحية أو حساسيّتها يقوم به من يدير الأدوار (مدير النظام).",
+  OPTION_KEY_TAKEN: "يوجد خيار بهذا المعرّف في هذا الحقل.",
+  CONDITION_INVALID: "شرط الإظهار غير صالح.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -199,6 +215,16 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_REVIEW_NOT_SUBMITTED: "NOT_SUBMITTED",
   RF_MEMBER_NOT_VERIFIED: "MEMBER_NOT_VERIFIED",
   RF_MEMBER_MUST_START_DRAFT: "INVALID_INPUT",
+  RF_CONFIG_STARTS_DRAFT: "INVALID_INPUT",
+  RF_CONFIG_PUBLISHED_FROZEN: "CONFIG_FROZEN",
+  RF_FIELD_IDENTITY_IMMUTABLE: "REFERENCE_KEY_IMMUTABLE",
+  RF_FIELD_TYPE_NOT_ALLOWED: "INVALID_INPUT",
+  RF_HEALTH_PINNED: "HEALTH_PINNED",
+  RF_SENSITIVITY_BELOW_FLOOR: "SENSITIVITY_BELOW_FLOOR",
+  RF_FIELD_LOCKED_REQUIRED: "FIELD_LOCKED_REQUIRED",
+  RF_CORE_FIELD_FIXED: "CORE_FIELD_FIXED",
+  RF_FIELD_LIMIT_NOT_ALLOWED: "INVALID_INPUT",
+  RF_CUSTOM_VALUE_TYPE: "FIELD_VALUE_INVALID",
 };
 
 /**
@@ -223,6 +249,9 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "WoodBadgeQualification", column: "levelId", code: "WOOD_BADGE_ALREADY_HELD" }, // WoodBadgeQualification_one_per_level
   { model: "MemberLanguage", column: "memberId", code: "ALREADY_LISTED" }, // MemberLanguage_one_listed / _one_named
   { model: "MemberHobby", column: "memberId", code: "ALREADY_LISTED" }, // MemberHobby_one_listed / _one_named
+  { model: "FieldDefinition", column: "key", code: "FIELD_KEY_TAKEN" },
+  { model: "FieldOption", column: "key", code: "OPTION_KEY_TAKEN" },
+  { model: "ProfileSchemaVersion", column: "status", code: "DRAFT_EXISTS" }, // ProfileSchemaVersion_one_draft
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */

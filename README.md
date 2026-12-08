@@ -85,9 +85,11 @@ sections the account's roles open:
   personal and family details, nationality and civil registry, education, addresses, work,
   emergency contacts; their health page, الملف الصحي, for the roles allowed to see it,
   every opening logged; and التحقّق: missing required fields, sending the file for review,
-  and verifying it section by section, never by the section's last editor), units and
-  their groups and positions, principal positions and
-  stage titles. A unit or group leader sees only their unit or group, and each part of a
+  and verifying it section by section, never by the section's last editor; and معلومات
+  إضافية, the troop's own sections), units and their groups and positions, principal
+  positions and stage titles, and **استمارة الملف**: the profile's configuration (required
+  fields, the troop's own sections and fields, conditions, who sees them), edited as a
+  draft, previewed, checked for its impact on the members and published. A unit or group leader sees only their unit or group, and each part of a
   profile only if their role covers that kind of data.
 - **الحسابات والصلاحيات**: accounts (create, link to a member, grant and revoke roles,
   deactivate, issue a one-time link to set a password) and roles.
