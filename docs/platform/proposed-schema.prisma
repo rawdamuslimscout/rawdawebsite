@@ -65,6 +65,14 @@
 //     bodyName); ExternalPosition.level nullable; ScoutingTask.level nullable.
 //   * MemberLanguage: languageId or customName (no "other" list entry), no
 //     proficiency; MemberHobby: + updatedById/At.
+// Built in increment 4c (migration 20261208180000_profile_verification):
+// MemberFieldResponse (as proposed, + nothing), SectionReviewStatus became
+// ReviewDecision (VERIFIED | CHANGES_REQUESTED) on an append-only
+// SectionReview history (+ id, seenEditAt) instead of one overwritten
+// SectionVerification row per section; the PENDING state is derived (no
+// standing review, or a change since); SectionState (new) keeps each
+// section's last editor for the four-eyes rule; schemaVersionId arrives with
+// the form builder (4d). Decisions D55-D60.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

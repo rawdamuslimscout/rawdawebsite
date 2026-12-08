@@ -1,0 +1,256 @@
+import { z } from "zod";
+import type { Grants, Permission } from "@/modules/access";
+import { allowed, authorize, type Actor } from "./access";
+import { loadCompletion, requiredField, type CompletionItem } from "./completion";
+import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
+import { fail } from "./errors";
+import { loadMember, memberTarget } from "./placement";
+import { loadSectionViews, refreshRecordStatus, SECTION_KEYS, type SectionKey } from "./sections";
+
+/**
+ * Completion and verification (02 §9, question 14). A member's file is sent
+ * for review (members.write), then each section is verified or sent back with
+ * a note by someone holding members.verify and the read permissions of every
+ * class in the section, who is not the section's last editor (also a
+ * database rule). The file is VERIFIED when every section is (also a database
+ * rule); an edit reopens its section. Explicit "unknown / not applicable"
+ * answers to required fields need the field's write permission.
+ */
+
+/** What reading (and so verifying) each section requires, beyond members.read. */
+const SECTION_READ: Record<SectionKey, Permission[]> = {
+  personal: ["members.personal.read", "members.restricted.read"],
+  education: ["members.personal.read"],
+  residence: ["members.personal.read"],
+  employment: ["members.personal.read"],
+  health: ["members.health.read"],
+  emergency: ["members.personal.read"],
+  scouting: [],
+  leadership: [],
+  general: [],
+};
+
+type Abilities = { G: boolean; P: boolean; R: boolean; H: boolean; verify: boolean; write: boolean; writeP: boolean; writeR: boolean };
+
+async function abilities(db: Tx, grants: Grants, memberId: string): Promise<Abilities> {
+  const target = memberTarget(memberId);
+  const may = (p: Permission) => allowed(db, grants, p, target);
+  const [G, P, R, H, verify, write, writeP, writeR] = await Promise.all([
+    may("members.read"),
+    may("members.personal.read"),
+    may("members.restricted.read"),
+    may("members.health.read"),
+    may("members.verify"),
+    may("members.write"),
+    may("members.personal.write"),
+    may("members.restricted.write"),
+  ]);
+  return { G, P, R, H, verify, write, writeP, writeR };
+}
+
+const readsSection = (a: Abilities, key: SectionKey) =>
+  a.G && SECTION_READ[key].every((p) => (p === "members.personal.read" ? a.P : p === "members.restricted.read" ? a.R : a.H));
+/** A section is shown when its main class is readable (the personal section's restricted part only with R). */
+const seesSection = (a: Abilities, key: SectionKey) => (key === "health" ? a.H : SECTION_READ[key].includes("members.personal.read") ? a.P : true);
+
+// =================================================================== submit
+
+const memberInput = z.object({ memberId: idSchema });
+
+/** Sends a draft file for review. Completeness is not required: reviewers see what is missing. */
+export async function submitForReview(actor: Actor, input: z.input<typeof memberInput>) {
+  const { memberId } = parseInput(memberInput, input);
+  return inTransaction(async (tx) => {
+    const member = await loadMember(tx, memberId);
+    await authorize(tx, actor, "members.write", memberTarget(memberId));
+    if (member.registryStatus !== "DRAFT") fail("ALREADY_SUBMITTED");
+    await tx.member.update({ where: { id: memberId }, data: { registryStatus: "PENDING_REVIEW", updatedById: actor.userId } });
+    await auditTx(tx, actor, "member.verification.submit", { resource: "member", id: memberId });
+    // Nothing is verified yet, so the file stays PENDING_REVIEW; this keeps the rule in one place.
+    await refreshRecordStatus(tx, actor, memberId);
+  });
+}
+
+// =================================================================== review
+
+const reviewInput = z
+  .object({
+    memberId: idSchema,
+    sectionKey: z.enum(SECTION_KEYS),
+    decision: z.enum(["VERIFIED", "CHANGES_REQUESTED"]),
+    note: textSchema(1000).default(""),
+    /** The section's last edit as the reviewer saw it (null: never edited); a later change refuses the review. */
+    seenEditAt: z.union([z.date(), z.iso.datetime().transform((s) => new Date(s))]).nullable(),
+  })
+  .refine((r) => r.decision === "VERIFIED" || r.note.trim() !== "", { path: ["note"], message: "note required" });
+
+/**
+ * Verifies a section, or sends it back with what to correct. Needs
+ * members.verify and the read permissions of every class in the section (the
+ * health section: members.health.read). The reviewer can't be the section's
+ * last editor, and a section with missing required fields can't be verified.
+ */
+export async function reviewSection(actor: Actor, input: z.input<typeof reviewInput>) {
+  const raw = reviewInput.safeParse(input);
+  if (!raw.success && raw.error.issues.some((i) => i.path[0] === "note")) fail("NOTE_REQUIRED", { fields: ["note"] });
+  const data = parseInput(reviewInput, input);
+  return inTransaction(async (tx) => {
+    const member = await loadMember(tx, data.memberId);
+    const grants = await authorize(tx, actor, "members.verify", memberTarget(data.memberId));
+    const a = await abilities(tx, grants, data.memberId);
+    if (!readsSection(a, data.sectionKey)) fail("FORBIDDEN");
+    if (member.registryStatus === "DRAFT" || member.registryStatus === "ARCHIVED") fail("NOT_SUBMITTED");
+    const view = (await loadSectionViews(tx, data.memberId))[data.sectionKey];
+    if (view.lastEditedById === actor.userId) fail("FOUR_EYES");
+    if (data.decision === "VERIFIED") {
+      const missing = (await loadCompletion(tx, data.memberId, { P: a.P, R: a.R })).filter((i) => i.section === data.sectionKey && i.state === "missing");
+      if (missing.length) fail("SECTION_INCOMPLETE");
+    }
+    await tx.sectionReview.create({
+      data: {
+        memberId: data.memberId,
+        sectionKey: data.sectionKey,
+        decision: data.decision,
+        note: data.note,
+        reviewerId: actor.userId,
+        seenEditAt: data.seenEditAt,
+      },
+    });
+    await auditTx(tx, actor, "member.section.review", { resource: "member", id: data.memberId }, { section: data.sectionKey, decision: data.decision });
+    await refreshRecordStatus(tx, actor, data.memberId);
+  });
+}
+
+// ========================================================== explicit answers
+
+const responseInput = z.object({
+  memberId: idSchema,
+  fieldKey: z.string().trim().min(1).max(60),
+  state: z.enum(["UNKNOWN", "NOT_APPLICABLE"]),
+  /** The original text (e.g. "N.A." in an imported sheet). */
+  originalValue: textSchema(100).nullable().optional(),
+});
+const clearInput = z.object({ memberId: idSchema, fieldKey: z.string().trim().min(1).max(60) });
+
+function writePermission(cls: "G" | "P" | "R"): Permission {
+  return cls === "R" ? "members.restricted.write" : cls === "P" ? "members.personal.write" : "members.write";
+}
+
+/**
+ * Records that a required field is unknown or doesn't apply, instead of a
+ * value ("N.A." is never stored as a value). Needs the field's write
+ * permission; refused when the field has a value or doesn't accept that
+ * answer. Entering a value later clears it. Changing it is an edit of the
+ * section (it reopens a verified section).
+ */
+export async function setFieldResponse(actor: Actor, input: z.input<typeof responseInput>) {
+  const data = parseInput(responseInput, input);
+  const field = requiredField(data.fieldKey);
+  if (!field || !field.responses.includes(data.state)) fail("RESPONSE_NOT_ALLOWED");
+  return inTransaction(async (tx) => {
+    await loadMember(tx, data.memberId);
+    await authorize(tx, actor, writePermission(field.cls), memberTarget(data.memberId));
+    const [item] = (await loadCompletion(tx, data.memberId, { P: field.cls !== "G", R: field.cls === "R" })).filter((i) => i.key === field.key);
+    if (item?.state === "value") fail("FIELD_HAS_VALUE");
+    const originalValue = data.originalValue?.trim() || null;
+    await tx.memberFieldResponse.upsert({
+      where: { memberId_fieldKey: { memberId: data.memberId, fieldKey: field.key } },
+      create: { memberId: data.memberId, fieldKey: field.key, state: data.state, originalValue, recordedById: actor.userId },
+      update: { state: data.state, originalValue, recordedById: actor.userId, recordedAt: new Date() },
+    });
+    await auditTx(tx, actor, "member.field_response.set", { resource: "member", id: data.memberId }, { field: field.key, state: data.state, section: field.section });
+  });
+}
+
+export async function clearFieldResponse(actor: Actor, input: z.input<typeof clearInput>) {
+  const data = parseInput(clearInput, input);
+  const field = requiredField(data.fieldKey);
+  if (!field) fail("RESPONSE_NOT_ALLOWED");
+  return inTransaction(async (tx) => {
+    await loadMember(tx, data.memberId);
+    await authorize(tx, actor, writePermission(field.cls), memberTarget(data.memberId));
+    const removed = await tx.memberFieldResponse.deleteMany({ where: { memberId: data.memberId, fieldKey: field.key } });
+    if (removed.count) {
+      await auditTx(tx, actor, "member.field_response.clear", { resource: "member", id: data.memberId }, { field: field.key, section: field.section });
+    }
+  });
+}
+
+// =================================================================== screen
+
+/**
+ * The verification page of a member: the file's status, and per section the
+ * reader may see: its state, the missing required fields of the classes the
+ * reader may read, the last edit (who, when), the review history, and what
+ * the reader may do. Health appears only to health readers.
+ */
+export async function getMemberVerificationScreen(actor: Actor, memberId: string) {
+  const id = parseInput(idSchema, memberId);
+  return read(async (db) => {
+    const head = await db.member.findUnique({ where: { id }, select: { id: true, memberCode: true, fullName: true, registryStatus: true } });
+    if (!head) fail("MEMBER_NOT_FOUND");
+    const grants = await authorize(db, actor, "members.read", memberTarget(id));
+    const a = await abilities(db, grants, id);
+    const [views, completion, reviews] = await Promise.all([
+      loadSectionViews(db, id),
+      loadCompletion(db, id, { P: a.P, R: a.R }),
+      db.sectionReview.findMany({
+        where: { memberId: id, sectionKey: { in: SECTION_KEYS.filter((k) => seesSection(a, k)) } },
+        orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
+        take: 200,
+      }),
+    ]);
+    const userIds = [
+      ...new Set([...Object.values(views).flatMap((v) => (v.lastEditedById ? [v.lastEditedById] : [])), ...reviews.map((r) => r.reviewerId)]),
+    ];
+    const names = new Map(
+      (await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]),
+    );
+    const submitted = head.registryStatus !== "DRAFT" && head.registryStatus !== "ARCHIVED";
+    const canRespond = (item: CompletionItem) => item.responses.length > 0 && (item.cls === "R" ? a.writeR : item.cls === "P" ? a.writeP : false);
+
+    const sections = SECTION_KEYS.filter((k) => seesSection(a, k)).map((key) => {
+      const view = views[key];
+      const items = completion.filter((i) => i.section === key);
+      const missing = items.filter((i) => i.state === "missing");
+      const mayReview = a.verify && readsSection(a, key);
+      const blocked = !mayReview
+        ? null
+        : !submitted
+          ? ("NOT_SUBMITTED" as const)
+          : view.lastEditedById === actor.userId
+            ? ("FOUR_EYES" as const)
+            : null;
+      return {
+        key,
+        status: view.status,
+        lastEdit: view.lastEditedAt ? { at: view.lastEditedAt, by: (view.lastEditedById && names.get(view.lastEditedById)) ?? null } : null,
+        /** Sent back with the review, so a change made meanwhile refuses it. */
+        seenEditAt: view.lastEditedAt,
+        required: items.map((i) => ({ key: i.key, label: i.label, state: i.state, originalValue: i.originalValue, responses: i.responses, canRespond: canRespond(i) })),
+        missingCount: missing.length,
+        /** Only the restricted part of the personal section is hidden from readers without members.restricted.read. */
+        partial: key === "personal" && !a.R,
+        history: reviews
+          .filter((r) => r.sectionKey === key)
+          .slice(0, 10)
+          .map((r) => ({ id: r.id, decision: r.decision, note: r.note, at: r.reviewedAt, by: names.get(r.reviewerId) ?? null })),
+        can: {
+          review: mayReview && blocked === null,
+          verify: mayReview && blocked === null && missing.length === 0,
+          blocked,
+        },
+      };
+    });
+
+    return {
+      member: head,
+      sections,
+      can: {
+        submit: a.write && head.registryStatus === "DRAFT",
+        viewProfile: a.P || a.R,
+        viewHealth: a.H,
+      },
+    };
+  });
+}

@@ -182,6 +182,8 @@ const listScreenInput = z.object({
   unitId: idSchema.optional(),
   groupId: idSchema.optional(),
   status: z.enum(["current", "former", "all"]).default("current"),
+  /** The file's verification status (02 §9). */
+  verification: z.enum(["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"]).optional(),
   search: textSchema(100).default(""),
   page: z.number().int().min(1).max(10_000).default(1),
 });
@@ -190,7 +192,7 @@ export const MEMBERS_PAGE_SIZE = 25;
 
 /** The member list with the filters the reader can use and whether they may register members. */
 export async function getMembersScreen(actor: Actor, input: z.input<typeof listScreenInput> = {}) {
-  const { unitId, groupId, status, search, page } = parseInput(listScreenInput, input);
+  const { unitId, groupId, status, verification, search, page } = parseInput(listScreenInput, input);
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
     const visible = memberScopeWhere(grants, "members.read");
@@ -200,6 +202,7 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
     if (status === "former") filters.push({ membershipStatus: "ENDED" });
     if (unitId) filters.push({ unitMemberships: { some: { unitId, endDate: null } } });
     if (groupId) filters.push({ groupMemberships: { some: { groupId, endDate: null } } });
+    if (verification) filters.push({ registryStatus: verification });
     if (search) {
       const code = parseMemberCode(search);
       filters.push(code ? { memberCode: code } : { fullName: { contains: search, mode: "insensitive" } });
@@ -216,6 +219,7 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
           gender: true,
           membershipStatus: true,
           activityStatus: true,
+          registryStatus: true,
           unitMemberships: { where: { endDate: null }, select: { unit: { select: { id: true, title: true } } } },
           groupMemberships: { where: { endDate: null }, select: { group: { select: { id: true, name: true } } } },
         },

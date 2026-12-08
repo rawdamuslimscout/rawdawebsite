@@ -100,6 +100,25 @@ export const STUDY_TRACK_LABELS = {
   FEDERATION: "اتحاد كشاف لبنان",
 } as const;
 
+// Completion and verification (increment 4c).
+export const SECTION_LABELS = {
+  personal: "المعلومات الشخصية",
+  education: "الوضع العلمي والأكاديمي",
+  residence: "بيانات السكن",
+  employment: "الوضع المهني",
+  health: "الوضع الصحي",
+  emergency: "جهات الاتصال في الطوارئ",
+  scouting: "المعلومات الكشفية",
+  leadership: "معلومات قيادية",
+  general: "معلومات عامة",
+} as const;
+
+export const SECTION_STATUS_LABELS = { PENDING: "بانتظار التحقّق", VERIFIED: "تمّ التحقّق", CHANGES_REQUESTED: "مطلوب تعديل" } as const;
+
+export const REVIEW_DECISION_LABELS = { VERIFIED: "تحقّق منه", CHANGES_REQUESTED: "طلب تعديلًا" } as const;
+
+export const RESPONSE_STATE_LABELS = { UNKNOWN: "غير معروف", NOT_APPLICABLE: "لا ينطبق" } as const;
+
 export const HEALTH_QUESTIONS = [
   { key: "chronicDiseases", label: "أمراض مزمنة" },
   { key: "medicalGlasses", label: "نظّارات طبّية" },
