@@ -152,6 +152,15 @@ test("every table has Row Level Security on (Supabase's public API roles see not
   assert.deepEqual(open.map((r) => r.relname), []);
 });
 
+test("every rf_* database function has a fixed search_path (also after CREATE OR REPLACE)", async () => {
+  const unpinned = await prisma.$queryRawUnsafe<{ proname: string }[]>(
+    `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname LIKE 'rf\_%'
+        AND (p.proconfig IS NULL OR NOT EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%'))`,
+  );
+  assert.deepEqual(unpinned.map((r) => r.proname), []);
+});
+
 test("reference data: three stages with their terms, the principal positions with their stage titles", async () => {
   const stages = await prisma.stageDefinition.findMany({ orderBy: { order: "asc" } });
   assert.deepEqual(

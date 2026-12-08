@@ -264,7 +264,8 @@ test("the database: reviews are append-only, VERIFIED needs every section, a new
     mA,
     registry.userId,
   );
-  await sqlRejects(`INSERT INTO "SectionState" ("memberId", "sectionKey", "lastEditedAt") VALUES ($1, 'family', now())`, /SectionState_key/, mA);
+  // A section that isn't in the configuration (increment 4d: a foreign key, no longer a fixed list).
+  await sqlRejects(`INSERT INTO "SectionState" ("memberId", "sectionKey", "lastEditedAt") VALUES ($1, 'family', now())`, /SectionState_sectionKey_fkey/, mA);
   await sqlRejects(
     `INSERT INTO "Member" ("id", "memberCode", "fullName", "registryStatus", "updatedAt") VALUES ($1, 'RF-0000-0000', 'x', 'VERIFIED', now())`,
     /RF_MEMBER_MUST_START_DRAFT|Member_code_valid/,

@@ -3,6 +3,7 @@ import { allowed, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
 import { memberTarget } from "./placement";
+import { loadCustomBlocks } from "./custom-fields";
 
 /**
  * Read models of the profile pages (sections 1–5). Each class of data is read
@@ -200,10 +201,14 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string) {
         : [],
     };
 
+    // The troop's own fields of these sections (increment 4d), each by its own access.
+    const custom = readP || readR ? await loadCustomBlocks(db, grants, id, ["personal", "education", "residence", "employment", "emergency"]) : null;
+
     return {
       member: head,
       personal,
       restricted,
+      custom,
       options,
       can: {
         editPersonal: editP,
@@ -235,6 +240,7 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
       allowed(tx, grants, "members.restricted.read", target),
     ]);
     await auditTx(tx, actor, "member.health.read", { resource: "member", id });
+    const custom = await loadCustomBlocks(tx, grants, id, ["health"]);
     const health = await tx.memberHealthProfile.findUnique({
       where: { memberId: id },
       select: {
@@ -255,6 +261,6 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
         updatedAt: true,
       },
     });
-    return { member: head, health, can: { edit, viewProfile: readP || readR } };
+    return { member: head, health, custom: custom.health, can: { edit, viewProfile: readP || readR } };
   });
 }

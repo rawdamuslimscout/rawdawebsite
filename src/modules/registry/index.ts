@@ -3,7 +3,8 @@
  * appointments, status histories; increment 1), accounts with roles and
  * scopes (increment 2), passwords by one-time link and the read models of the
  * admin screens (increment 3), profile sections 1–5 (increment 4a) and 6–8
- * (increment 4b), completion and four-eyes verification (increment 4c). Server-only: client components import labels from
+ * (increment 4b), completion and four-eyes verification (increment 4c), the
+ * configurable profile (increment 4d). Server-only: client components import labels from
  * "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -11,7 +12,7 @@
  * (src/modules/access), and writes its change, history and audit entry in one
  * transaction. The database enforces the same rules again (migrations
  * 20261207120000, 20261207140000, 20261207160000, 20261207180000,
- * 20261208120000 and 20261208180000).
+ * 20261208120000, 20261208180000 and 20261209120000).
  */
 export type { Actor, Permission, Target } from "./access";
 export type { MemberView } from "./views";
@@ -97,6 +98,24 @@ export {
 export { getMemberScoutingScreen } from "./scouting-screens";
 export { submitForReview, reviewSection, setFieldResponse, clearFieldResponse, getMemberVerificationScreen } from "./verification";
 export { SECTION_KEYS, type SectionKey } from "./sections";
+export {
+  startDraft,
+  discardDraft,
+  setDraftNotes,
+  createSection,
+  updateSection,
+  createField,
+  updateField,
+  addOption,
+  updateOption,
+  setConditions,
+  setAccessRules,
+  publishDraft,
+  getProfileConfigScreen,
+  getConfigPreview,
+  getDraftReview,
+} from "./config-admin";
+export { setCustomFieldValues, getMemberExtraScreen, type CustomFieldView } from "./custom-fields";
 export { getMemberRecord } from "./history";
 export { listMembers } from "./directory";
 export {

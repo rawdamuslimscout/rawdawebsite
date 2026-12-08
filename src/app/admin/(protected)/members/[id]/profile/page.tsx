@@ -5,6 +5,7 @@ import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../../../_registry/profile-facts";
 import { Check, DateInput, Entry, EnumSelect, NotesInput, OptionSelect, PhoneField, TextField, type Option } from "../../../_registry/profile-fields";
+import { CustomFieldsBlock } from "../../../_registry/custom-fields-block";
 import { Badge, Empty, Facts, Field, FieldGrid, MemberTabs, PageHeader, Section, inputClass } from "../../../_registry/ui";
 import {
   addAddressAction,
@@ -47,7 +48,7 @@ function RemoveForm({ kind, id, memberId }: { kind: "address" | "education" | "e
 export default async function MemberProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, personal, restricted, options, can } = await load(() => getMemberProfileScreen(actor, id));
+  const { member, personal, restricted, custom, options, can } = await load(() => getMemberProfileScreen(actor, id));
   const m = member.id;
 
   return (
@@ -68,6 +69,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
       {personal && (
         <Section title="المعلومات الشخصية" description="تاريخ الميلاد يُعدَّل من صفحة السجلّ. رقم الهاتف يُحفظ كما كُتب.">
           <Facts items={personalFacts(personal.details, personal.family)} />
+          <CustomFieldsBlock memberId={m} sectionKey="personal" fields={custom?.personal.fields} />
           {can.editPersonal && (
             <div className="mt-4">
               <Disclosure label="تعديل المعلومات الشخصية">
@@ -166,6 +168,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                 </Disclosure>
               </div>
             )}
+            <CustomFieldsBlock memberId={m} sectionKey="education" fields={custom?.education.fields} />
           </Section>
 
           <Section title="بيانات السكن" description="الانتقال إلى سكن جديد يُضاف كعنوان جديد، ويُغلق العنوان السابق في تاريخ بدء الجديد.">
@@ -205,6 +208,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                 </Disclosure>
               </div>
             )}
+            <CustomFieldsBlock memberId={m} sectionKey="residence" fields={custom?.residence.fields} />
           </Section>
 
           <Section
@@ -243,6 +247,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                 </Disclosure>
               </div>
             )}
+            <CustomFieldsBlock memberId={m} sectionKey="employment" fields={custom?.employment.fields} />
           </Section>
 
           <Section title="جهات الاتصال في حالات الطوارئ" description="بيانات شخصية: تظهر لمن يطّلع على البيانات الشخصية للعضو.">
@@ -277,6 +282,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                 </Disclosure>
               </div>
             )}
+            <CustomFieldsBlock memberId={m} sectionKey="emergency" fields={custom?.emergency.fields} />
           </Section>
         </>
       )}

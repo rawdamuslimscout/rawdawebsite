@@ -1,0 +1,185 @@
+"use server";
+
+import {
+  addOption,
+  createField,
+  createSection,
+  discardDraft,
+  publishDraft,
+  setAccessRules,
+  setConditions,
+  setDraftNotes,
+  startDraft,
+  updateField,
+  updateOption,
+  updateSection,
+} from "@/modules/registry";
+import { registryAction, text } from "../_registry/action";
+import type { ActionResult } from "../_registry/types";
+
+/*
+ * Form-builder actions (increment 4d). Every change goes to the draft; the
+ * services check profile-config.edit (publishing: profile-config.publish,
+ * restricted and health fields: roles.manage) and the database refuses any
+ * change to a published version. Bound ids only name what the page shows.
+ */
+
+const PATHS = ["/admin/profile-config", "/admin/profile-config/preview", "/admin/profile-config/publish"];
+const checked = (form: FormData, name: string) => form.get(name) === "on";
+const orNull = (form: FormData, name: string) => text(form, name).trim() || null;
+const numberOrUndefined = (form: FormData, name: string) => (text(form, name).trim() === "" ? undefined : Number(text(form, name)));
+
+type Sensitivity = "GENERAL" | "PERSONAL" | "RESTRICTED" | "HEALTH";
+type DataType = "TEXT";
+
+export async function startDraftAction(): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await startDraft(actor);
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function discardDraftAction(): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await discardDraft(actor);
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function setDraftNotesAction(form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await setDraftNotes(actor, { notes: text(form, "notes") });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function createSectionAction(form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await createSection(actor, { labelAr: text(form, "labelAr"), labelEn: orNull(form, "labelEn"), descriptionAr: text(form, "descriptionAr") });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function updateSectionAction(sectionId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await updateSection(actor, {
+      sectionId,
+      labelAr: text(form, "labelAr"),
+      labelEn: orNull(form, "labelEn"),
+      descriptionAr: text(form, "descriptionAr"),
+      order: numberOrUndefined(form, "order"),
+      isEnabled: checked(form, "isEnabled"),
+    });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function createFieldAction(sectionId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await createField(actor, {
+      sectionId,
+      keyName: text(form, "keyName").trim() || undefined,
+      dataType: text(form, "dataType") as DataType,
+      labelAr: text(form, "labelAr"),
+      labelEn: orNull(form, "labelEn"),
+      helpAr: text(form, "helpAr"),
+      isRequired: checked(form, "isRequired"),
+      sensitivity: (text(form, "sensitivity") || undefined) as Sensitivity | undefined,
+    });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+/** Core fields send only their rule; custom fields every property. */
+export async function updateFieldAction(fieldId: string, core: boolean, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    const rule = {
+      fieldId,
+      isRequired: checked(form, "isRequired"),
+      allowUnknown: checked(form, "allowUnknown"),
+      allowNotApplicable: checked(form, "allowNotApplicable"),
+      helpAr: text(form, "helpAr"),
+    };
+    await updateField(
+      actor,
+      core
+        ? rule
+        : {
+            ...rule,
+            labelAr: text(form, "labelAr"),
+            labelEn: orNull(form, "labelEn"),
+            order: numberOrUndefined(form, "order"),
+            isEnabled: checked(form, "isEnabled"),
+            displayAs: (orNull(form, "displayAs") as "select" | null) ?? undefined,
+            minNumber: form.has("minNumber") ? orNull(form, "minNumber") : undefined,
+            maxNumber: form.has("maxNumber") ? orNull(form, "maxNumber") : undefined,
+            minLength: form.has("minLength") ? (orNull(form, "minLength") === null ? null : Number(text(form, "minLength"))) : undefined,
+            maxLength: form.has("maxLength") ? (orNull(form, "maxLength") === null ? null : Number(text(form, "maxLength"))) : undefined,
+            sensitivity: (text(form, "sensitivity") || undefined) as Sensitivity | undefined,
+            isExportable: checked(form, "isExportable"),
+          },
+    );
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function addOptionAction(fieldId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await addOption(actor, { fieldId, keyName: text(form, "keyName").trim() || undefined, labelAr: text(form, "labelAr"), labelEn: orNull(form, "labelEn") });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function updateOptionAction(optionId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await updateOption(actor, {
+      optionId,
+      labelAr: text(form, "labelAr"),
+      labelEn: orNull(form, "labelEn"),
+      order: numberOrUndefined(form, "order"),
+      isActive: checked(form, "isActive"),
+    });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+/** Up to three conditions; a row's values are "source|value" pairs, of which those of its own source count. */
+export async function setConditionsAction(fieldId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    const conditions = [0, 1, 2].flatMap((i) => {
+      const dependsOnKey = text(form, `source${i}`).trim();
+      if (!dependsOnKey) return [];
+      const values = form
+        .getAll(`values${i}`)
+        .filter((v): v is string => typeof v === "string")
+        .flatMap((v) => {
+          const [source, value] = v.split("|");
+          return source === dependsOnKey && value ? [value] : [];
+        });
+      return [{ dependsOnKey, operator: text(form, `operator${i}`) as "EQUALS", values }];
+    });
+    await setConditions(actor, { fieldId, conditions });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function setAccessRulesAction(fieldId: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    const rules = form
+      .getAll("rule")
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => {
+        const [roleId, access] = v.split("|");
+        return { roleId, access: access as "VIEW" | "EDIT" };
+      });
+    await setAccessRules(actor, { fieldId, rules });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function publishDraftAction(form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await publishDraft(actor, { notes: text(form, "notes") });
+    return undefined;
+  }, { revalidate: [...PATHS, "/admin/members"] });
+}

@@ -73,6 +73,22 @@
 // standing review, or a change since); SectionState (new) keeps each
 // section's last editor for the four-eyes rule; schemaVersionId arrives with
 // the form builder (4d). Decisions D55-D60.
+// Built in increment 4d (migration 20261209120000_profile_configuration): the
+// "Configurable profile" block, with these changes (decisions D61-D68):
+//   * FieldDefinition: + sectionId (a field's section is fixed at creation),
+//     + createdById; no coreBinding (the key names it); no archivedAt
+//     (disabled in a version instead); + @@unique([id, source]).
+//   * FieldVersion: no sectionId, no helpEn/defaultValue (not shown yet).
+//   * SectionVersion: no descriptionEn. ProfileSection: + createdById/At.
+//   * FieldDataType: + RECORDS (core only), no FILE (comes with documents).
+//   * FieldCondition: `values String[]` (option keys or core enum values)
+//     instead of optionId/valueText.
+//   * FieldOption: + @@unique([id, fieldId]); CustomFieldValue: + fieldSource
+//     (CHECK = CUSTOM), + createdAt, + @@unique([id, fieldId]), no documentId;
+//     CustomFieldValueOption: + fieldId (composite foreign keys: the option
+//     belongs to the value's field).
+//   * MemberFieldResponse.fieldKey, SectionState/SectionReview.sectionKey:
+//     foreign keys to the configuration; SectionReview + schemaVersionId.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

@@ -8,7 +8,7 @@ reports). One troop, one deployment, same codebase, same design.
 |---|---|---|
 | [01-assessment.md](01-assessment.md) | Repository analysis, problems found, target architecture, roadmap, open questions | done |
 | [02-member-registry.md](02-member-registry.md) | Domain model, ERDs, field-by-field mapping of the official form, permissions matrix, documents, history, verification, import | **approved** 2026-12-07 |
-| [03-form-builder.md](03-form-builder.md) | Configurable profile: core vs custom fields, versioning, publish workflow, conditions, safe type changes | **approved** 2026-12-07 |
+| [03-form-builder.md](03-form-builder.md) | Configurable profile: core vs custom fields, versioning, publish workflow, conditions, safe type changes | **approved** 2026-12-07; first version built (4d) |
 | [04-authorization.md](04-authorization.md) | Permission catalog, scopes, protected health permissions, default roles | **approved** 2026-12-07; built (increments 2 and 3) |
 | [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
 | [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-08 |
@@ -128,7 +128,28 @@ restore of the production backup, rollback and re-apply included: every existing
 unchanged. Decisions D55–D60 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
 
-**Not built yet:** the form builder (4d), documents (5), import (6).
+**Registry increment 4d, the configurable profile (built 2026-12-09; not yet on
+production):** migration `20261209120000_profile_configuration` (11 new tables: the
+versioned configuration and the custom fields' typed values; version 1 published with
+increment 4c's rules, so nothing changes at deploy). Under **استمارة الملف** (for
+`profile-config.edit`), the troop edits a draft: whether core fields are required and
+which explicit answers they accept; its own sections and fields (12 types, options,
+conditions, access rules that only narrow, sensitivity never below the section's);
+previews it; sees its problems and its impact on every member; and publishes it
+(`profile-config.publish`). Custom fields appear in their sections on the member pages
+(health ones only on the audited health page) and on a new tab «معلومات إضافية»; the
+server checks each value's type, permission and conditions. Completion and verification
+follow the published version. The database keeps published versions frozen, keys, types,
+sections and floors fixed, health pinned, values in the column their type uses. Services
+in `src/modules/registry/config.ts`, `config-admin.ts`, `config-rules.ts`,
+`custom-fields.ts`, `field-values.ts`. Proven by 10 integration tests and 4 unit tests,
+plus a check that every `rf_*` function keeps a fixed `search_path`; checked on a local
+copy of the app; rehearsed on a local restore of the production backup, rollback and
+re-apply included: every existing row unchanged. Decisions D61–D68 in
+[06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
+
+**Not built yet:** documents (5), import (6), and the parts of the form builder named in
+D68.
 
 ## Decision log
 
@@ -147,6 +168,7 @@ runbook (§4).
 | D17–D27 | Accounts copied from `Admin` with the same ids; former members at troop level only; the former-unit flag is read-only; unplaced members are troop-only; no escalation; always one system administrator; accounts never deleted; `site.content` for the website pages; `AuditLog.adminId` kept; shipped roles as approved; pinned `search_path` | See [06-decisions.md](06-decisions.md) | — |
 | D28–D34 | One-time password links sent by hand (token after `#`, only its hash stored); issuing one follows the no-escalation rule; the member's own page is read-only; sign-in with the member code; menu by role, checks in the services; 12-character passwords; link rules in the database | See [06-decisions.md](06-decisions.md) | An email service now (none set up yet; can be added without changing the rules) |
 | D35–D44 | Increment 4 in four parts; profile sections by sensitivity class; health on its own audited page, written by the health officer only; the member sees their personal sections, not restricted or health data; the audit log names changed fields, never values; wrong entries removed (kept, with a reason) by troop-level registry staff; one current address; phones typed + E.164; editable reference lists without an invented ranking; "not provided" is never "no" | See [06-decisions.md](06-decisions.md) | Before/after values in the audit log (would show personal and health data to audit readers) |
+| D61–D68 | A versioned configuration (draft, preview, validation, impact, publication; published versions frozen); version 1 = 4c's rules; core fields change only their required rule and explicit answers; custom fields with fixed key, type, section and floor; health pinned; access rules only narrow; conditions evaluated by the server, never revealing a more sensitive answer; completion and verification follow the published version | See [06-decisions.md](06-decisions.md) | Rendering every page from the configuration now (would rewrite the core pages and their domain rules); a JSON blob per member (no typing, no integrity) |
 | D55–D60 | Completion computed from the form's required fields; explicit "unknown / not applicable" answers, never "N.A." values; nine verified sections (health apart); four eyes on the section's last editor and no review of a changed view, both in the database; verified only when every section is; an edit reopens its section; an التحقّق page and a list filter | See [06-decisions.md](06-decisions.md) | A stored "complete" flag (goes stale); four eyes on the file's last editor (too coarse: one edit anywhere would block the whole review) |
 | D45–D54 | Sections 6–8 are general data; the records are the secretariat's (`records.write` for the troop secretary and the registry officer only); each rank its own record (history kept); the stage stays derived from the unit and the current placement is shown, not copied; the previous troop never places anyone; ranks attained, not assigned, with no invented seniority; courses and studies shared by their participants, edited at troop level; one record per wood badge level; current or previous leadership memberships by explicit flag; unticked languages and hobbies kept, hidden; certificates with documents (5) and verification with 4c; removal at troop level; the member sees their scouting sections | See [06-decisions.md](06-decisions.md) | Copying the current unit, stage or appointment into the scouting section (two places to keep in sync) |
 
@@ -156,7 +178,7 @@ Requires a local PostgreSQL (never production; the commands refuse non-local dat
 where it matters).
 
 ```sh
-pnpm test                       # 120 unit tests
+pnpm test                       # 124 unit tests
 TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/rf_app_test pnpm test:integration
                                 # wipes and migrates that *_test database, then runs tests/integration
 npx tsc --noEmit
@@ -175,7 +197,10 @@ covers sections 6–8 (who writes each kind of record, the history of ranks, rec
 removal, shared courses and studies, wood badges, current and previous periods, languages
 and hobbies, the screens, the member's own view, raw-SQL attacks); `verification.int.ts`
 covers completion and four-eyes verification (required fields per class, explicit answers,
-the whole workflow, stale views, shared courses, raw-SQL attacks, the page and list). 91
+the whole workflow, stale views, shared courses, raw-SQL attacks, the page and list);
+`config.int.ts` covers the configurable profile (drafts and frozen versions, core and
+custom fields, validation, impact and publication, custom values with their permissions
+and conditions, access rules, custom sections in verification, raw-SQL attacks). 102
 integration tests in all.
 
 The proposed files (`proposed-schema.prisma`, `proposed-integrity.sql` and its scenarios)
@@ -183,7 +208,8 @@ describe the **whole** registry as approved. The part built so far now lives in
 `prisma/schema.prisma` and the `20261207120000_registry_org_core` and
 `20261207140000_accounts_and_roles`, `20261207160000_account_links`,
 `20261207180000_profile_sections_1_5`, `20261208120000_profile_sections_6_8` and
-`20261208180000_profile_verification` migrations (the proposal's `PasswordToken` became
+`20261208180000_profile_verification` and `20261209120000_profile_configuration`
+migrations (the proposal's `PasswordToken` became
 `AccountLink`), which are authoritative where they differ (see the header of `proposed-schema.prisma`). The proposed
 files are no longer meant to be appended to the current schema; each later increment
 moves its part into a migration, with tests, the same way.

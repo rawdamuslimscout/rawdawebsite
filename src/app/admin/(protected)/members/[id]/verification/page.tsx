@@ -4,7 +4,6 @@ import {
   REGISTRY_STATUS_LABELS,
   RESPONSE_STATE_LABELS,
   REVIEW_DECISION_LABELS,
-  SECTION_LABELS,
   SECTION_STATUS_LABELS,
   formatDateTime,
 } from "@/modules/registry/labels";
@@ -75,7 +74,7 @@ export default async function MemberVerificationPage({ params }: { params: Promi
         return (
           <Section
             key={s.key}
-            title={SECTION_LABELS[s.key]}
+            title={s.label}
             actions={<Badge tone={STATUS_TONE[s.status]}>{SECTION_STATUS_LABELS[s.status]}</Badge>}
             description={
               s.lastEdit

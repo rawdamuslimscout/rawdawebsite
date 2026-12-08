@@ -1,0 +1,260 @@
+import { z } from "zod";
+import type { Prisma, Sensitivity } from "@prisma/client";
+import { evaluate, resolveTarget, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
+import { actorGrants, authorize, type Actor } from "./access";
+import { auditTx, idSchema, inTransaction, parseInput, read as readScreen, type Tx } from "./common";
+import { CORE_CONDITION_SOURCES, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import { fail } from "./errors";
+import { answerOf, FieldValueError, parseFieldValue, shownFields, type StoredValue } from "./field-values";
+import { loadMember, memberTarget } from "./placement";
+
+/**
+ * Custom fields (increment 4d): the troop's own fields, stored in
+ * CustomFieldValue. Reading a field needs its sensitivity's read permission,
+ * changing it the write permission (health: the protected health
+ * permissions); a field with access rules is further limited to those roles,
+ * whose grant must itself cover the member (rules only narrow, 03 §7). A
+ * field is shown only while its conditions hold; the server evaluates them
+ * again and ignores values sent for hidden fields.
+ */
+
+export const CLASS_READ: Record<Sensitivity, Permission> = {
+  GENERAL: "members.read",
+  PERSONAL: "members.personal.read",
+  RESTRICTED: "members.restricted.read",
+  HEALTH: "members.health.read",
+};
+export const CLASS_WRITE: Record<Sensitivity, Permission> = {
+  GENERAL: "members.write",
+  PERSONAL: "members.personal.write",
+  RESTRICTED: "members.restricted.write",
+  HEALTH: "members.health.write",
+};
+
+/** Whether the reader may view / edit this field of this member. */
+export function fieldAccess(grants: Grants, target: ResolvedTarget, field: Pick<ConfigField, "sensitivity" | "accessRules">, access: "VIEW" | "EDIT"): boolean {
+  const through = (permission: Permission, kind: "VIEW" | "EDIT") => {
+    const roles = field.accessRules.filter((r) => r.access === kind).map((r) => r.roleId);
+    const usable = roles.length ? { ...grants, grants: grants.grants.filter((g) => roles.includes(g.roleId)) } : grants;
+    return evaluate(usable, permission, target);
+  };
+  const view = through(CLASS_READ[field.sensitivity], "VIEW");
+  return access === "VIEW" ? view : view && through(CLASS_WRITE[field.sensitivity], "EDIT");
+}
+
+type StoredRow = {
+  fieldId: string;
+  valueText: string | null;
+  valueNumber: Prisma.Decimal | null;
+  valueDate: Date | null;
+  valueDateTime: Date | null;
+  valueAnswer: string | null;
+  options: { option: { key: string } }[];
+};
+
+async function storedValues(db: Tx, memberId: string, fieldIds: string[]) {
+  const rows: StoredRow[] = fieldIds.length
+    ? await db.customFieldValue.findMany({
+        where: { memberId, fieldId: { in: fieldIds } },
+        select: {
+          fieldId: true,
+          valueText: true,
+          valueNumber: true,
+          valueDate: true,
+          valueDateTime: true,
+          valueAnswer: true,
+          options: { select: { option: { select: { key: true } } } },
+        },
+      })
+    : [];
+  return new Map(rows.map((r) => [r.fieldId, { ...r, optionKeys: r.options.map((o) => o.option.key) }]));
+}
+
+/**
+ * The answers every condition may read: custom values, and the core fields
+ * that may be condition sources. Internal: never returned as such.
+ */
+export async function loadAnswers(db: Tx, memberId: string, config: ProfileConfig) {
+  const custom = config.fields.filter((f) => f.source === "CUSTOM");
+  const [stored, core] = await Promise.all([
+    storedValues(db, memberId, custom.map((f) => f.id)),
+    db.member.findUniqueOrThrow({ where: { id: memberId }, select: { gender: true, maritalStatus: true, isEmployed: true } }),
+  ]);
+  const answers = new Map<string, string[]>();
+  for (const f of custom) answers.set(f.key, answerOf(stored.get(f.id) ?? null));
+  answers.set("member.gender", core.gender ? [core.gender] : []);
+  answers.set("member.maritalStatus", core.maritalStatus ? [core.maritalStatus] : []);
+  answers.set("member.isEmployed", [core.isEmployed]);
+  return { answers, stored };
+}
+
+export type CustomFieldView = {
+  key: string;
+  labelAr: string;
+  helpAr: string;
+  dataType: ConfigField["dataType"];
+  displayAs: string | null;
+  isRequired: boolean;
+  isEnabled: boolean;
+  options: { key: string; labelAr: string; isActive: boolean }[];
+  /** The stored value as the form shows it: text, or the selected option keys. */
+  value: string[];
+  canEdit: boolean;
+  limits: { minNumber: string | null; maxNumber: string | null; minLength: number | null; maxLength: number | null };
+};
+
+/**
+ * The custom fields of some sections that the reader may see, with their
+ * values. Hidden by a condition: not listed. `withDisabled` adds the values
+ * kept for fields since disabled (read-only), for the registry's own view.
+ */
+export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string, sectionKeys: readonly string[], options: { withDisabled?: boolean; config?: ProfileConfig } = {}) {
+  const config = options.config ?? (await loadConfig(db, "published"));
+  const target = await resolveTarget(db, memberTarget(memberId));
+  if (!target) fail("MEMBER_NOT_FOUND");
+  const live = new Set(liveFields(config).map((f) => f.key));
+  const { answers, stored } = await loadAnswers(db, memberId, config);
+  const shown = shownFields(liveFields(config), answers);
+  const blocks: Record<string, { fields: CustomFieldView[]; disabled: CustomFieldView[] }> = {};
+  for (const key of sectionKeys) blocks[key] = { fields: [], disabled: [] };
+  for (const field of config.fields) {
+    if (field.source !== "CUSTOM" || !blocks[field.sectionKey] || !fieldAccess(grants, target, field, "VIEW")) continue;
+    const value = answerOf(stored.get(field.id) ?? null);
+    const view: CustomFieldView = {
+      key: field.key,
+      labelAr: field.labelAr,
+      helpAr: field.helpAr,
+      dataType: field.dataType,
+      displayAs: field.displayAs,
+      isRequired: field.isRequired,
+      isEnabled: live.has(field.key),
+      options: field.options.filter((o) => o.isActive || value.includes(o.key)).map((o) => ({ key: o.key, labelAr: o.labelAr, isActive: o.isActive })),
+      value,
+      canEdit: live.has(field.key) && fieldAccess(grants, target, field, "EDIT"),
+      limits: { minNumber: field.minNumber, maxNumber: field.maxNumber, minLength: field.minLength, maxLength: field.maxLength },
+    };
+    if (live.has(field.key)) {
+      if (shown.has(field.key)) blocks[field.sectionKey].fields.push(view);
+    } else if (options.withDisabled && value.length) {
+      blocks[field.sectionKey].disabled.push(view);
+    }
+  }
+  return blocks;
+}
+
+const setInput = z.object({
+  memberId: idSchema,
+  sectionKey: z.string().trim().min(1).max(41),
+  /** Field key → submitted value ("" clears; selects: option keys). */
+  values: z.record(z.string().max(80), z.union([z.string().max(2000), z.array(z.string().max(80)).max(50)])),
+});
+
+/**
+ * Saves the custom fields of one section of a member. Each field needs its
+ * edit access; a field hidden by its conditions (with the values sent
+ * alongside) is ignored; a value that doesn't fit its type is refused with
+ * the field named. Audited by field key, never by value.
+ */
+export async function setCustomFieldValues(actor: Actor, input: z.input<typeof setInput>) {
+  const data = parseInput(setInput, input);
+  return inTransaction(async (tx) => {
+    await loadMember(tx, data.memberId);
+    const grants = await actorGrants(tx, actor);
+    const target = await resolveTarget(tx, memberTarget(data.memberId));
+    if (!target) fail("MEMBER_NOT_FOUND");
+    const config = await loadConfig(tx, "published");
+    const section = config.sections.find((s) => s.key === data.sectionKey && s.isEnabled);
+    if (!section) fail("INVALID_INPUT", { fields: ["sectionKey"] });
+    const fields = liveFields(config).filter((f) => f.source === "CUSTOM" && f.sectionKey === section.key);
+    const submitted = Object.keys(data.values);
+    const unknown = submitted.filter((k) => !fields.some((f) => f.key === k));
+    if (unknown.length) fail("INVALID_INPUT", { fields: unknown });
+    const editable = fields.filter((f) => submitted.includes(f.key));
+    if (!editable.length) return { changed: [] as string[] };
+    if (editable.some((f) => !fieldAccess(grants, target, f, "EDIT"))) fail("FORBIDDEN");
+
+    // Parse first, then decide what is shown with the new answers.
+    const { answers, stored } = await loadAnswers(tx, data.memberId, config);
+    const parsed = new Map<string, StoredValue>();
+    for (const f of editable) {
+      try {
+        parsed.set(f.key, parseFieldValue(f, data.values[f.key], stored.get(f.id)?.optionKeys ?? []));
+      } catch (err) {
+        if (err instanceof FieldValueError) fail("FIELD_VALUE_INVALID", { fields: [err.fieldKey], message: `قيمة غير صالحة في «${f.labelAr}».` });
+        throw err;
+      }
+    }
+    const next = new Map(answers);
+    for (const [key, value] of parsed) {
+      next.set(key, value.column === "options" ? value.value : value.value === null ? [] : [String(value.value instanceof Date ? value.value.toISOString() : value.value)]);
+    }
+    const shown = shownFields(liveFields(config), next);
+
+    const changed: string[] = [];
+    for (const f of editable) {
+      if (!shown.has(f.key)) continue; // hidden by its conditions: its stored value is kept, the submitted one ignored
+      const value = parsed.get(f.key)!;
+      const before = stored.get(f.id) ?? null;
+      const columns = { valueText: null, valueNumber: null, valueDate: null, valueDateTime: null, valueAnswer: null } as Record<string, unknown>;
+      if (value.column !== "options") columns[value.column] = value.value;
+      const row = await tx.customFieldValue.upsert({
+        where: { memberId_fieldId: { memberId: data.memberId, fieldId: f.id } },
+        create: { ...(columns as Prisma.CustomFieldValueUncheckedCreateInput), memberId: data.memberId, fieldId: f.id, updatedById: actor.userId },
+        update: { ...(columns as Prisma.CustomFieldValueUncheckedUpdateInput), updatedById: actor.userId },
+        select: { id: true },
+      });
+      if (value.column === "options") {
+        const wanted = f.options.filter((o) => value.value.includes(o.key)).map((o) => o.id);
+        await tx.customFieldValueOption.deleteMany({ where: { valueId: row.id, optionId: { notIn: wanted } } });
+        for (const optionId of wanted) {
+          await tx.customFieldValueOption.upsert({
+            where: { valueId_optionId: { valueId: row.id, optionId } },
+            create: { valueId: row.id, fieldId: f.id, optionId },
+            update: {},
+          });
+        }
+      }
+      const was = answerOf(before);
+      const now = value.column === "options" ? value.value : answerOf({ ...(columns as Omit<Parameters<typeof answerOf>[0] & object, "optionKeys">), optionKeys: [] });
+      if (JSON.stringify([...was].sort()) !== JSON.stringify([...now].sort())) changed.push(f.key);
+    }
+    if (changed.length) {
+      await auditTx(tx, actor, "member.custom_field.update", { resource: "member", id: data.memberId }, { section: section.key, fields: changed.join(",") });
+    }
+    return { changed };
+  });
+}
+
+/** The condition sources a field may use (for the builder): core sources and custom fields. */
+export const coreConditionSources = () => Object.keys(CORE_CONDITION_SOURCES);
+
+/**
+ * The page of the sections the troop added (increment 4d), and the values
+ * kept for fields since disabled, in every section: each visible to the
+ * reader under the field's own access. Needs members.read on the member.
+ */
+export async function getMemberExtraScreen(actor: Actor, memberId: string) {
+  const id = parseInput(idSchema, memberId);
+  return readScreen(async (db) => {
+    const head = await db.member.findUnique({ where: { id }, select: { id: true, memberCode: true, fullName: true } });
+    if (!head) fail("MEMBER_NOT_FOUND");
+    const grants = await authorizeRead(db, actor, id);
+    const config = await loadConfig(db, "published");
+    const sections = config.sections.filter((s) => s.isEnabled && !s.isCore);
+    // Health values never appear here: they stay on the health page, where reading them is audited.
+    const keys = config.sections.filter((s) => s.key !== "health").map((s) => s.key);
+    const blocks = await loadCustomBlocks(db, grants, id, keys, { withDisabled: true, config });
+    const target = await resolveTarget(db, memberTarget(id));
+    const may = (p: Permission) => !!target && evaluate(grants, p, target);
+    return {
+      member: head,
+      sections: sections.map((s) => ({ key: s.key, labelAr: s.labelAr, descriptionAr: s.descriptionAr, ...blocks[s.key] })).filter((s) => s.fields.length),
+      disabled: config.sections
+        .filter((s) => s.key !== "health" && blocks[s.key]?.disabled.length)
+        .map((s) => ({ key: s.key, labelAr: s.labelAr, fields: blocks[s.key].disabled })),
+      can: { viewProfile: may("members.personal.read") || may("members.restricted.read"), viewHealth: may("members.health.read") },
+    };
+  });
+}
+
+const authorizeRead = (db: Tx, actor: Actor, memberId: string) => authorize(db, actor, "members.read", memberTarget(memberId));

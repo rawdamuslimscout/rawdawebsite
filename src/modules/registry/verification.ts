@@ -1,11 +1,13 @@
 import { z } from "zod";
-import type { Grants, Permission } from "@/modules/access";
-import { allowed, authorize, type Actor } from "./access";
-import { loadCompletion, requiredField, type CompletionItem } from "./completion";
+import { resolveTarget, type Grants, type Permission } from "@/modules/access";
+import { actorGrants, allowed, authorize, type Actor } from "./access";
+import { loadCompletion, responsesOf, type CompletionItem } from "./completion";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
+import { enabledSections, fieldByKey, liveFields, loadConfig, type ProfileConfig } from "./config";
+import { CLASS_WRITE, fieldAccess } from "./custom-fields";
 import { fail } from "./errors";
 import { loadMember, memberTarget } from "./placement";
-import { loadSectionViews, refreshRecordStatus, SECTION_KEYS, type SectionKey } from "./sections";
+import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } from "./sections";
 
 /**
  * Completion and verification (02 §9, question 14). A member's file is sent
@@ -17,8 +19,8 @@ import { loadSectionViews, refreshRecordStatus, SECTION_KEYS, type SectionKey } 
  * answers to required fields need the field's write permission.
  */
 
-/** What reading (and so verifying) each section requires, beyond members.read. */
-const SECTION_READ: Record<SectionKey, Permission[]> = {
+/** What reading (and so verifying) each official section requires, beyond members.read. */
+const SECTION_READ: Record<string, Permission[]> = {
   personal: ["members.personal.read", "members.restricted.read"],
   education: ["members.personal.read"],
   residence: ["members.personal.read"],
@@ -48,10 +50,24 @@ async function abilities(db: Tx, grants: Grants, memberId: string): Promise<Abil
   return { G, P, R, H, verify, write, writeP, writeR };
 }
 
-const readsSection = (a: Abilities, key: SectionKey) =>
-  a.G && SECTION_READ[key].every((p) => (p === "members.personal.read" ? a.P : p === "members.restricted.read" ? a.R : a.H));
+/**
+ * What reading a section requires: the official sections as above; a section
+ * the troop added, the read permission of every class its fields use.
+ */
+function sectionRead(config: ProfileConfig, key: SectionKey): Permission[] {
+  if (SECTION_READ[key]) return SECTION_READ[key];
+  const classes = new Set(liveFields(config).filter((f) => f.sectionKey === key).map((f) => f.sensitivity));
+  return [
+    ...(classes.has("PERSONAL") ? (["members.personal.read"] as const) : []),
+    ...(classes.has("RESTRICTED") ? (["members.restricted.read"] as const) : []),
+    ...(classes.has("HEALTH") ? (["members.health.read"] as const) : []),
+  ];
+}
+const readsSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
+  a.G && sectionRead(config, key).every((p) => (p === "members.personal.read" ? a.P : p === "members.restricted.read" ? a.R : a.H));
 /** A section is shown when its main class is readable (the personal section's restricted part only with R). */
-const seesSection = (a: Abilities, key: SectionKey) => (key === "health" ? a.H : SECTION_READ[key].includes("members.personal.read") ? a.P : true);
+const seesSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
+  key === "health" ? a.H : (SECTION_READ[key] ?? []).includes("members.personal.read") ? a.P : a.G;
 
 // =================================================================== submit
 
@@ -76,7 +92,7 @@ export async function submitForReview(actor: Actor, input: z.input<typeof member
 const reviewInput = z
   .object({
     memberId: idSchema,
-    sectionKey: z.enum(SECTION_KEYS),
+    sectionKey: z.string().trim().refine(isSectionKey),
     decision: z.enum(["VERIFIED", "CHANGES_REQUESTED"]),
     note: textSchema(1000).default(""),
     /** The section's last edit as the reviewer saw it (null: never edited); a later change refuses the review. */
@@ -98,13 +114,16 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
     const member = await loadMember(tx, data.memberId);
     const grants = await authorize(tx, actor, "members.verify", memberTarget(data.memberId));
     const a = await abilities(tx, grants, data.memberId);
-    if (!readsSection(a, data.sectionKey)) fail("FORBIDDEN");
+    const config = await loadConfig(tx, "published");
+    if (!enabledSections(config).some((s) => s.key === data.sectionKey)) fail("INVALID_INPUT", { fields: ["sectionKey"] });
+    if (!readsSection(a, config, data.sectionKey)) fail("FORBIDDEN");
     if (member.registryStatus === "DRAFT" || member.registryStatus === "ARCHIVED") fail("NOT_SUBMITTED");
-    const view = (await loadSectionViews(tx, data.memberId))[data.sectionKey];
+    const view = (await loadSectionViews(tx, data.memberId, [data.sectionKey]))[data.sectionKey];
     if (view.lastEditedById === actor.userId) fail("FOUR_EYES");
     if (data.decision === "VERIFIED") {
-      const missing = (await loadCompletion(tx, data.memberId, { P: a.P, R: a.R })).filter((i) => i.section === data.sectionKey && i.state === "missing");
-      if (missing.length) fail("SECTION_INCOMPLETE");
+      const target = await resolveTarget(tx, memberTarget(data.memberId));
+      const items = await loadCompletion(tx, data.memberId, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config);
+      if (items.some((i) => i.section === data.sectionKey && i.state === "missing")) fail("SECTION_INCOMPLETE");
     }
     await tx.sectionReview.create({
       data: {
@@ -114,6 +133,7 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
         note: data.note,
         reviewerId: actor.userId,
         seenEditAt: data.seenEditAt,
+        schemaVersionId: config.versionId,
       },
     });
     await auditTx(tx, actor, "member.section.review", { resource: "member", id: data.memberId }, { section: data.sectionKey, decision: data.decision });
@@ -132,10 +152,6 @@ const responseInput = z.object({
 });
 const clearInput = z.object({ memberId: idSchema, fieldKey: z.string().trim().min(1).max(60) });
 
-function writePermission(cls: "G" | "P" | "R"): Permission {
-  return cls === "R" ? "members.restricted.write" : cls === "P" ? "members.personal.write" : "members.write";
-}
-
 /**
  * Records that a required field is unknown or doesn't apply, instead of a
  * value ("N.A." is never stored as a value). Needs the field's write
@@ -143,35 +159,46 @@ function writePermission(cls: "G" | "P" | "R"): Permission {
  * answer. Entering a value later clears it. Changing it is an edit of the
  * section (it reopens a verified section).
  */
+/** The field (of the published configuration) and the reader's right to change it. */
+async function responseField(tx: Tx, actor: Actor, memberId: string, key: string) {
+  await loadMember(tx, memberId);
+  const config = await loadConfig(tx, "published");
+  const field = fieldByKey(config, key);
+  if (!field || !liveFields(config).some((f) => f.key === key)) fail("RESPONSE_NOT_ALLOWED");
+  const grants = await actorGrants(tx, actor);
+  await authorize(tx, actor, CLASS_WRITE[field.sensitivity], memberTarget(memberId));
+  const target = await resolveTarget(tx, memberTarget(memberId));
+  if (!target || !fieldAccess(grants, target, field, "EDIT")) fail("FORBIDDEN");
+  return { config, field };
+}
+
 export async function setFieldResponse(actor: Actor, input: z.input<typeof responseInput>) {
   const data = parseInput(responseInput, input);
-  const field = requiredField(data.fieldKey);
-  if (!field || !field.responses.includes(data.state)) fail("RESPONSE_NOT_ALLOWED");
   return inTransaction(async (tx) => {
-    await loadMember(tx, data.memberId);
-    await authorize(tx, actor, writePermission(field.cls), memberTarget(data.memberId));
-    const [item] = (await loadCompletion(tx, data.memberId, { P: field.cls !== "G", R: field.cls === "R" })).filter((i) => i.key === field.key);
-    if (item?.state === "value") fail("FIELD_HAS_VALUE");
+    const { config, field } = await responseField(tx, actor, data.memberId, data.fieldKey);
+    if (!responsesOf(field).includes(data.state)) fail("RESPONSE_NOT_ALLOWED");
+    // The field's state as if it were required: a value, or hidden by its conditions, refuses an explicit answer.
+    const asRequired = { ...config, fields: config.fields.map((f) => (f.key === field.key ? { ...f, isRequired: true } : f)) };
+    const [item] = (await loadCompletion(tx, data.memberId, { P: true, R: true, H: true }, asRequired)).filter((i) => i.key === field.key);
+    if (!item) fail("RESPONSE_NOT_ALLOWED");
+    if (item.state === "value") fail("FIELD_HAS_VALUE");
     const originalValue = data.originalValue?.trim() || null;
     await tx.memberFieldResponse.upsert({
       where: { memberId_fieldKey: { memberId: data.memberId, fieldKey: field.key } },
       create: { memberId: data.memberId, fieldKey: field.key, state: data.state, originalValue, recordedById: actor.userId },
       update: { state: data.state, originalValue, recordedById: actor.userId, recordedAt: new Date() },
     });
-    await auditTx(tx, actor, "member.field_response.set", { resource: "member", id: data.memberId }, { field: field.key, state: data.state, section: field.section });
+    await auditTx(tx, actor, "member.field_response.set", { resource: "member", id: data.memberId }, { field: field.key, state: data.state, section: field.sectionKey });
   });
 }
 
 export async function clearFieldResponse(actor: Actor, input: z.input<typeof clearInput>) {
   const data = parseInput(clearInput, input);
-  const field = requiredField(data.fieldKey);
-  if (!field) fail("RESPONSE_NOT_ALLOWED");
   return inTransaction(async (tx) => {
-    await loadMember(tx, data.memberId);
-    await authorize(tx, actor, writePermission(field.cls), memberTarget(data.memberId));
+    const { field } = await responseField(tx, actor, data.memberId, data.fieldKey);
     const removed = await tx.memberFieldResponse.deleteMany({ where: { memberId: data.memberId, fieldKey: field.key } });
     if (removed.count) {
-      await auditTx(tx, actor, "member.field_response.clear", { resource: "member", id: data.memberId }, { field: field.key, section: field.section });
+      await auditTx(tx, actor, "member.field_response.clear", { resource: "member", id: data.memberId }, { field: field.key, section: field.sectionKey });
     }
   });
 }
@@ -191,11 +218,14 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
     if (!head) fail("MEMBER_NOT_FOUND");
     const grants = await authorize(db, actor, "members.read", memberTarget(id));
     const a = await abilities(db, grants, id);
+    const config = await loadConfig(db, "published");
+    const target = await resolveTarget(db, memberTarget(id));
+    const visible = enabledSections(config).filter((s) => seesSection(a, config, s.key));
     const [views, completion, reviews] = await Promise.all([
-      loadSectionViews(db, id),
-      loadCompletion(db, id, { P: a.P, R: a.R }),
+      loadSectionViews(db, id, visible.map((s) => s.key)),
+      loadCompletion(db, id, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config),
       db.sectionReview.findMany({
-        where: { memberId: id, sectionKey: { in: SECTION_KEYS.filter((k) => seesSection(a, k)) } },
+        where: { memberId: id, sectionKey: { in: visible.map((s) => s.key) } },
         orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
         take: 200,
       }),
@@ -207,13 +237,16 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
       (await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]),
     );
     const submitted = head.registryStatus !== "DRAFT" && head.registryStatus !== "ARCHIVED";
-    const canRespond = (item: CompletionItem) => item.responses.length > 0 && (item.cls === "R" ? a.writeR : item.cls === "P" ? a.writeP : false);
+    const canRespond = (item: CompletionItem) => {
+      const field = fieldByKey(config, item.key);
+      return item.responses.length > 0 && !!field && !!target && fieldAccess(grants, target, field, "EDIT");
+    };
 
-    const sections = SECTION_KEYS.filter((k) => seesSection(a, k)).map((key) => {
+    const sections = visible.map(({ key, labelAr }) => {
       const view = views[key];
       const items = completion.filter((i) => i.section === key);
       const missing = items.filter((i) => i.state === "missing");
-      const mayReview = a.verify && readsSection(a, key);
+      const mayReview = a.verify && readsSection(a, config, key);
       const blocked = !mayReview
         ? null
         : !submitted
@@ -223,6 +256,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
             : null;
       return {
         key,
+        label: labelAr,
         status: view.status,
         lastEdit: view.lastEditedAt ? { at: view.lastEditedAt, by: (view.lastEditedById && names.get(view.lastEditedById)) ?? null } : null,
         /** Sent back with the review, so a change made meanwhile refuses it. */

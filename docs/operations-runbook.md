@@ -533,6 +533,70 @@ fixed `search_path`. Production has no account with «أمين سرّ الفوج
 section, and therefore a whole file, can't be verified until one is granted. The
 signed-in part of step 5 is for the system administrator to do.
 
+### Applying increment 4d: the configurable profile
+
+Migration `20261209120000_profile_configuration` is additive for the data: 11 new tables
+(the versioned configuration and the custom fields' values), 6 enums, 1 nullable column
+on `SectionReview` (`schemaVersionId`), 10 guard functions. Seeded: version 1, published,
+with the nine sections and 38 core fields carrying exactly increment 4c's required fields
+and explicit answers, so completion and verification don't change at deploy. Two rules of
+increment 4c become stricter or equivalent: the section keys of `SectionState` /
+`SectionReview` and the field keys of `MemberFieldResponse` become foreign keys to the
+configuration, and `rf_member_verified_guard()` checks the enabled sections of the
+published configuration (version 1: the same nine). The running release ignores the new
+tables, but **the new release needs them** (it reads members, but fails to save a change
+without them, and the failed change leaves nothing behind), so **apply the migration
+first, then deploy right away**, as before.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration.
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; the 11 new tables have RLS enabled.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, as the system administrator: **استمارة الملف** shows version 1 and its 38
+   core fields; «بدء مسودّة جديدة», add a field to a section, preview it, open «مراجعة
+   المسودّة ونشرها» (no problem, the impact on the members) and publish, or cancel the
+   draft. On a member's page the field appears in its section. The public pages answer
+   200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It ignores the new tables;
+  versions and custom values stay for the next deploy.
+- **Database:** the steps are in the header of the migration (in one transaction: the
+  new foreign keys and the `SectionReview` column, then increment 4c's CHECKs and the
+  previous function body back, then the 11 tables, the functions, the 6 enums, then the
+  `_prisma_migrations` row). Roll the code back first. Possible only while no section of
+  the troop's own is referred to by a review or a last editor; versions and custom values
+  are lost, so once they exist, fix forward instead.
+
+Rehearsal, 2026-12-09, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 4c), with two members, last
+editors, an explicit answer and a review added first, so that the new foreign keys met
+existing rows. The first apply showed one `rf_*` function without its fixed
+`search_path`: `CREATE OR REPLACE` had reset it. The migration and the rollback now pin
+it again, an integration test checks every `rf_*` function, and the rollback, as written,
+returned that copy exactly to its state before (every table identical, schema equal to
+increment 4c's). Run before the migration, the new release read a member but failed to
+save a change, which left nothing behind: hence the order above. Applying the corrected
+migration left every existing table identical on its existing columns apart from
+`_prisma_migrations`, with no drift, RLS on all 85 tables, 74 `rf_*` triggers and every
+`rf_*` function with a fixed `search_path`; the existing explicit answer and review kept
+working through the configuration. Through the new code on that copy, the existing
+administrator opened the builder, made a draft with a required select field and its
+option, was refused renaming a core field, saw the impact (2 members newly incomplete, 1
+verified section now incomplete), published, set a member's value, and the section it
+belongs to went back to review. The rollback worked at the first attempt and left only
+the code run's own writes (audit entries, the members and last editors it changed);
+rolling back again gave the same tables, re-applying the same configuration. The copy
+was deleted afterwards. Separately, the built app ran locally on sample data: the builder,
+its preview and its publish page as the system administrator; refused to the registry
+officer and the unit administrator; the custom fields on the scouting page, the new
+section on «معلومات إضافية» and in verification; refused changes (a core field renamed, a
+role without `members.write`, a value outside the options) came back with their Arabic
+message.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

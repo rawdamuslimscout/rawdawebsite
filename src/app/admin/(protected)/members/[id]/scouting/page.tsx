@@ -12,6 +12,7 @@ import {
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { Check, DateInput, Entry, EnumSelect, NotesInput, OptionSelect, TextField, type Option } from "../../../_registry/profile-fields";
+import { CustomFieldsBlock } from "../../../_registry/custom-fields-block";
 import {
   courseFacts,
   degreeFacts,
@@ -100,7 +101,7 @@ const sharedLabel = (o: { name: string; location: string | null; startDate: Date
 export default async function MemberScoutingPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, placement, sections: s, options, can } = await load(() => getMemberScoutingScreen(actor, id));
+  const { member, placement, sections: s, options, can, custom } = await load(() => getMemberScoutingScreen(actor, id));
   const m = member.id;
   const leadershipAppointments = placement.appointments.filter((a) => a.category === "LEADERSHIP");
   const adminAppointments = placement.appointments.filter((a) => a.category === "ADMINISTRATIVE");
@@ -129,6 +130,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
 
       <Section title="الانتساب" description="التاريخان منفصلان كما في الاستمارة. الفوج السابق مرجع تاريخي فقط، ولا ينقل العضو إلى أيّ وحدة.">
         <Facts items={scoutingDetailsFacts(s.details)} />
+        <CustomFieldsBlock memberId={m} sectionKey="scouting" fields={custom.scouting.fields} />
         {can.editDetails && (
           <Add label="تعديل">
             <ActionForm action={updateScoutingDetailsAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -311,6 +313,12 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
       </Section>
 
       <Part title="معلومات قيادية" />
+
+      {custom.leadership.fields.length > 0 && (
+        <Section title="معلومات قيادية إضافية">
+          <CustomFieldsBlock memberId={m} sectionKey="leadership" fields={custom.leadership.fields} />
+        </Section>
+      )}
 
       <Section title="العضوية في الهيئات القيادية" description="العضوية الحالية والسابقة. «لا يوجد» يعني ألّا يُسجَّل شيء.">
         <List empty="لا توجد عضوية مسجّلة.">
@@ -500,6 +508,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
             </Disclosure>
           </div>
         )}
+        <CustomFieldsBlock memberId={m} sectionKey="general" fields={custom.general.fields} />
       </Section>
     </div>
   );

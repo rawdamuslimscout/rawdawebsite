@@ -33,7 +33,8 @@ test("each change of a member's file maps to its section; reads, statuses and pl
     ["member.languages.update", {}, ["general"]],
     ["member.hobbies.update", {}, ["general"]],
     ["member.field_response.set", { section: "personal" }, ["personal"]],
-    ["member.field_response.clear", { section: "nonsense" }, []],
+    ["member.field_response.clear", { section: "Not a key!" }, []],
+    ["member.custom_field.update", { section: "custom_1", fields: "custom.size" }, ["custom_1"]],
     // Not edits of a section.
     ["member.health.read", {}, []],
     ["member.status", {}, []],

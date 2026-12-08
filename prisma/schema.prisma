@@ -546,6 +546,7 @@ model Member {
   fieldResponses         MemberFieldResponse[]
   sectionStates          SectionState[]
   sectionReviews         SectionReview[]
+  customValues           CustomFieldValue[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -1437,9 +1438,10 @@ enum ReviewDecision {
 /// Entering a value clears the row; who recorded it is kept in the audit log.
 model MemberFieldResponse {
   memberId      String
-  member        Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  /// e.g. "member.email", "family.fatherPhone"
+  member        Member          @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// e.g. "member.email", "family.fatherPhone": a field of the configuration (increment 4d).
   fieldKey      String
+  field         FieldDefinition @relation(fields: [fieldKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
   state         ResponseState
   /// The original text, e.g. "N.A." from an imported sheet, kept for traceability.
   originalValue String?
@@ -1454,9 +1456,10 @@ model MemberFieldResponse {
 /// reads it. Never deleted.
 model SectionState {
   memberId       String
-  member         Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  /// personal | education | residence | employment | health | emergency | scouting | leadership | general
+  member         Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// A section of the configuration: the nine official ones, or one the troop added (increment 4d).
   sectionKey     String
+  section        ProfileSection @relation(fields: [sectionKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
   lastEditedById String?
   lastEditedAt   DateTime
 
@@ -1470,6 +1473,10 @@ model SectionReview {
   memberId   String
   member     Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
   sectionKey String
+  section    ProfileSection @relation(fields: [sectionKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  /// The published configuration the section was reviewed against (increment 4d).
+  schemaVersionId String?
+  schemaVersion   ProfileSchemaVersion? @relation(fields: [schemaVersionId], references: [id], onDelete: Restrict)
   decision   ReviewDecision
   /// Required when changes are requested: what to correct.
   note       String         @default("")
@@ -1480,6 +1487,256 @@ model SectionReview {
   seenEditAt DateTime?
 
   @@index([memberId, sectionKey, reviewedAt])
+}
+
+// =====================================================================
+// Configurable profile (increment 4d; 03-form-builder.md). A versioned
+// configuration: a DRAFT is edited, validated and published; published
+// versions are frozen. Core fields (bound to the registry's own columns and
+// records) only change what 03 allows; custom fields are created here and
+// stored in CustomFieldValue. Stable keys: values never depend on a version.
+// Rules in the migration's SQL.
+// =====================================================================
+
+enum SchemaVersionStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum FieldSource {
+  CORE /// the registry's own column or records; type, section and sensitivity are fixed
+  CUSTOM /// created in the builder; stored in CustomFieldValue
+}
+
+enum FieldDataType {
+  TEXT
+  LONG_TEXT
+  INTEGER
+  DECIMAL
+  DATE
+  DATETIME
+  PHONE
+  EMAIL
+  URL
+  ANSWER /// yes / no / unknown / not provided
+  SINGLE_SELECT
+  MULTI_SELECT
+  RECORDS /// core only: a multi-row section, complete with at least one entry
+}
+
+/// The sensitivity classes of 02 §6: G, P, R, H.
+enum Sensitivity {
+  GENERAL
+  PERSONAL
+  RESTRICTED
+  HEALTH
+}
+
+enum ConditionOperator {
+  EQUALS
+  NOT_EQUALS
+  IN
+  IS_ANSWERED
+  IS_YES
+  IS_NO
+}
+
+enum FieldAccess {
+  VIEW
+  EDIT
+}
+
+/// One configuration snapshot. At most one DRAFT and one PUBLISHED (database).
+model ProfileSchemaVersion {
+  id            String              @id @default(cuid())
+  number        Int                 @unique
+  status        SchemaVersionStatus @default(DRAFT)
+  notes         String              @default("")
+  createdById   String?
+  createdAt     DateTime            @default(now())
+  publishedById String?
+  publishedAt   DateTime?
+  sections      SectionVersion[]
+  fields        FieldVersion[]
+  options       OptionVersion[]
+  conditions    FieldCondition[]
+  accessRules   FieldAccessRule[]
+  reviews       SectionReview[]
+}
+
+/// Stable identity of a section. The nine official ones are core; never deleted.
+model ProfileSection {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  isCore      Boolean          @default(false)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  versions    SectionVersion[]
+  fields      FieldDefinition[]
+  states      SectionState[]
+  reviews     SectionReview[]
+}
+
+model SectionVersion {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  sectionId       String
+  section         ProfileSection       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  labelAr         String
+  labelEn         String?
+  descriptionAr   String               @default("")
+  order           Int                  @default(0)
+  isEnabled       Boolean              @default(true)
+
+  @@unique([schemaVersionId, sectionId])
+}
+
+/// Stable identity of a field: key, source, type, section and sensitivity floor never change.
+model FieldDefinition {
+  id               String              @id @default(cuid())
+  key              String              @unique
+  source           FieldSource
+  dataType         FieldDataType
+  sectionId        String
+  section          ProfileSection      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  /// Minimum sensitivity: a field can be raised above it, never lowered below.
+  sensitivityFloor Sensitivity
+  /// Required by the domain (e.g. the full name): can't be made optional.
+  lockedRequired   Boolean             @default(false)
+  createdById      String?
+  createdAt        DateTime            @default(now())
+  versions         FieldVersion[]
+  options          FieldOption[]
+  values           CustomFieldValue[]
+  conditions       FieldCondition[]    @relation("ConditionTarget")
+  dependents       FieldCondition[]    @relation("ConditionSource")
+  accessRules      FieldAccessRule[]
+  responses        MemberFieldResponse[]
+
+  @@unique([id, source]) /// target of CustomFieldValue's "custom fields only" foreign key
+}
+
+model FieldVersion {
+  id                 String               @id @default(cuid())
+  schemaVersionId    String
+  schemaVersion      ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId            String
+  field              FieldDefinition      @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  labelAr            String
+  labelEn            String?
+  helpAr             String               @default("")
+  order              Int                  @default(0)
+  isEnabled          Boolean              @default(true)
+  isRequired         Boolean              @default(false)
+  /// Whether an explicit "unknown" / "not applicable" answer satisfies "required".
+  allowUnknown       Boolean              @default(false)
+  allowNotApplicable Boolean              @default(false)
+  /// Selects: "select" (list) or "radio" / "checkboxes".
+  displayAs          String?
+  minNumber          Decimal?
+  maxNumber          Decimal?
+  minLength          Int?
+  maxLength          Int?
+  sensitivity        Sensitivity
+  isExportable       Boolean              @default(true)
+
+  @@unique([schemaVersionId, fieldId])
+}
+
+/// Stable identity of a select option: never deleted, key never changes.
+model FieldOption {
+  id        String                   @id @default(cuid())
+  fieldId   String
+  field     FieldDefinition          @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  key       String
+  createdAt DateTime                 @default(now())
+  versions  OptionVersion[]
+  selected  CustomFieldValueOption[]
+
+  @@unique([fieldId, key])
+  @@unique([id, fieldId])
+}
+
+model OptionVersion {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  optionId        String
+  option          FieldOption          @relation(fields: [optionId], references: [id], onDelete: Restrict)
+  labelAr         String
+  labelEn         String?
+  order           Int                  @default(0)
+  isActive        Boolean              @default(true)
+
+  @@unique([schemaVersionId, optionId])
+}
+
+/// Show `field` only when ALL its conditions hold (03 §5). `values` holds option keys
+/// (or a core field's enum values) for EQUALS / NOT_EQUALS / IN.
+model FieldCondition {
+  id               String               @id @default(cuid())
+  schemaVersionId  String
+  schemaVersion    ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId          String
+  field            FieldDefinition      @relation("ConditionTarget", fields: [fieldId], references: [id], onDelete: Restrict)
+  dependsOnFieldId String
+  dependsOn        FieldDefinition      @relation("ConditionSource", fields: [dependsOnFieldId], references: [id], onDelete: Restrict)
+  operator         ConditionOperator
+  values           String[]
+
+  @@index([schemaVersionId, fieldId])
+}
+
+/// Optional allow-list per field: with rules, only these roles may view / edit it, on
+/// top of (never instead of) the permission its sensitivity requires.
+model FieldAccessRule {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  fieldId         String
+  field           FieldDefinition      @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  roleId          String
+  role            Role                 @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  access          FieldAccess
+
+  @@unique([schemaVersionId, fieldId, roleId, access])
+}
+
+/// A member's value of a custom field: one typed column at most (database), the one
+/// its type uses; selects through CustomFieldValueOption. Never deleted (cleared instead).
+model CustomFieldValue {
+  id            String                   @id @default(cuid())
+  memberId      String
+  member        Member                   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fieldId       String
+  fieldSource   FieldSource              @default(CUSTOM) /// CHECK = CUSTOM: core fields live in their own columns
+  field         FieldDefinition          @relation(fields: [fieldId, fieldSource], references: [id, source], onDelete: Restrict, onUpdate: Restrict)
+  valueText     String?
+  valueNumber   Decimal?
+  valueDate     DateTime?                @db.Date
+  valueDateTime DateTime?
+  valueAnswer   Answer?
+  updatedById   String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  options       CustomFieldValueOption[]
+
+  @@unique([memberId, fieldId])
+  @@unique([id, fieldId])
+  @@index([fieldId])
+}
+
+/// A selected option; the option belongs to the value's own field (composite foreign keys).
+model CustomFieldValueOption {
+  valueId  String
+  fieldId  String
+  value    CustomFieldValue @relation(fields: [valueId, fieldId], references: [id, fieldId], onDelete: Cascade, onUpdate: Restrict)
+  optionId String
+  option   FieldOption      @relation(fields: [optionId, fieldId], references: [id, fieldId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([valueId, optionId])
 }
 
 // ---------------------------------------------------------------
@@ -1564,6 +1821,7 @@ model Role {
   scopeTypes  ScopeType[]
   permissions RolePermission[]
   assignments RoleAssignment[]
+  fieldRules  FieldAccessRule[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 }

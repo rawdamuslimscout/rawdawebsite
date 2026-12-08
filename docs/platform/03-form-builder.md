@@ -1,7 +1,11 @@
 # 03 — Configurable profile (form builder): design for approval
 
-**Status: proposed, not migrated.** It ships in Phase 7, after the fixed eight-section
-registry works, because a form builder is only safe once the data it configures is.
+**Status: approved 2026-12-07; first version built in increment 4d** (migration
+`20261209120000_profile_configuration`, decisions D61–D68 in [06](06-decisions.md)). Built
+as below, except: core fields change only their required rule, accepted explicit answers
+and help (§1's relabel / reorder / hide come later); a field's section is fixed at
+creation; file fields, the conversion wizard (§6) and exports wait for documents and
+exports; English labels are stored, not yet shown.
 Models: the "Configurable profile" block of [proposed-schema.prisma](proposed-schema.prisma)
 (validated together with the rest).
 

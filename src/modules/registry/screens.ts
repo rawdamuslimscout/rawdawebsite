@@ -76,6 +76,7 @@ export async function getWorkspace(actor: Actor) {
         users: holdsAt(grants, "users.manage", ORGANIZATION),
         roles: holdsAt(grants, "users.manage", ORGANIZATION) || holdsAt(grants, "roles.manage", ORGANIZATION),
         site: holdsAt(grants, "site.content", ORGANIZATION),
+        profileConfig: holdsAt(grants, "profile-config.edit", ORGANIZATION) || holdsAt(grants, "profile-config.publish", ORGANIZATION),
       },
     };
   });

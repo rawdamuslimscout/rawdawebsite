@@ -1,15 +1,18 @@
 import type { RegistryStatus, ReviewDecision } from "@prisma/client";
 import type { Actor } from "./access";
 import type { Tx } from "./common";
+import { CORE_SECTION_KEYS } from "./config";
 
 /**
  * The sections of a member's file that are verified one by one (02 §9): the
- * official form's eight sections, with section 5 split so that health is
- * reviewed only by those who may read it.
+ * enabled sections of the published configuration. Version 1 has the official
+ * form's eight sections, with section 5 split so that health is reviewed only
+ * by those who may read it; the troop may add its own (increment 4d).
  */
-export const SECTION_KEYS = ["personal", "education", "residence", "employment", "health", "emergency", "scouting", "leadership", "general"] as const;
-export type SectionKey = (typeof SECTION_KEYS)[number];
-export const isSectionKey = (value: unknown): value is SectionKey => typeof value === "string" && (SECTION_KEYS as readonly string[]).includes(value);
+export const SECTION_KEYS = CORE_SECTION_KEYS;
+/** A section key: one of the nine official ones, or one the troop added. */
+export type SectionKey = string;
+export const isSectionKey = (value: unknown): value is SectionKey => typeof value === "string" && /^[a-z][a-z0-9_]{1,40}$/.test(value);
 
 export type SectionStatus = "PENDING" | ReviewDecision;
 
@@ -56,7 +59,7 @@ export function sectionsOfChange(action: string, meta: Meta): SectionKey[] {
     if (fields.includes("isEmployed")) out.push("employment");
     return out;
   }
-  if (action === "member.field_response.set" || action === "member.field_response.clear") {
+  if (action === "member.field_response.set" || action === "member.field_response.clear" || action === "member.custom_field.update") {
     return isSectionKey(meta.section) ? [meta.section] : [];
   }
   if (EXACT[action]) return EXACT[action];
@@ -100,7 +103,12 @@ export async function recordSectionEdit(tx: Tx, actor: Actor, action: string, ta
     if (!keys.length) return;
     for (const key of keys) await touchSection(tx, target.id, key, actor.userId);
     if (typeof meta.fields === "string" && !action.startsWith("member.field_response.")) {
-      const responseKeys = [...new Set(meta.fields.split(",").flatMap((f) => (RESPONSE_KEY_OF_FIELD[f] ? [RESPONSE_KEY_OF_FIELD[f]] : [])))];
+      // A custom field's audit names its key; a core change names its columns.
+      const fields = meta.fields.split(",").filter(Boolean);
+      const responseKeys =
+        action === "member.custom_field.update"
+          ? fields
+          : [...new Set(fields.flatMap((f) => (RESPONSE_KEY_OF_FIELD[f] ? [RESPONSE_KEY_OF_FIELD[f]] : [])))];
       if (responseKeys.length) await tx.memberFieldResponse.deleteMany({ where: { memberId: target.id, fieldKey: { in: responseKeys } } });
     }
     await refreshRecordStatus(tx, actor, target.id);
@@ -126,18 +134,29 @@ export type SectionView = {
   latest: { decision: ReviewDecision; note: string; reviewerId: string; reviewedAt: Date } | null;
 };
 
+/** The keys of the enabled sections of the published configuration, in order. */
+export async function publishedSectionKeys(db: Tx): Promise<string[]> {
+  const rows = await db.sectionVersion.findMany({
+    where: { isEnabled: true, schemaVersion: { status: "PUBLISHED" } },
+    select: { order: true, section: { select: { key: true } } },
+    orderBy: [{ order: "asc" }],
+  });
+  return rows.map((r) => r.section.key);
+}
+
 /**
  * Each section's state: VERIFIED or CHANGES_REQUESTED while its latest review
  * says so and nothing changed since (the rule the database applies before a
  * file becomes VERIFIED); PENDING otherwise.
  */
-export async function loadSectionViews(db: Tx, memberId: string): Promise<Record<SectionKey, SectionView>> {
-  const [states, reviews] = await Promise.all([
+export async function loadSectionViews(db: Tx, memberId: string, keys?: readonly string[]): Promise<Record<SectionKey, SectionView>> {
+  const [states, reviews, sectionKeys] = await Promise.all([
     db.sectionState.findMany({ where: { memberId } }),
     db.sectionReview.findMany({ where: { memberId }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }),
+    keys ? Promise.resolve([...keys]) : publishedSectionKeys(db),
   ]);
   const out = {} as Record<SectionKey, SectionView>;
-  for (const key of SECTION_KEYS) {
+  for (const key of sectionKeys) {
     const state = states.find((s) => s.sectionKey === key) ?? null;
     const latest = reviews.find((r) => r.sectionKey === key) ?? null;
     const standing = latest && (!state || state.lastEditedAt.getTime() < latest.reviewedAt.getTime());
@@ -154,7 +173,7 @@ export async function loadSectionViews(db: Tx, memberId: string): Promise<Record
 /** The file's status from its sections, once it was sent for review (a draft stays a draft). */
 export function recordStatusOf(current: RegistryStatus, sections: Record<SectionKey, SectionView>): RegistryStatus {
   if (current === "DRAFT" || current === "ARCHIVED") return current;
-  const statuses = SECTION_KEYS.map((k) => sections[k].status);
+  const statuses = Object.values(sections).map((v) => v.status);
   if (statuses.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED";
   return statuses.every((s) => s === "VERIFIED") ? "VERIFIED" : "PENDING_REVIEW";
 }
