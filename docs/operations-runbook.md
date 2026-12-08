@@ -523,6 +523,16 @@ only for restricted readers, none for the member's own account), and the refused
 permission, the section's last editor, an outdated view, a request for changes without a
 note, a restricted answer without its permission) came back with their Arabic message.
 
+**Done on production, 2026-12-08** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-08-before-verification`, as Docker was not running): steps 2–3
+passed, then `main` was deployed. No drift; every existing table's contents identical to
+the snapshot (`_prisma_migrations` +1); the one member still «مسودّة», with its personal
+section's last editor taken from the audit log (its creation) and no review or explicit
+answer yet; 74 tables, RLS on every one; 62 `rf_*` triggers; every `rf_*` function with a
+fixed `search_path`. Production has no account with «أمين سرّ الفوج» yet, so the health
+section, and therefore a whole file, can't be verified until one is granted. The
+signed-in part of step 5 is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

@@ -227,8 +227,8 @@ change if the troop prefers otherwise.
      `20261208120000_profile_sections_6_8` (19 new tables, 4 new nullable `Member`
      columns, reference lists, `records.write` taken from the unit administrator and the
      troop leader). Decisions D45–D54; tests in `tests/integration/scouting.int.ts`.
-   - **4c** completion and four-eyes verification (built 2026-12-08; not yet on
-     production): required fields with explicit "unknown / not applicable" answers,
+   - **4c** completion and four-eyes verification (built; live on production since
+     2026-12-08): required fields with explicit "unknown / not applicable" answers,
      nine sections verified one by one by someone other than their last editor, the
      file's status (draft, pending review, changes requested, verified), the التحقّق
      page and the list filter. Migration `20261208180000_profile_verification` (3 new

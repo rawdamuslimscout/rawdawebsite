@@ -107,8 +107,8 @@ rehearsed on a local restore of the production backup, rollback and re-apply inc
 every existing row unchanged. Decisions D45–D54 in [06-decisions.md](06-decisions.md);
 applying it is in the runbook (§4).
 
-**Registry increment 4c, completion and four-eyes verification (built 2026-12-08; not yet
-on production):** migration `20261208180000_profile_verification` (3 new tables: explicit
+**Registry increment 4c, completion and four-eyes verification (live on production since
+2026-12-08):** migration `20261208180000_profile_verification` (3 new tables: explicit
 "unknown / not applicable" answers, each section's last editor, the review history; the
 last editors filled from the audit log). The official form's required fields are checked
 per section (computed, never stored), each only for readers of its class; a member's file
