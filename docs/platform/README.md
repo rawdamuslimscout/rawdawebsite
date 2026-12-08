@@ -11,7 +11,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [03-form-builder.md](03-form-builder.md) | Configurable profile: core vs custom fields, versioning, publish workflow, conditions, safe type changes | **approved** 2026-12-07 |
 | [04-authorization.md](04-authorization.md) | Permission catalog, scopes, protected health permissions, default roles | **approved** 2026-12-07; built (increments 2 and 3) |
 | [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
-| [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-07 |
+| [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-08 |
 | [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -66,8 +66,7 @@ rehearsed on a local restore of the production backup, rollback and re-apply inc
 every existing row unchanged. Decisions D28–D34 in
 [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Registry increment 4a, profile sections 1–5 (built 2026-12-07; not yet on
-production):** migration `20261207180000_profile_sections_1_5` (11 new tables, 11 new
+**Registry increment 4a, profile sections 1–5 (live on production since 2026-12-07):** migration `20261207180000_profile_sections_1_5` (11 new tables, 11 new
 `Member` columns that are nullable or have a default, the form's reference lists, with
 database rules: no deletion, one current address, E.164 formats, health details only with
 a YES, fixed reference keys). Under each member, a **profile page** (personal and family
@@ -83,8 +82,34 @@ local restore of the production backup, rollback and re-apply included: every ex
 unchanged. Decisions D35–D44 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
 
-**Not built yet:** sections 6–8 (4b), completion and verification (4c), the form builder
-(4d), documents (5), import (6).
+**Registry increment 4b, profile sections 6–8 (built 2026-12-08; not yet on
+production):** migration `20261208120000_profile_sections_6_8` (19 new tables, 4 new
+nullable `Member` columns, the form's lists: previous troops, ranks, degrees, wood badge
+levels, leadership bodies, languages, hobbies), with database rules: no deletion, one
+participation per course or study and member, one record per wood badge level, a badge's
+study belongs to the same member, a participation never moves to another course, fixed
+reference keys. Under each member, a **scouting page** (الملف الكشفي) for every reader of
+the member: the two scouting dates and the previous troop (a historical reference that
+never places anyone), the current unit, stage and appointments shown from the record,
+ranks (attained, not assigned), degrees, courses (shared by their participants), tasks,
+leadership bodies (current and previous), leadership studies and federation studies,
+wood badges, positions outside the troop, languages and hobbies. The records are the
+secretariat's (the troop's answer): `records.write` stays with the troop secretary and the
+registry officer and is taken from the unit administrator and the troop leader (audited);
+dates, troop, languages and hobbies need `members.write`. Each rank is its own record and
+keeps its rank, so the history of ranks is never overwritten; the latest by date is
+marked «الرتبة الأخيرة». Wrong records are removed (kept, with a reason) by troop-level
+staff, who alone edit a shared course or study. The member sees these sections on **حسابي**. Services in
+`src/modules/registry/scouting.ts` and `scouting-screens.ts`. Proven by 14 integration
+tests (who writes what, the history of ranks, records reached by their own id, removal,
+shared courses and studies, wood badges, current and previous periods, languages and
+hobbies, the screens, the member's own view, raw-SQL attacks) and the shipped-roles test; checked as six roles on a local copy of the app;
+rehearsed on a local restore of the production backup, rollback and re-apply included:
+every existing row unchanged. Decisions D45–D54 in [06-decisions.md](06-decisions.md);
+applying it is in the runbook (§4).
+
+**Not built yet:** completion and verification (4c), the form builder (4d), documents
+(5), import (6).
 
 ## Decision log
 
@@ -103,6 +128,7 @@ runbook (§4).
 | D17–D27 | Accounts copied from `Admin` with the same ids; former members at troop level only; the former-unit flag is read-only; unplaced members are troop-only; no escalation; always one system administrator; accounts never deleted; `site.content` for the website pages; `AuditLog.adminId` kept; shipped roles as approved; pinned `search_path` | See [06-decisions.md](06-decisions.md) | — |
 | D28–D34 | One-time password links sent by hand (token after `#`, only its hash stored); issuing one follows the no-escalation rule; the member's own page is read-only; sign-in with the member code; menu by role, checks in the services; 12-character passwords; link rules in the database | See [06-decisions.md](06-decisions.md) | An email service now (none set up yet; can be added without changing the rules) |
 | D35–D44 | Increment 4 in four parts; profile sections by sensitivity class; health on its own audited page, written by the health officer only; the member sees their personal sections, not restricted or health data; the audit log names changed fields, never values; wrong entries removed (kept, with a reason) by troop-level registry staff; one current address; phones typed + E.164; editable reference lists without an invented ranking; "not provided" is never "no" | See [06-decisions.md](06-decisions.md) | Before/after values in the audit log (would show personal and health data to audit readers) |
+| D45–D54 | Sections 6–8 are general data; the records are the secretariat's (`records.write` for the troop secretary and the registry officer only); each rank its own record (history kept); the stage stays derived from the unit and the current placement is shown, not copied; the previous troop never places anyone; ranks attained, not assigned, with no invented seniority; courses and studies shared by their participants, edited at troop level; one record per wood badge level; current or previous leadership memberships by explicit flag; unticked languages and hobbies kept, hidden; certificates with documents (5) and verification with 4c; removal at troop level; the member sees their scouting sections | See [06-decisions.md](06-decisions.md) | Copying the current unit, stage or appointment into the scouting section (two places to keep in sync) |
 
 ## Verify the design yourself
 
@@ -124,14 +150,17 @@ scopes, protected health permissions and the account rules; `auth.int.ts` covers
 and session revocation; `portal.int.ts` covers the one-time links, member-code sign-in, the
 member's own page and the screens' read models; `profile.int.ts` covers the profile
 sections and the health page (who reads and writes each class, audited health reads, entries
-reached by their own id, removal, the member's own view, raw-SQL attacks). 71 integration
-tests in all.
+reached by their own id, removal, the member's own view, raw-SQL attacks); `scouting.int.ts`
+covers sections 6–8 (who writes each kind of record, the history of ranks, records reached by their own id,
+removal, shared courses and studies, wood badges, current and previous periods, languages
+and hobbies, the screens, the member's own view, raw-SQL attacks). 85 integration tests in
+all.
 
 The proposed files (`proposed-schema.prisma`, `proposed-integrity.sql` and its scenarios)
 describe the **whole** registry as approved. The part built so far now lives in
 `prisma/schema.prisma` and the `20261207120000_registry_org_core` and
-`20261207140000_accounts_and_roles`, `20261207160000_account_links` and
-`20261207180000_profile_sections_1_5` migrations (the proposal's `PasswordToken` became
+`20261207140000_accounts_and_roles`, `20261207160000_account_links`,
+`20261207180000_profile_sections_1_5` and `20261208120000_profile_sections_6_8` migrations (the proposal's `PasswordToken` became
 `AccountLink`), which are authoritative where they differ (see the header of `proposed-schema.prisma`). The proposed
 files are no longer meant to be appended to the current schema; each later increment
 moves its part into a migration, with tests, the same way.

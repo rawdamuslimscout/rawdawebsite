@@ -257,14 +257,14 @@ authorised health report explicitly needs; retention per **question 10**.
 |---|---|---|---|
 | تاريخ أول انتساب للحركة الكشفية | `Member.firstScoutingDate` | G | Separate from the next one. |
 | تاريخ الانتساب لجمعية الكشاف المسلم | `Member.associationJoinDate` | G | |
-| الفوج السابق / الأصلي (14 options) | `Member.previousTroopId` → `Troop` (+ `previousTroopOther`) | G | Historical reference only: `Troop.orgNodeId` links «فوج روضة الفيحاء» to our structure, but **no unit placement is ever derived** from it. "لم أنتمِ" = `Troop.isNone`; "غير مذكور" = `isOther` + free text. |
-| المرحلة الكشفية الحالية (زهرات، أشبال، مرشدات، كشافة، متقدم إناث/ذكور، دليلات، جوالة، موسيقى، قيادة، أخرى) | `MemberStageRecord` (history; one current) → `StageDefinition` | G | Configurable list with optional gender and optional link to the public stage page. Default suggestion from the unit's stage, never forced (question 4). |
+| الفوج السابق / الأصلي (14 options) | `Member.previousTroopId` → `Troop` (+ `previousTroopOther`) | G | Historical reference only: `Troop.orgNodeId` links «فوج روضة الفيحاء» to our structure, but **no unit placement is ever derived** from it. "لم أنتمِ" = `Troop.isNone`; "غير مذكور" = `isOther` + free text. *Increment 4b: as proposed (06 D47).* |
+| المرحلة الكشفية الحالية (زهرات، أشبال، مرشدات، كشافة، متقدم إناث/ذكور، دليلات، جوالة، موسيقى، قيادة، أخرى) | `MemberStageRecord` (history; one current) → `StageDefinition` | G | Configurable list with optional gender and optional link to the public stage page. Default suggestion from the unit's stage, never forced (question 4). *Increment 4b: question 4 answered "derived from the unit": no stage record is stored; the scouting page shows the unit's stage (06 D46).* |
 | المجموعة / الوحدة الحالية | `UnitMembership` + `GroupMembership` | G | The placement model of §1. |
-| الرتبة الأخيرة المكرّس بها رسميًا (6 levels) | `RankRecord` → `Rank` (+ stage, date, certification ref, document, verification) | G | Attained, not assigned; the current rank is the latest record. |
+| الرتبة الأخيرة المكرّس بها رسميًا (6 levels) | `RankRecord` → `Rank` (+ stage, date, certification ref, document, verification) | G | Attained, not assigned; the current rank is the latest record. *Increment 4b: each rank its own record, which keeps its rank (database): the history is never overwritten; the latest by date is «الرتبة الأخيرة» (confirmed by the troop); verification with 4c, the document with increment 5 (06 D48, D52).* |
 | المهمة الكشفية القيادية الحالية (9 options) | `OfficialAssignment` with a `LEADERSHIP` `Position` | G | No separate text field. Position levels in §5 table, to confirm. |
 | مهمة إدارية (أمين سر فوج، أمين تجهيزات فرقة، أمين صندوق، …) | troop-internal: `OfficialAssignment` with an `ADMINISTRATIVE` `Position`; commissionate-level (e.g. «أمين العلاقات العامة في مجلس المفوضية»): `ExternalPosition` | G | Same lifecycle and history as leadership assignments. |
-| الدرجات الكشفية مع المرحلة وتاريخ البراءة | `DegreeRecord` → `DegreeType` (ناعم الظفر، نجم أول، نجم ثاني، المبتدئ، الثانية، الأولى، إعداد، تدريب، خدمة عامة) | G | Multiple per member; certificate ref, issuer, document, verification. |
-| الدورات (فوج / مفوضية / مفوضية عامة) | `ScoutingCourse` (reusable: one row per course run) + `CourseParticipation` | G | "Who attended the same course" is one query. |
+| الدرجات الكشفية مع المرحلة وتاريخ البراءة | `DegreeRecord` → `DegreeType` (ناعم الظفر، نجم أول، نجم ثاني، المبتدئ، الثانية، الأولى، إعداد، تدريب، خدمة عامة) | G | Multiple per member; certificate ref, issuer, document, verification. *Increment 4b: `DegreeType` has no stage (the form doesn't say which degree belongs to which stage); the record has its own stage (06 D48).* |
+| الدورات (فوج / مفوضية / مفوضية عامة) | `ScoutingCourse` (reusable: one row per course run) + `CourseParticipation` | G | "Who attended the same course" is one query. *Increment 4b: as proposed, plus a certificate reference; levels فوج / مفوضية / مفوضية عامة / غير ذلك; course details edited at troop level only (06 D49).* |
 | شهادات الدراسات والدرجات (PDF) | `MemberDocument` (SCOUTING_DEGREE, LEADERSHIP_DEGREE, TRAINING_CERTIFICATE, STUDY_CERTIFICATE, OTHER_OFFICIAL), linked from the record it proves | P (CONFIDENTIAL) | Several allowed; verification per document. |
 | المهام التي كُلّفت بها | `ScoutingTask` | G | Never overwritten; later linkable to activities. |
 | هل أنت ناشط كشفيًا حاليًا؟ | `Member.activityStatus` + `ActivityStatusChange` (append-only) | G | Does not affect account access or memberships. |
@@ -280,12 +280,21 @@ authorised health report explicitly needs; retention per **question 10**.
 | الشارات الخشبية (multi; 6 levels + "لا أملك") | `WoodBadgeQualification` → `WoodBadgeLevel` (+ date, issuer, related study, document, verification) | G | One row per level held; "لا أملك" = no row. |
 | مناصب سابقة في المفوضية | `ExternalPosition` (title, level, dates, appointing authority, description, document) | G | |
 
+*Increment 4b:* leadership bodies carry no level and no link to our council node (the
+form gives neither); memberships add a scope (e.g. مفوضية الشمال); wood badges may name
+one of the same member's studies (composite foreign key); `ExternalPosition` also holds
+commissionate-level administrative roles of section 6 (06 D46, D50).
+
 ### Section 8 — معلومات عامة
 
 | Form field | Stored in | Class |
 |---|---|---|
 | اللغات (العربية، الإنكليزية، الفرنسية، أخرى) | `MemberLanguage` → `Language` (+ `customName` for other; optional proficiency, not required) | G |
 | الهوايات (12 examples + أخرى) | `MemberHobby` → `Hobby` or `customName`, + notes | G |
+
+*Increment 4b:* "other" languages and hobbies are stored by name (`customName`, no list
+entry); proficiency is not stored (the form doesn't ask); each hobby may carry a note;
+unticking keeps the row, marked removed (06 D51).
 
 ### Reference data seeded from the form
 
@@ -387,7 +396,7 @@ the unit leader (own unit) and the troop secretary read health data and emergenc
 |---|---|---|
 | Placement periods: unit membership, group membership, official assignment | Start/end dates + who/when; **never deleted**; an ended period can't be reopened or re-pointed; corrections are new records with a reason | partial unique indexes + triggers `rf_*_guard`, `rf_history_guard` ([SQL](proposed-integrity.sql)) |
 | Status (membership, scouting activity) | Current value on `Member` + insert-only history row, same transaction | service + `rf_append_only` |
-| Multi-row sections (addresses, education, employment, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, external positions, tasks) | New facts add rows; "current" is a flag or derived; typo corrections allowed with audit before/after; removal only by the registry officer with a mandatory reason, the full row snapshot kept in the audit log. *Increment 4a: the removed row itself is kept, frozen, with who/when/why; the audit log names changed fields, not values (06 D39, D40).* | service + audit |
+| Multi-row sections (addresses, education, employment, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, external positions, tasks) | New facts add rows; "current" is a flag or derived; typo corrections allowed with audit before/after; removal only by the registry officer with a mandatory reason, the full row snapshot kept in the audit log. *Increment 4a: the removed row itself is kept, frozen, with who/when/why; the audit log names changed fields, not values (06 D39, D40). Increment 4b: the same for the scouting records, removed with `records.write` for the whole troop (06 D53).* | service + audit |
 | Single values (name, phone, …) | Overwritten; the structured audit entry keeps before/after | audit |
 | Health values | Overwritten; the audit records *which* health fields changed, **not their values** (no medical data copied into the log) | audit |
 | Audit log | Append-only, written in the same transaction as the change; actor, action, entity type/id, before/after (changed fields only), reason, IP | `rf_append_only` on `AuditLog` |

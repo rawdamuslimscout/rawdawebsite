@@ -19,6 +19,7 @@ import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
 import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
+import { loadScoutingSections } from "./scouting-screens";
 import { loadUnit, positionTitle, unitTerm } from "./structure";
 
 /**
@@ -123,6 +124,7 @@ export async function getMyAccount(actor: Actor) {
       record = {
         member: full.member,
         profile: await loadPersonalSections(db, user.memberId, false),
+        scouting: await loadScoutingSections(db, user.memberId, false),
         current: {
           unit: full.current.unit && { title: full.current.unit.unitTitle, stage: full.current.unit.stage, since: full.current.unit.startDate },
           groups: full.current.groups.map((g) => ({ name: g.groupName, since: g.startDate })),

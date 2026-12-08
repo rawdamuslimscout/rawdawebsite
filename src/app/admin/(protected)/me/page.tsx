@@ -9,6 +9,18 @@ import {
 } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
 import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../_registry/profile-facts";
+import {
+  courseFacts,
+  degreeFacts,
+  externalPositionFacts,
+  leadershipFacts,
+  namesOf,
+  rankFacts,
+  scoutingDetailsFacts,
+  studyFacts,
+  taskFacts,
+  woodBadgeFacts,
+} from "../_registry/scouting-facts";
 import { Badge, Empty, Facts, PageHeader, Section, Table } from "../_registry/ui";
 import ChangePasswordForm from "./ChangePasswordForm";
 
@@ -128,6 +140,38 @@ export default async function MyAccountPage() {
               </Table>
             )}
           </Section>
+
+          <Section title="ملفّي الكشفي" description="للاطّلاع فقط، كما هو في السجلّ. تُعرض أدناه الأقسام التي فيها بيانات.">
+            <Facts
+              items={[
+                ...scoutingDetailsFacts(record.scouting.details),
+                { label: "اللغات", value: namesOf(record.scouting.languages) },
+                {
+                  label: "الهوايات",
+                  value: record.scouting.hobbies
+                    .map((h) => [h.hobby?.labelAr ?? h.customName, h.notes].filter(Boolean).join(" — "))
+                    .join("، "),
+                },
+              ]}
+            />
+          </Section>
+          <ScoutingList
+            title="رتبي (الأحدث أولًا)"
+            rows={record.scouting.ranks.map((r) => ({ id: r.id, title: r.rank.labelAr, current: r.id === record.scouting.latestRankId, facts: rankFacts(r) }))}
+          />
+          <ScoutingList title="الدرجات الكشفية" rows={record.scouting.degrees.map((d) => ({ id: d.id, title: d.degreeType.labelAr, current: false, facts: degreeFacts(d) }))} />
+          <ScoutingList title="الدورات" rows={record.scouting.courses.map((p) => ({ id: p.id, title: p.course.name, current: false, facts: courseFacts(p) }))} />
+          <ScoutingList title="المهام التي كُلّفت بها" rows={record.scouting.tasks.map((t) => ({ id: t.id, title: t.title, current: false, facts: taskFacts(t) }))} />
+          <ScoutingList
+            title="العضوية في الهيئات القيادية"
+            rows={record.scouting.leadershipMemberships.map((l) => ({ id: l.id, title: l.body.labelAr, current: l.isCurrent, facts: leadershipFacts(l) }))}
+          />
+          <ScoutingList title="الدراسات القيادية" rows={record.scouting.studies.map((p) => ({ id: p.id, title: p.study.name, current: false, facts: studyFacts(p) }))} />
+          <ScoutingList title="الشارات الخشبية" rows={record.scouting.woodBadges.map((w) => ({ id: w.id, title: w.level.labelAr, current: false, facts: woodBadgeFacts(w) }))} />
+          <ScoutingList
+            title="المناصب في المفوضية وخارج الفوج"
+            rows={record.scouting.externalPositions.map((e) => ({ id: e.id, title: e.title, current: e.isCurrent, facts: externalPositionFacts(e) }))}
+          />
         </>
       )}
 
@@ -168,6 +212,11 @@ export default async function MyAccountPage() {
       </Section>
     </div>
   );
+}
+
+/** A scouting list, shown only when it has entries (most members have few of them). */
+function ScoutingList(props: Parameters<typeof ProfileList>[0]) {
+  return props.rows.length ? <ProfileList {...props} /> : null;
 }
 
 /** A read-only list of profile entries (the member's own view: no notes, no removed entries). */

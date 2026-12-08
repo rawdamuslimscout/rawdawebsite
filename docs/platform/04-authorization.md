@@ -134,11 +134,11 @@ can(user, permission, target):
 |---|---|---|
 | مدير النظام (system administrator) | ORGANIZATION | `grantsAll` (all except 🔒) |
 | أمين السجل (registry officer) | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
-| مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, records, documents upload, reports of the unit |
+| مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
 | قائد مجموعة (group leader) | GROUP | members G read, attendance (later) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
 | أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage` |
-| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted; former members, `members.former.manage` |
+| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except `records.write` (the secretariat's, 06 D45); former members, `members.former.manage` |
 | مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
@@ -148,7 +148,9 @@ stay valid) and get the system administrator role; no one loses access at the sw
 
 As shipped (exact lists: the migration, checked by an integration test): the system
 administrator has "all permissions" plus `roles.grant.health`; the troop leader every
-permission except the protected ones; the troop secretary the registry officer's
+permission except the protected ones and `records.write` (since 2026-12-08, migration
+`20261208120000_profile_sections_6_8`: the scouting records are the secretariat's, held by
+the troop secretary and the registry officer only); the troop secretary the registry officer's
 permissions plus `members.health.read`, `members.former.read` and `members.former.manage`;
 the unit leader general and personal read (emergency contacts are personal data),
 `members.health.read`, `positions.manage`, `placement.manage` and `appointments.manage`

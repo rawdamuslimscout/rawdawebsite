@@ -73,12 +73,15 @@ them, then check **Supabase Dashboard → Advisors → Security**. Don't run
 
 Go to **`/admin`** (you are sent to **`/login`** first) and sign in with your
 username (not case-sensitive) or your member code (`RF-1234-5678`), and password. Every
-account has **حسابي** (its roles and, for a member, their own record and personal
-details, read-only; plus a password change); the menu shows the other sections the
-account's roles open:
+account has **حسابي** (its roles and, for a member, their own record, personal details
+and scouting record, read-only; plus a password change); the menu shows the other
+sections the account's roles open:
 
 - **سجلّ الفوج**: members (list, registration, each member's record with statuses,
-  placement, transfers, groups, appointments and history; their profile, الملف الشخصي:
+  placement, transfers, groups, appointments and history; their scouting profile, الملف
+  الكشفي: scouting dates, previous troop, ranks, degrees, courses, tasks, leadership
+  bodies, studies, wood badges, positions outside the troop, languages and hobbies; their
+  profile, الملف الشخصي:
   personal and family details, nationality and civil registry, education, addresses, work,
   emergency contacts; and their health page, الملف الصحي, for the roles allowed to see it,
   every opening logged), units and their groups and positions, principal positions and

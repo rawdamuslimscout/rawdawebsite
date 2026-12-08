@@ -89,6 +89,8 @@ export async function loadMemberRecord(db: Tx, id: string, personal: boolean) {
       id: a.id,
       positionId: a.positionId,
       level: a.level,
+      /** Leadership (المهمة الكشفية القيادية) or administrative (مهمة إدارية). */
+      category: a.position.category,
       title: positionTitle(a.position, unitId ? stageOfUnit.get(unitId) : null),
       groupName: a.groupMembership?.group.name ?? null,
       unitId,

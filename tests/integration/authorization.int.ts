@@ -308,8 +308,10 @@ test("health data: 'all permissions' can't read it; the unit leader (own unit) a
 test("only roles.grant.health confers health permissions, and nobody can grant more than they hold", async () => {
   const target = await createUser(troopLeader, { username: "new-unit-leader", displayName: "قائد جديد" });
   // The troop leader manages accounts and ordinary roles…
-  await grantRole(troopLeader, { userId: target.id, roleId: await roleId("registry_officer"), scopeType: "ORGANIZATION" });
-  // …but not roles that carry health data, nor "all permissions".
+  await grantRole(troopLeader, { userId: target.id, roleId: await roleId("unit_admin"), scopeType: "UNIT", unitId: org.scoutsA.id });
+  // …but not the secretariat's roles: the scouting records (records.write) are theirs, not the troop leader's (2026-12-08)…
+  await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("registry_officer"), scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
+  // …nor roles that carry health data, nor "all permissions".
   await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("unit_leader"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
   await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("troop_secretary"), scopeType: "ORGANIZATION" }), "HEALTH_GRANT_REQUIRED");
   await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("system_admin"), scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
@@ -480,7 +482,12 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   const withProtected = [...roles.values()].filter((r) => r.permissions.some(isProtected)).map((r) => r.key).sort();
   assert.deepEqual(withProtected, ["health_officer", "system_admin", "troop_secretary", "unit_leader"]);
   assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
-  assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p)).sort());
+  // Everything except the protected permissions and the scouting records, which are the secretariat's (2026-12-08).
+  assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && p !== "records.write").sort());
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("records.write")).map((r) => r.key).sort(),
+    ["registry_officer", "troop_secretary"],
+  );
   assert.ok(get("unit_leader").permissions.includes("members.health.read"));
   assert.ok(get("unit_leader").permissions.includes("members.personal.read"), "emergency contacts (question 11)");
   assert.deepEqual(get("unit_leader").scopeTypes, ["UNIT"]);
