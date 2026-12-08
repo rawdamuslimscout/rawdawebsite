@@ -252,7 +252,7 @@ change if the troop prefers otherwise.
      page and the list filter. Migration `20261208180000_profile_verification` (3 new
      tables, last editors filled from the audit log). Decisions D55–D60; tests in
      `tests/integration/verification.int.ts` and `tests/sections.test.ts`.
-   - **4d** the configurable profile (built 2026-12-09; not yet on production): a
+   - **4d** the configurable profile (built; live on production since 2026-12-09): a
      versioned configuration (draft, preview, validation, impact, publication), the
      required rule of core fields, custom sections and fields (12 types, options,
      conditions, access rules, typed values), shown in their sections and on

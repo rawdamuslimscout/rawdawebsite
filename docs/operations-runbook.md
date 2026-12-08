@@ -597,6 +597,15 @@ section on «معلومات إضافية» and in verification; refused changes 
 role without `members.write`, a value outside the options) came back with their Arabic
 message.
 
+**Done on production, 2026-12-09** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-09-before-configuration`, as Docker was not running): steps 2–3
+passed, then `main` was deployed. No drift; every existing table's contents identical to
+the snapshot on their existing columns (`_prisma_migrations` +1); version 1 published
+with 9 sections, 38 core fields, 14 required, the 9 health fields at HEALTH; no custom
+field or value yet; the 4 new foreign keys on increment 4c's tables in place; 85 tables,
+RLS on every one; 74 `rf_*` triggers; every `rf_*` function with a fixed `search_path`.
+The signed-in part of step 5 is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

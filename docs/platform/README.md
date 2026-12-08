@@ -128,8 +128,7 @@ restore of the production backup, rollback and re-apply included: every existing
 unchanged. Decisions D55–D60 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
 
-**Registry increment 4d, the configurable profile (built 2026-12-09; not yet on
-production):** migration `20261209120000_profile_configuration` (11 new tables: the
+**Registry increment 4d, the configurable profile (live on production since 2026-12-09):** migration `20261209120000_profile_configuration` (11 new tables: the
 versioned configuration and the custom fields' typed values; version 1 published with
 increment 4c's rules, so nothing changes at deploy). Under **استمارة الملف** (for
 `profile-config.edit`), the troop edits a draft: whether core fields are required and
