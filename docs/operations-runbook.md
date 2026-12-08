@@ -446,6 +446,20 @@ refused changes (another unit's member or record named by id, a role without the
 permission, a removal or course edit below troop level, a second participation in the
 same course) came back with their Arabic message.
 
+**Done on production, 2026-12-08** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-08-before-scouting`, as Docker was not running): steps 2–3
+passed, then `main` was deployed. No drift; every existing table's contents identical to
+the snapshot on their existing columns except, as intended, `RolePermission` (107 → 105:
+`records.write` now held by the troop secretary and the registry officer only), `Role`
+(the two descriptions), `AuditLog` (+2: that change) and `_prisma_migrations` (+1); the
+one existing member with every new column empty; 71 tables, RLS on every one; the lists
+seeded (14 troops, 6 ranks, 9 degrees, 6 wood badge levels, 6 leadership bodies, 3
+languages, 12 hobbies) and our troop's entry linked to its node; the section tables
+empty; the 7 once-per-member indexes present; 58 `rf_*` triggers; every `rf_*` function
+with a fixed `search_path`. The account holding «عميد الفوج» no longer records ranks and
+courses, and can't grant «أمين السجلّ»; the system administrator can. The signed-in part
+of step 5 is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

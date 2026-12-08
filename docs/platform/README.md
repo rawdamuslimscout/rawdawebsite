@@ -82,8 +82,7 @@ local restore of the production backup, rollback and re-apply included: every ex
 unchanged. Decisions D35–D44 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
 
-**Registry increment 4b, profile sections 6–8 (built 2026-12-08; not yet on
-production):** migration `20261208120000_profile_sections_6_8` (19 new tables, 4 new
+**Registry increment 4b, profile sections 6–8 (live on production since 2026-12-08):** migration `20261208120000_profile_sections_6_8` (19 new tables, 4 new
 nullable `Member` columns, the form's lists: previous troops, ranks, degrees, wood badge
 levels, leadership bodies, languages, hobbies), with database rules: no deletion, one
 participation per course or study and member, one record per wood badge level, a badge's

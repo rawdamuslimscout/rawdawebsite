@@ -206,7 +206,7 @@ the secretariat's work.
      `20261207180000_profile_sections_1_5` (11 new tables, 11 new nullable or defaulted
      `Member` columns, reference lists). Decisions D35–D44; tests in
      `tests/integration/profile.int.ts` and `tests/phone.test.ts`.
-   - **4b** sections 6–8 (built 2026-12-08; not yet on production): the scouting
+   - **4b** sections 6–8 (built; live on production since 2026-12-08): the scouting
      information (two dates, previous troop, ranks, degrees, courses, tasks, with the
      current placement shown from the record), the leadership information (leadership
      bodies, studies by track, wood badges, positions outside the troop) and the general
