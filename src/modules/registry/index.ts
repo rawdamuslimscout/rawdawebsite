@@ -4,15 +4,17 @@
  * scopes (increment 2), passwords by one-time link and the read models of the
  * admin screens (increment 3), profile sections 1–5 (increment 4a) and 6–8
  * (increment 4b), completion and four-eyes verification (increment 4c), the
- * configurable profile (increment 4d), member documents (increment 5a). Server-only: client components import labels from
- * "@/modules/registry/labels" instead.
+ * configurable profile (increment 4d), member documents (increment 5a), file
+ * fields and required documents (increment 5b). Server-only: client
+ * components import labels from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
  * the server), validates its input with zod, authorises against stored data
  * (src/modules/access), and writes its change, history and audit entry in one
  * transaction. The database enforces the same rules again (migrations
  * 20261207120000, 20261207140000, 20261207160000, 20261207180000,
- * 20261208120000, 20261208180000, 20261209120000 and 20261209180000).
+ * 20261208120000, 20261208180000, 20261209120000, 20261209180000,
+ * 20261209210000 and 20261209210100).
  */
 export type { Actor, Permission, Target } from "./access";
 export type { MemberView } from "./views";
@@ -100,6 +102,7 @@ export { submitForReview, reviewSection, setFieldResponse, clearFieldResponse, g
 export { SECTION_KEYS, type SectionKey } from "./sections";
 export {
   startDraft,
+  addMissingCoreFields,
   discardDraft,
   setDraftNotes,
   createSection,

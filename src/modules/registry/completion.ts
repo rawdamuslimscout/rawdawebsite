@@ -3,6 +3,7 @@ import type { Tx } from "./common";
 import { fieldByKey, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
 import { answerOf, shownFields } from "./field-values";
 import { loadAnswers } from "./custom-fields";
+import { currentFieldDocuments, fieldStateOf } from "./file-fields";
 import type { SectionKey } from "./sections";
 
 /**
@@ -12,7 +13,9 @@ import type { SectionKey } from "./sections";
  * form's rules of increment 4c. A required field is complete with a value, or
  * with an explicit answer its configuration accepts ("unknown", "not
  * applicable"). Each field is evaluated only for readers of its class (and of
- * the field, when it has access rules).
+ * the field, when it has access rules). A file field (increment 5b) is
+ * complete with a current document that was not rejected; whether its
+ * documents are verified is the section's review (verification.ts).
  */
 
 export type FieldClass = "G" | "P" | "R" | "H";
@@ -166,10 +169,16 @@ export async function loadCompletion(db: Tx, memberId: string, read: Reader, giv
     where: { memberId, fieldKey: { in: fields.map((f) => f.key) } },
     select: { fieldKey: true, state: true, originalValue: true },
   });
+  const documents = fields.some((f) => f.dataType === "FILE") ? await currentFieldDocuments(db, memberId) : [];
   const items: CompletionItem[] = [];
   for (const f of fields) {
     const allowed = responsesOf(f);
-    const has = f.source === "CORE" ? await coreHas(f) : answerOf(stored.get(f.id) ?? null).length > 0;
+    const has =
+      f.dataType === "FILE"
+        ? fieldStateOf(documents, f).hasValue
+        : f.source === "CORE"
+          ? await coreHas(f)
+          : answerOf(stored.get(f.id) ?? null).length > 0;
     const response = responses.find((r) => r.fieldKey === f.key);
     const state: FieldState = has ? "value" : response && allowed.includes(response.state) ? response.state : "missing";
     items.push({

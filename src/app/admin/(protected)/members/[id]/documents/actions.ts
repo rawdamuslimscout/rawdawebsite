@@ -20,6 +20,7 @@ type StartInput = {
   issuedOn: string;
   expiresOn: string;
   replacesId: string | null;
+  fieldKey: string | null;
   fileName: string;
   mimeType: string;
   sizeBytes: number;

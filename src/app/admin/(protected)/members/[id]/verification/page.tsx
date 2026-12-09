@@ -1,6 +1,7 @@
 import { requireActor } from "@/lib/session";
 import { getMemberVerificationScreen } from "@/modules/registry";
 import {
+  FILE_FIELD_STATE_LABELS,
   REGISTRY_STATUS_LABELS,
   RESPONSE_STATE_LABELS,
   REVIEW_DECISION_LABELS,
@@ -18,6 +19,7 @@ const STATUS_TONE = { PENDING: "amber", VERIFIED: "green", CHANGES_REQUESTED: "r
 const REGISTRY_TONE = { DRAFT: "gray", PENDING_REVIEW: "amber", CHANGES_REQUESTED: "red", VERIFIED: "green", ARCHIVED: "gray" } as const;
 const FIELD_TONE = { value: "green", UNKNOWN: "purple", NOT_APPLICABLE: "purple", missing: "red" } as const;
 const FIELD_STATE = { value: "مكتمل", UNKNOWN: RESPONSE_STATE_LABELS.UNKNOWN, NOT_APPLICABLE: RESPONSE_STATE_LABELS.NOT_APPLICABLE, missing: "ناقص" } as const;
+const FILE_TONE = { none: "gray", pending: "amber", verified: "green", rejected: "red" } as const;
 
 const BLOCKED = {
   NOT_SUBMITTED: "يُرسل الملف للمراجعة أولًا، ثم يُتحقّق من أقسامه.",
@@ -28,7 +30,9 @@ const BLOCKED = {
  * Completion and verification of a member's file (02 §9). Each section the
  * reader may see shows its state, its missing required fields, its last
  * edit and its reviews; the forms appear only to those who may use them, and
- * the services check again (four eyes, last edit seen, completeness).
+ * the services check again (four eyes, last edit seen, completeness). A
+ * section's documents (increment 5b) are reviewed on the documents page
+ * before the section is verified.
  */
 export default async function MemberVerificationPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
@@ -119,6 +123,26 @@ export default async function MemberVerificationPage({ params }: { params: Promi
             ) : (
               <p className="mb-4 text-sm text-brand-ink/60">لا حقول مطلوبة في هذا القسم حاليًا.</p>
             )}
+            {s.files.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-2 text-xs font-bold text-brand-purple">الوثائق</p>
+                <ul className="space-y-2">
+                  {s.files.map((f) => (
+                    <li key={f.key} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-semibold text-brand-ink/80">
+                        {f.label}
+                        {f.required ? " *" : ""}
+                      </span>
+                      <Badge tone={FILE_TONE[f.state]}>{FILE_FIELD_STATE_LABELS[f.state]}</Badge>
+                      {/* A full page load: only the documents page may send files to storage. */}
+                      <a href={`/admin/members/${m}/documents?field=${encodeURIComponent(f.key)}`} className="text-xs font-semibold text-brand-purple underline">
+                        الوثائق
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {s.partial && <p className="mb-4 text-xs text-brand-ink/55">الحقول المقيّدة (الجنسية والسجلّ) لا تظهر لأدوارك.</p>}
 
             {s.can.blocked && <p className="mb-4 text-sm text-amber-800">{BLOCKED[s.can.blocked]}</p>}
@@ -132,6 +156,8 @@ export default async function MemberVerificationPage({ params }: { params: Promi
                     confirm="تؤكّد أنّك راجعت بيانات هذا القسم وأنّها صحيحة؟"
                     className=""
                   />
+                ) : s.can.verifyBlocked === "DOCUMENTS" ? (
+                  <p className="text-sm text-red-700">لا يُتحقّق من القسم قبل مراجعة وثائقه: توثيق المطلوب منها، والبتّ فيما ينتظر التحقّق.</p>
                 ) : (
                   <p className="text-sm text-red-700">لا يُتحقّق من القسم قبل إكمال حقوله المطلوبة ({missing.length}).</p>
                 )}

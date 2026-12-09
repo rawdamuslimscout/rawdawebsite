@@ -45,12 +45,15 @@ test("each change of a member's file maps to its section; reads, statuses and pl
     ["member.verification.status", {}, []],
     ["placement.unit.join", {}, []],
     ["appointment.create", {}, []],
-    // Documents (increment 5a) are not section edits yet.
+    // Documents (5b): uploading or withdrawing one of a file field edits the field's section;
+    // a document of no field, opening, reviewing and purging don't.
+    ["member.document.upload", { document: "d1", field: "custom.cert", section: "scouting" }, ["scouting"]],
+    ["member.document.withdraw", { document: "d1", field: "member.identityDocument", section: "personal" }, ["personal"]],
     ["member.document.upload", { document: "d1" }, []],
-    ["member.document.access", {}, []],
-    ["member.document.review", {}, []],
     ["member.document.withdraw", {}, []],
-    ["member.document.purge", {}, []],
+    ["member.document.access", { section: "personal" }, []],
+    ["member.document.review", { section: "personal" }, []],
+    ["member.document.purge", { section: "personal" }, []],
     ["member.health.documents.read", {}, []],
   ];
   for (const [action, meta, expected] of cases) assert.deepEqual(sectionsOfChange(action, meta), expected, action);

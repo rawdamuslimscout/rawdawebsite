@@ -1,0 +1,23 @@
+-- =====================================================================
+-- Scouting registry, increment 5b, step 1 of 2: the field type FILE
+-- (03-form-builder.md §8; decisions in 06-decisions.md).
+--
+-- ADDITIVE: one value added to the enum FieldDataType. It has a migration
+-- of its own because PostgreSQL can't use a new enum value in the
+-- transaction that adds it (20261209210100 uses it). No row uses it yet.
+--
+-- Rollback (rehearsed), after 20261209210100's, and only while no row uses
+-- the value: PostgreSQL can't drop an enum value, so the type is recreated
+-- without it, in one transaction:
+--   ALTER TYPE "FieldDataType" RENAME TO "FieldDataType_5b";
+--   CREATE TYPE "FieldDataType" AS ENUM ('TEXT', 'LONG_TEXT', 'INTEGER',
+--     'DECIMAL', 'DATE', 'DATETIME', 'PHONE', 'EMAIL', 'URL', 'ANSWER',
+--     'SINGLE_SELECT', 'MULTI_SELECT', 'RECORDS');
+--   ALTER TABLE "FieldDefinition" ALTER COLUMN "dataType" TYPE "FieldDataType"
+--     USING "dataType"::text::"FieldDataType";
+--   DROP TYPE "FieldDataType_5b";
+-- then delete this migration's row from _prisma_migrations.
+-- =====================================================================
+
+-- AlterEnum
+ALTER TYPE "FieldDataType" ADD VALUE 'FILE';

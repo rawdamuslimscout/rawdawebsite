@@ -100,7 +100,19 @@
 //     [replacesId, memberId]: a scan replaces one of the same member);
 //     + withdrawnAt/ById/Reason and purgedAt/ById/Reason (never deleted).
 //   * DocumentUpload (new): the one-time authorization of an upload.
-//   * The links from records, assignments and custom values: increment 5b.
+//   * The links from records and assignments: increment 5c.
+// Built in increment 5b (migrations 20261209210000_field_type_file and
+// 20261209210100_file_fields): file fields, with these changes (decisions
+// D78-D83):
+//   * FieldDataType: + FILE (a migration of its own: a new enum value can't
+//     be used in the transaction that adds it).
+//   * A file's document points at its field (MemberDocument.fieldId, and
+//     DocumentUpload.fieldId for the upload), instead of
+//     CustomFieldValue.documentId: one field holds the member's current
+//     documents, core fields included, and the link stays fixed with the
+//     document (a newer scan keeps it).
+//   * FieldDefinition: + documentCategory (FILE fields only, fixed; the
+//     identity bundle only for the core field member.identityDocument).
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

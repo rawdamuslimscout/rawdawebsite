@@ -88,9 +88,12 @@ sections the account's roles open:
   and verifying it section by section, never by the section's last editor; معلومات
   إضافية, the troop's own sections; and الوثائق: identity papers, certificates and medical
   documents, uploaded straight to private storage, each opening logged, verified by
-  someone other than the uploader), units and their groups and positions, principal
+  someone other than the uploader; the documents the form asks for, such as the identity
+  PDF, count towards completion and are verified before their section), units and their
+  groups and positions, principal
   positions and stage titles, and **استمارة الملف**: the profile's configuration (required
-  fields, the troop's own sections and fields, conditions, who sees them), edited as a
+  fields, the troop's own sections and fields, documents to upload, conditions, who sees
+  them), edited as a
   draft, previewed, checked for its impact on the members and published; and **إتلاف
   الوثائق الطبية**: the medical documents of members who left more than two years ago,
   purged by hand. A unit or group leader sees only their unit or group, and each part of a

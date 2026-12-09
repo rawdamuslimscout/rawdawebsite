@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  addMissingCoreFields,
   addOption,
   createField,
   createSection,
@@ -31,10 +32,18 @@ const numberOrUndefined = (form: FormData, name: string) => (text(form, name).tr
 
 type Sensitivity = "GENERAL" | "PERSONAL" | "RESTRICTED" | "HEALTH";
 type DataType = "TEXT";
+type FileCategory = "SCOUTING_DEGREE";
 
 export async function startDraftAction(): Promise<ActionResult> {
   return registryAction(async (actor) => {
     await startDraft(actor);
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+export async function addMissingCoreFieldsAction(): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await addMissingCoreFields(actor);
     return undefined;
   }, { revalidate: PATHS });
 }
@@ -80,6 +89,8 @@ export async function createFieldAction(sectionId: string, form: FormData): Prom
       sectionId,
       keyName: text(form, "keyName").trim() || undefined,
       dataType: text(form, "dataType") as DataType,
+      // Sent with every type; the service requires it for a file field and refuses it otherwise.
+      documentCategory: text(form, "dataType") === "FILE" ? ((text(form, "documentCategory") || undefined) as FileCategory | undefined) : undefined,
       labelAr: text(form, "labelAr"),
       labelEn: orNull(form, "labelEn"),
       helpAr: text(form, "helpAr"),

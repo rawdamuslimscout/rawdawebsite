@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { ConfigField, ProfileConfig } from "../src/modules/registry/config";
 import { conditionCycles, validateConfig } from "../src/modules/registry/config-rules";
 import { conditionHolds, FieldValueError, parseFieldValue, shownFields } from "../src/modules/registry/field-values";
+import { sectionDocumentsState, type FieldDocument } from "../src/modules/registry/file-fields";
 
 // The pure rules of the form builder (increment 4d): conditions, value
 // parsing per type, and the validation that blocks publishing.
@@ -17,6 +18,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     sectionKey: "general",
     floor: "GENERAL",
     lockedRequired: false,
+    documentCategory: null,
     labelAr: key,
     labelEn: null,
     helpAr: "",
@@ -129,4 +131,49 @@ test("validation blocks publishing: empty selects, later sections, sensitivity l
   assert.match(messages([gender, field("custom.x", { conditions: [cond("member.gender", "IS_YES")] })]).join(), /نوع الشرط/);
   assert.match(messages([gender, field("custom.y", { conditions: [cond("member.gender", "EQUALS", ["OTHER"])] })]).join(), /قيمة غير موجودة/);
   assert.match(messages([email, field("custom.z", { sensitivity: "PERSONAL", conditions: [cond("member.email", "IS_ANSWERED")] })]).join(), /لا يُعتمد على الحقل الأساسي/);
+});
+
+// Increment 5b: a file field holds documents, not a value.
+const fileField = (key: string, over: Partial<ConfigField> = {}) =>
+  field(key, { dataType: "FILE", documentCategory: "TRAINING_CERTIFICATE", floor: "PERSONAL", sensitivity: "PERSONAL", ...over });
+
+test("a file field: no value to parse, and never a condition's source", () => {
+  assert.throws(() => parseFieldValue(fileField("custom.cert"), "scan.pdf"), FieldValueError);
+  assert.throws(() => parseFieldValue(fileField("custom.cert"), ""), FieldValueError);
+  const note = field("custom.note", { sensitivity: "PERSONAL", conditions: [cond("custom.cert", "IS_ANSWERED")] });
+  assert.match(validateConfig(config([fileField("custom.cert"), note])).map((p) => p.message).join(), /لا يُعتمد على حقل الملف/);
+});
+
+test("a section's documents: verified only once none is pending and every required file field shown has a verified one", () => {
+  const cert = fileField("custom.cert", { isRequired: true });
+  const extra = fileField("custom.extra");
+  const off = fileField("custom.off", { isRequired: true, isEnabled: false });
+  const cfg = config([cert, extra, off]);
+  const all = new Set(["custom.cert", "custom.extra", "custom.off"]);
+  const d = (fieldId: string, reviewStatus: FieldDocument["reviewStatus"], sectionKey = "general"): FieldDocument => ({
+    id: `d_${fieldId}_${reviewStatus}`,
+    fieldId,
+    sectionKey,
+    reviewStatus,
+    sensitivity: "PERSONAL",
+    uploadedAt: new Date("2026-12-01T10:00:00Z"),
+    expiresOn: null,
+  });
+  const state = (docs: FieldDocument[], shown: ReadonlySet<string> = all) => {
+    const s = sectionDocumentsState(cfg, "general", docs, shown);
+    return { ready: s.ready, pending: s.pending, unverified: s.unverified.map((f) => f.key), fields: s.fields.map((f) => f.key) };
+  };
+  // A disabled field isn't in force: neither listed nor required.
+  assert.deepEqual(state([]), { ready: false, pending: 0, unverified: ["custom.cert"], fields: ["custom.cert", "custom.extra"] });
+  assert.deepEqual(state([d(cert.id, "PENDING")]), { ready: false, pending: 1, unverified: ["custom.cert"], fields: ["custom.cert", "custom.extra"] });
+  assert.equal(state([d(cert.id, "REJECTED")]).ready, false);
+  assert.equal(state([d(cert.id, "VERIFIED")]).ready, true);
+  // A pending document of an optional field still waits for review.
+  assert.deepEqual(state([d(cert.id, "VERIFIED"), d(extra.id, "PENDING")]).pending, 1);
+  // Any field defined in the section counts, even one no longer in force (the database checks the same).
+  assert.equal(state([d(cert.id, "VERIFIED"), d(off.id, "PENDING")]).ready, false);
+  // Documents of another section don't.
+  assert.equal(state([d(cert.id, "VERIFIED"), d("id_custom.elsewhere", "PENDING", "scouting")]).ready, true);
+  // A required field hidden by its conditions isn't asked for.
+  assert.equal(state([], new Set(["custom.extra"])).ready, true);
 });

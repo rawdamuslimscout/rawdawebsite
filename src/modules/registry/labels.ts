@@ -134,6 +134,7 @@ export const FIELD_TYPE_LABELS = {
   SINGLE_SELECT: "اختيار واحد",
   MULTI_SELECT: "اختيار متعدّد",
   RECORDS: "بنود (قسم متعدّد البنود)",
+  FILE: "ملف (وثائق تُرفع)",
 } as const;
 
 export const SENSITIVITY_LABELS = { GENERAL: "عامة", PERSONAL: "شخصية", RESTRICTED: "مقيّدة", HEALTH: "صحية" } as const;
@@ -159,6 +160,14 @@ export const DOCUMENT_CLASS_LABELS = {
 } as const;
 
 export const DOCUMENT_STATUS_LABELS = { PENDING: "بانتظار التحقّق", VERIFIED: "موثّقة", REJECTED: "مرفوضة" } as const;
+
+/** A file field's state, from its current documents (increment 5b). */
+export const FILE_FIELD_STATE_LABELS = {
+  none: "لا وثيقة",
+  pending: "بانتظار التحقّق",
+  verified: "موثّقة",
+  rejected: "مرفوضة: تُرفع نسخة أخرى",
+} as const;
 
 export const DOCUMENT_STATE_LABELS = {
   current: "حالية",

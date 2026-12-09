@@ -47,7 +47,9 @@ type Meta = Record<string, string | number | boolean | null | undefined>;
  * SectionState from the existing audit log in migration 20261208180000.
  * Placement, appointments and statuses have their own history and rights and
  * are not part of the verified sections; reads (member.health.read) are not
- * changes, nor is anything recorded with no field changed.
+ * changes, nor is anything recorded with no field changed. A document
+ * uploaded or withdrawn for a file field changes that field's section
+ * (increment 5b); reviewing or purging a document doesn't.
  */
 export function sectionsOfChange(action: string, meta: Meta): SectionKey[] {
   const fields = typeof meta.fields === "string" ? meta.fields.split(",").filter(Boolean) : null;
@@ -59,7 +61,13 @@ export function sectionsOfChange(action: string, meta: Meta): SectionKey[] {
     if (fields.includes("isEmployed")) out.push("employment");
     return out;
   }
-  if (action === "member.field_response.set" || action === "member.field_response.clear" || action === "member.custom_field.update") {
+  if (
+    action === "member.field_response.set" ||
+    action === "member.field_response.clear" ||
+    action === "member.custom_field.update" ||
+    action === "member.document.upload" ||
+    action === "member.document.withdraw"
+  ) {
     return isSectionKey(meta.section) ? [meta.section] : [];
   }
   if (EXACT[action]) return EXACT[action];

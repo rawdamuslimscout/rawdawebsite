@@ -4,7 +4,8 @@ import { z } from "zod";
 import { evaluate, resolveTarget, roleGrants, type Grants, type Permission } from "@/modules/access";
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, read, textSchema, type Tx } from "./common";
-import { CLASS_READ, CLASS_WRITE } from "./custom-fields";
+import { liveFields, loadConfig, type ProfileConfig } from "./config";
+import { CLASS_READ, CLASS_WRITE, fieldAccess } from "./custom-fields";
 import { downloadName, safeDocumentName, sha256Hex, sniffDocumentType } from "./document-files";
 import {
   CATEGORY_FLOOR,
@@ -12,6 +13,7 @@ import {
   DOCUMENT_CLASSES,
   DOCUMENT_TYPES,
   HEALTH_RETENTION_YEARS,
+  IDENTITY_FIELD_KEY,
   MAX_DOCUMENT_BYTES,
   classesOf,
   isDocumentMimeType,
@@ -35,9 +37,17 @@ import { memberTarget } from "./placement";
  * verified; purging needs `documents.purge` and the read permission, and only
  * for medical documents 2 years after the membership ended. The database
  * enforces the same rules again (migration 20261209180000).
+ *
+ * Increment 5b: a document may be uploaded for a file field of the
+ * configuration in force (every identity bundle belongs to the identity
+ * PDF); it is then at least as sensitive as the field, the field's access
+ * rules apply to it as well (they only narrow), and uploading or
+ * withdrawing it is an edit of the field's section. The link to the field
+ * never changes, and a newer scan keeps it (database, 20261209210100).
  */
 
 const RANK: Record<Sensitivity, number> = { GENERAL: 0, PERSONAL: 1, RESTRICTED: 2, HEALTH: 3 };
+const highest = (...classes: Sensitivity[]) => classes.reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
 
 const UPLOAD_LINK_SECONDS = 300;
 
@@ -56,6 +66,8 @@ const startSchema = z.object({
   issuedOn: optionalDate,
   expiresOn: optionalDate,
   replacesId: idSchema.nullable().optional(),
+  /** The file field it is for (its key), when uploaded for one. */
+  fieldKey: z.string().trim().max(80).nullable().optional(),
   fileName: z.string().max(1000),
   mimeType: z.string().max(100),
   sizeBytes: z.number().int(),
@@ -102,6 +114,39 @@ async function isCurrent(db: Tx, doc: NonNullable<DocRow>) {
   return newer === 0;
 }
 
+/**
+ * The field rules that also govern a document linked to a field of the
+ * configuration in force (03 §7: rules only narrow): seeing it needs the
+ * field's view access, changing it (uploading, replacing, withdrawing) its
+ * edit access. A document of no field, or of a field in no published
+ * version yet, follows its class alone.
+ */
+export async function documentFieldGate(db: Tx, grants: Grants, memberId: string, given?: ProfileConfig) {
+  const config = given ?? (await loadConfig(db, "published"));
+  const target = await resolveTarget(db, memberTarget(memberId));
+  const byId = new Map(config.fields.map((f) => [f.id, f]));
+  const live = new Set(liveFields(config).map((f) => f.id));
+  const allows = (fieldId: string | null, access: "VIEW" | "EDIT") => {
+    const field = fieldId ? byId.get(fieldId) : undefined;
+    return !field || (!!target && fieldAccess(grants, target, field, access));
+  };
+  return {
+    config,
+    /** The field in the configuration in force (null: no field, or in no published version). */
+    field: (fieldId: string | null) => (fieldId ? (byId.get(fieldId) ?? null) : null),
+    inForce: (fieldId: string) => live.has(fieldId),
+    view: (fieldId: string | null) => allows(fieldId, "VIEW"),
+    edit: (fieldId: string | null) => allows(fieldId, "EDIT"),
+  };
+}
+
+/** The field's key and section, for the audit entry (the section's last editor follows from it). */
+async function fieldOf(db: Tx, fieldId: string | null) {
+  if (!fieldId) return { field: undefined, section: undefined };
+  const f = await db.fieldDefinition.findUnique({ where: { id: fieldId }, select: { key: true, section: { select: { key: true } } } });
+  return { field: f?.key, section: f?.section.key };
+}
+
 /** The latest end of the membership, when the member's membership is ENDED. */
 async function membershipEndedOn(db: Tx, memberId: string, status: string): Promise<Date | null> {
   if (status !== "ENDED") return null;
@@ -129,8 +174,7 @@ export function retentionOver(endedOn: Date | null, today: Date = new Date()): b
  */
 export async function startDocumentUpload(actor: Actor, input: unknown) {
   const data = parseInput(startSchema, input);
-  const sensitivity = data.sensitivity ?? CATEGORY_FLOOR[data.category];
-  if (!classesOf(data.category).includes(sensitivity)) fail("DOCUMENT_CLASS_BELOW_FLOOR");
+  if (data.sensitivity && !classesOf(data.category).includes(data.sensitivity)) fail("DOCUMENT_CLASS_BELOW_FLOOR");
   if (!isDocumentMimeType(data.mimeType)) fail("FILE_TYPE_NOT_ALLOWED");
   if (data.sizeBytes < 1) fail("FILE_EMPTY");
   if (data.sizeBytes > MAX_DOCUMENT_BYTES) fail("FILE_TOO_LARGE");
@@ -140,11 +184,41 @@ export async function startDocumentUpload(actor: Actor, input: unknown) {
 
   const upload = await inTransaction(async (tx) => {
     await memberHead(tx, data.memberId);
-    const grants = await requireAll(tx, actor, data.memberId, "documents.upload", CLASS_WRITE[sensitivity]);
-    if (data.replacesId) {
-      const prev = await loadDocument(tx, data.memberId, data.replacesId);
-      if (!(await permits(tx, grants, data.memberId, CLASS_READ[prev.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
-      if (prev.category !== data.category || RANK[sensitivity] < RANK[prev.sensitivity] || !(await isCurrent(tx, prev))) {
+    // Who can't write the class asked for (or the category's least) at all is refused first, as in 5a.
+    const grants = await requireAll(tx, actor, data.memberId, "documents.upload", CLASS_WRITE[data.sensitivity ?? CATEGORY_FLOOR[data.category]]);
+    const gate = await documentFieldGate(tx, grants, data.memberId);
+    const prev = data.replacesId ? await loadDocument(tx, data.memberId, data.replacesId) : null;
+    if (prev && (!(await permits(tx, grants, data.memberId, CLASS_READ[prev.sensitivity])) || !gate.view(prev.fieldId))) fail("DOCUMENT_NOT_FOUND");
+    if (prev && prev.category !== data.category) fail("DOCUMENT_REPLACE_INVALID");
+
+    // Its file field: the one chosen, the replaced document's, or the identity PDF for an identity bundle.
+    const where = data.fieldKey
+      ? { key: data.fieldKey }
+      : prev?.fieldId
+        ? { id: prev.fieldId }
+        : data.category === "IDENTITY_BUNDLE"
+          ? { key: IDENTITY_FIELD_KEY }
+          : null;
+    const definition = where
+      ? await tx.fieldDefinition.findUnique({ where, select: { id: true, dataType: true, documentCategory: true, sensitivityFloor: true } })
+      : null;
+    if (where && (!definition || definition.dataType !== "FILE")) fail("FILE_FIELD_NOT_FOUND");
+    if (data.fieldKey && !gate.inForce(definition!.id)) fail("FILE_FIELD_NOT_FOUND");
+    if (definition && definition.documentCategory !== data.category) fail("DOCUMENT_FIELD_MISMATCH");
+    const field = definition ? gate.field(definition.id) : null;
+
+    // At least the category's class, the field's floor and its sensitivity in force.
+    const least = highest(CATEGORY_FLOOR[data.category], ...(definition ? [definition.sensitivityFloor] : []), ...(field ? [field.sensitivity] : []));
+    const sensitivity = data.sensitivity ?? (least as DocumentClass);
+    if (RANK[sensitivity] < RANK[least]) fail(definition ? "DOCUMENT_FIELD_MISMATCH" : "DOCUMENT_CLASS_BELOW_FLOOR");
+    if (!(await permits(tx, grants, data.memberId, CLASS_WRITE[sensitivity])) || !gate.edit(definition?.id ?? null)) fail("FORBIDDEN");
+    if (prev) {
+      if (
+        prev.category !== data.category ||
+        prev.fieldId !== (definition?.id ?? null) ||
+        RANK[sensitivity] < RANK[prev.sensitivity] ||
+        !(await isCurrent(tx, prev))
+      ) {
         fail("DOCUMENT_REPLACE_INVALID");
       }
     }
@@ -158,6 +232,7 @@ export async function startDocumentUpload(actor: Actor, input: unknown) {
         issuedOn,
         expiresOn,
         replacesId: data.replacesId ?? null,
+        fieldId: definition?.id ?? null,
         originalName: safeDocumentName(data.fileName),
         mimeType: data.mimeType,
         sizeBytes: data.sizeBytes,
@@ -184,7 +259,8 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
     if (!u || u.createdById !== actor.userId) fail("UPLOAD_NOT_FOUND");
     if (u.documentId) fail("UPLOAD_USED");
     if (u.expiresAt.getTime() < Date.now()) fail("UPLOAD_EXPIRED");
-    await requireAll(db, actor, memberId, "documents.upload", CLASS_WRITE[u.sensitivity]);
+    const grants = await requireAll(db, actor, memberId, "documents.upload", CLASS_WRITE[u.sensitivity]);
+    if (u.fieldId && !(await documentFieldGate(db, grants, memberId)).edit(u.fieldId)) fail("FORBIDDEN");
     return u;
   });
   const store = documentStore();
@@ -224,7 +300,8 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
   await store.write(storageKey, bytes, realType);
   try {
     const doc = await inTransaction(async (tx) => {
-      await requireAll(tx, actor, memberId, "documents.upload", CLASS_WRITE[upload.sensitivity]);
+      const grants = await requireAll(tx, actor, memberId, "documents.upload", CLASS_WRITE[upload.sensitivity]);
+      if (upload.fieldId && !(await documentFieldGate(tx, grants, memberId)).edit(upload.fieldId)) fail("FORBIDDEN");
       const created = await tx.memberDocument.create({
         data: {
           memberId,
@@ -240,17 +317,20 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
           expiresOn: upload.expiresOn,
           uploadedById: actor.userId,
           replacesId: upload.replacesId,
+          fieldId: upload.fieldId,
         },
-        select: { id: true, category: true, sensitivity: true, replacesId: true },
+        select: { id: true, category: true, sensitivity: true, replacesId: true, fieldId: true },
       });
       const used = await tx.documentUpload.updateMany({ where: { id: upload.id, documentId: null }, data: { documentId: created.id } });
       if (used.count !== 1) fail("UPLOAD_USED");
+      // For a file field: an edit of its section (its last editor; a verified section reopens).
       await auditTx(tx, actor, "member.document.upload", { resource: "member", id: memberId }, {
         document: created.id,
         category: created.category,
         sensitivity: created.sensitivity,
         replaces: created.replacesId ?? undefined,
         sizeBytes: upload.sizeBytes,
+        ...(await fieldOf(tx, created.fieldId)),
       });
       return created;
     });
@@ -275,8 +355,9 @@ export async function openDocument(actor: Actor, input: unknown) {
     await memberHead(tx, memberId);
     const grants = await authorize(tx, actor, "members.read", memberTarget(memberId));
     const d = await loadDocument(tx, memberId, documentId);
-    // A reader without the class's permission learns nothing, not even that it exists.
+    // A reader without the class's permission (or the field's) learns nothing, not even that it exists.
     if (!(await permits(tx, grants, memberId, CLASS_READ[d.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
+    if (d.fieldId && !(await documentFieldGate(tx, grants, memberId)).view(d.fieldId)) fail("DOCUMENT_NOT_FOUND");
     if (d.purgedAt) fail("DOCUMENT_PURGED");
     await auditTx(tx, actor, "member.document.access", { resource: "member", id: memberId }, {
       document: d.id,
@@ -320,11 +401,14 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
     const visible = DOCUMENT_CLASSES.filter((c) => reads[c]);
     if (!visible.length) fail("FORBIDDEN");
 
-    const rows = await tx.memberDocument.findMany({
-      where: { memberId: id, sensitivity: { in: visible } },
-      orderBy: [{ uploadedAt: "desc" }, { id: "desc" }],
-      take: 500,
-    });
+    const gate = await documentFieldGate(tx, grants, id);
+    const rows = (
+      await tx.memberDocument.findMany({
+        where: { memberId: id, sensitivity: { in: visible } },
+        orderBy: [{ uploadedAt: "desc" }, { id: "desc" }],
+        take: 500,
+      })
+    ).filter((r) => gate.view(r.fieldId));
     if (rows.some((r) => r.sensitivity === "HEALTH")) {
       await auditTx(tx, actor, "member.health.documents.read", { resource: "member", id });
     }
@@ -341,10 +425,13 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
         : liveReplacements.has(r.id)
           ? ("replaced" as const)
           : ("current" as const);
-      const canWrite = upload && writes[r.sensitivity as DocumentClass];
+      const canWrite = upload && writes[r.sensitivity as DocumentClass] && gate.edit(r.fieldId);
+      const field = gate.field(r.fieldId);
       return {
         id: r.id,
         category: r.category,
+        /** The file field it was uploaded for, as the configuration in force names it, and the least class of a newer scan. */
+        field: field ? { key: field.key, label: field.labelAr, least: highest(CATEGORY_FLOOR[r.category], field.sensitivity) as DocumentClass } : null,
         sensitivity: r.sensitivity as DocumentClass,
         title: r.title,
         originalName: r.originalName,
@@ -376,13 +463,29 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
     });
 
     const uploadClasses = upload ? DOCUMENT_CLASSES.filter((c) => writes[c]) : [];
-    const uploadCategories = DOCUMENT_CATEGORIES.filter((cat) => classesOf(cat).some((c) => uploadClasses.includes(c)));
+    const inForce = liveFields(gate.config).filter((f) => f.dataType === "FILE" && f.documentCategory);
+    // The file fields of the configuration in force the reader may upload to, with the least class of their documents.
+    const uploadFields = inForce
+      .map((f) => {
+        const category = f.documentCategory!;
+        const least = highest(CATEGORY_FLOOR[category], f.sensitivity) as DocumentClass;
+        const sections = gate.config.sections;
+        return { key: f.key, label: f.labelAr, section: sections.find((s) => s.key === f.sectionKey)?.labelAr ?? "", category, least, fieldId: f.id };
+      })
+      .filter((f) => gate.edit(f.fieldId) && classesOf(f.category).some((c) => RANK[c] >= RANK[f.least] && uploadClasses.includes(c)))
+      .map(({ fieldId: _id, ...f }) => f);
+    // Identity bundles are the identity PDF's: once that field is in force, they are uploaded through it.
+    const identityInForce = inForce.some((f) => f.key === IDENTITY_FIELD_KEY);
+    const uploadCategories = DOCUMENT_CATEGORIES.filter(
+      (cat) => !(identityInForce && cat === "IDENTITY_BUNDLE") && classesOf(cat).some((c) => uploadClasses.includes(c)),
+    );
     return {
       member: head,
       documents,
       can: {
-        upload: uploadCategories.length > 0,
+        upload: uploadCategories.length > 0 || uploadFields.length > 0,
         uploadCategories,
+        uploadFields,
         uploadClasses,
         viewProfile: readP || readR,
         viewHealth: readH,
@@ -408,6 +511,7 @@ export async function reviewDocument(actor: Actor, input: unknown) {
     const grants = await authorize(tx, actor, "documents.verify", memberTarget(data.memberId));
     const doc = await loadDocument(tx, data.memberId, data.documentId);
     if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
+    if (doc.fieldId && !(await documentFieldGate(tx, grants, data.memberId)).view(doc.fieldId)) fail("DOCUMENT_NOT_FOUND");
     if (doc.purgedAt) fail("DOCUMENT_PURGED");
     if (doc.reviewStatus !== "PENDING") fail("DOCUMENT_REVIEWED");
     if (doc.uploadedById === actor.userId) fail("DOCUMENT_FOUR_EYES");
@@ -437,8 +541,9 @@ export async function withdrawDocument(actor: Actor, input: unknown) {
     await memberHead(tx, data.memberId);
     const doc = await loadDocument(tx, data.memberId, data.documentId);
     const grants = await actorGrants(tx, actor);
-    if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
-    if (!(await permits(tx, grants, data.memberId, "documents.upload", CLASS_WRITE[doc.sensitivity]))) fail("FORBIDDEN");
+    const gate = doc.fieldId ? await documentFieldGate(tx, grants, data.memberId) : null;
+    if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity])) || (gate && !gate.view(doc.fieldId))) fail("DOCUMENT_NOT_FOUND");
+    if (!(await permits(tx, grants, data.memberId, "documents.upload", CLASS_WRITE[doc.sensitivity])) || (gate && !gate.edit(doc.fieldId))) fail("FORBIDDEN");
     if (doc.purgedAt) fail("DOCUMENT_PURGED");
     if (doc.reviewStatus === "VERIFIED") fail("DOCUMENT_VERIFIED_KEPT");
     const now = new Date();
@@ -457,6 +562,7 @@ export async function withdrawDocument(actor: Actor, input: unknown) {
       document: doc.id,
       category: doc.category,
       sensitivity: doc.sensitivity,
+      ...(await fieldOf(tx, doc.fieldId)),
     });
     await documentStore().remove(doc.storageKey);
   });
@@ -474,6 +580,7 @@ export async function purgeDocument(actor: Actor, input: unknown) {
     const grants = await authorize(tx, actor, "documents.purge", memberTarget(data.memberId));
     const doc = await loadDocument(tx, data.memberId, data.documentId);
     if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
+    if (doc.fieldId && !(await documentFieldGate(tx, grants, data.memberId)).view(doc.fieldId)) fail("DOCUMENT_NOT_FOUND");
     if (doc.purgedAt) fail("DOCUMENT_PURGED");
     const endedOn = await membershipEndedOn(tx, head.id, head.membershipStatus);
     if (doc.sensitivity !== "HEALTH" || !retentionOver(endedOn)) fail("DOCUMENT_RETAINED");

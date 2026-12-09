@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { downloadName, safeDocumentName, sha256Hex, sniffDocumentType } from "@/modules/registry/document-files";
-import { CATEGORY_FLOOR, DOCUMENT_CATEGORIES, MAX_DOCUMENT_BYTES, classesOf } from "@/modules/registry/document-rules";
+import {
+  CATEGORY_FLOOR,
+  DOCUMENT_CATEGORIES,
+  FILE_FIELD_CATEGORIES,
+  MAX_DOCUMENT_BYTES,
+  classesOf,
+  currentDocuments,
+  fileFieldState,
+} from "@/modules/registry/document-rules";
 import { retentionOver } from "@/modules/registry/documents";
 import { getObjectBytes, ObjectTooLargeError, presignedGetUrl, presignedPutUrl, resetR2ConfigForTests } from "@/lib/r2";
 
@@ -147,6 +155,70 @@ test("documents open through a route that checks the session and lets the servic
   assert.match(ui, /key: "documents"[^\n]*fullLoad: true/);
   assert.match(ui, /"fullLoad" in t \? \(\s*<a /);
   assert.match(page, /<DocumentUploadForm/);
+});
+
+test("current documents: not withdrawn, not purged, not replaced by a live newer scan", () => {
+  const at = new Date("2026-12-01T10:00:00Z");
+  const row = (id: string, replacesId: string | null = null, o: { withdrawn?: boolean; purged?: boolean } = {}) => ({
+    id,
+    replacesId,
+    withdrawnAt: o.withdrawn ? at : null,
+    purgedAt: o.purged ? at : null,
+  });
+  const ids = (rows: ReturnType<typeof row>[]) => currentDocuments(rows).map((r) => r.id);
+  assert.deepEqual(ids([row("a"), row("b", "a")]), ["b"], "replaced");
+  assert.deepEqual(ids([row("a"), row("b", "a", { withdrawn: true })]), ["a"], "a withdrawn replacement makes the older one current again");
+  assert.deepEqual(ids([row("a", null, { purged: true }), row("c", null, { withdrawn: true }), row("d")]), ["d"]);
+  assert.deepEqual(ids([row("a"), row("b", "a"), row("c", "b")]), ["c"], "a chain of newer scans");
+});
+
+test("a file field's state: a value unless all were rejected; verified once none is pending", () => {
+  const of = (...statuses: ("PENDING" | "VERIFIED" | "REJECTED")[]) => fileFieldState(statuses.map((reviewStatus) => ({ reviewStatus })));
+  assert.deepEqual(of(), { state: "none", hasValue: false });
+  assert.deepEqual(of("PENDING"), { state: "pending", hasValue: true });
+  assert.deepEqual(of("VERIFIED", "PENDING"), { state: "pending", hasValue: true });
+  assert.deepEqual(of("VERIFIED", "REJECTED"), { state: "verified", hasValue: true });
+  assert.deepEqual(of("REJECTED", "REJECTED"), { state: "rejected", hasValue: false });
+  // The identity bundle is the core field's alone: the troop's file fields take any other category.
+  assert.deepEqual([...FILE_FIELD_CATEGORIES].sort(), DOCUMENT_CATEGORIES.filter((c) => c !== "IDENTITY_BUNDLE").sort());
+});
+
+test("a file field's documents are linked from its section and the verification page with full page loads", () => {
+  // The documents page's security policy is set on a full load only (middleware): never a client-side <Link>.
+  for (const file of ["src/app/admin/(protected)/_registry/custom-fields-block.tsx", "src/app/admin/(protected)/members/[id]/verification/page.tsx"]) {
+    const src = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(src, /<a href=\{`\/admin\/members\/\$\{\w+\}\/documents\?field=\$\{encodeURIComponent\(/, file);
+    assert.doesNotMatch(src, /<Link[^>]*documents/, file);
+  }
+  // The section block shows a document's state and dates, never its title or file name.
+  const block = readFileSync(join(process.cwd(), "src/app/admin/(protected)/_registry/custom-fields-block.tsx"), "utf8");
+  assert.doesNotMatch(block, /originalName|\.title\b/);
+});
+
+test("the file fields migrations: the enum value alone first, then rules in the database with fixed search paths", () => {
+  const dir = (name: string) => readFileSync(join(process.cwd(), `prisma/migrations/${name}/migration.sql`), "utf8");
+  const a = dir("20261209210000_field_type_file");
+  // A new enum value can't be used in the transaction that adds it.
+  assert.deepEqual(a.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")), [`ALTER TYPE "FieldDataType" ADD VALUE 'FILE';`]);
+  const b = dir("20261209210100_file_fields");
+  const replaced = [...b.matchAll(/CREATE (?:OR REPLACE )?FUNCTION (rf_\w+)\(/g)].map((m) => m[1]);
+  assert.deepEqual(replaced.sort(), [
+    "rf_document_floor",
+    "rf_document_upload_guard",
+    "rf_field_definition_guard",
+    "rf_field_version_guard",
+    "rf_member_document_guard",
+    "rf_section_review_guard",
+  ]);
+  // CREATE OR REPLACE resets a function's settings: every one is pinned again.
+  for (const f of replaced) assert.match(b, new RegExp(`ALTER FUNCTION ${f}\\([^)]*\\)\\s+SET search_path = public, pg_temp;`), f);
+  // Nothing is dropped or deleted; the only updates link the identity bundles to the identity PDF.
+  assert.doesNotMatch(b, /^\s*(DROP|DELETE|TRUNCATE)\b/im);
+  const updates = [...b.matchAll(/^UPDATE "(\w+)" SET ([^\n]+)/gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(updates.map(([t]) => t).sort(), ["DocumentUpload", "MemberDocument"]);
+  for (const [, set] of updates) assert.match(set, /^"fieldId" = 'fd_member_identityDocument' WHERE "category" = 'IDENTITY_BUNDLE'/);
+  // Both document a rollback.
+  for (const sql of [a, b]) assert.match(sql, /[Rr]ollback/);
 });
 
 test("the documents migration keeps every rule in the database, with fixed search paths and no API access", () => {

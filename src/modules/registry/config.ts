@@ -1,4 +1,4 @@
-import type { ConditionOperator, FieldAccess, FieldDataType, FieldSource, Sensitivity, SchemaVersionStatus } from "@prisma/client";
+import type { ConditionOperator, DocumentCategory, FieldAccess, FieldDataType, FieldSource, Sensitivity, SchemaVersionStatus } from "@prisma/client";
 import type { Tx } from "./common";
 import { fail } from "./errors";
 
@@ -21,6 +21,8 @@ export type ConfigField = {
   sectionKey: string;
   floor: Sensitivity;
   lockedRequired: boolean;
+  /** FILE fields: the category of their documents (increment 5b). */
+  documentCategory: DocumentCategory | null;
   labelAr: string;
   labelEn: string | null;
   helpAr: string;
@@ -118,7 +120,16 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
           sensitivity: true,
           isExportable: true,
           field: {
-            select: { id: true, key: true, source: true, dataType: true, sensitivityFloor: true, lockedRequired: true, section: { select: { id: true, key: true } } },
+            select: {
+              id: true,
+              key: true,
+              source: true,
+              dataType: true,
+              sensitivityFloor: true,
+              lockedRequired: true,
+              documentCategory: true,
+              section: { select: { id: true, key: true } },
+            },
           },
         },
       },
@@ -141,6 +152,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
       sectionKey: f.field.section.key,
       floor: f.field.sensitivityFloor,
       lockedRequired: f.field.lockedRequired,
+      documentCategory: f.field.documentCategory,
       labelAr: f.labelAr,
       labelEn: f.labelEn,
       helpAr: f.helpAr,

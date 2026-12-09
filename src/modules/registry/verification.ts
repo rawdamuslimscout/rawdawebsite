@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { resolveTarget, type Grants, type Permission } from "@/modules/access";
+import { evaluate, resolveTarget, type Grants, type Permission } from "@/modules/access";
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { loadCompletion, responsesOf, type CompletionItem } from "./completion";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
 import { enabledSections, fieldByKey, liveFields, loadConfig, type ProfileConfig } from "./config";
-import { CLASS_WRITE, fieldAccess } from "./custom-fields";
+import { CLASS_READ, CLASS_WRITE, fieldAccess, loadAnswers } from "./custom-fields";
 import { fail } from "./errors";
+import { shownFields } from "./field-values";
+import { currentFieldDocuments, fieldStateOf, sectionDocumentsState } from "./file-fields";
 import { loadMember, memberTarget } from "./placement";
 import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } from "./sections";
 
@@ -17,6 +19,10 @@ import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } 
  * database rule). The file is VERIFIED when every section is (also a database
  * rule); an edit reopens its section. Explicit "unknown / not applicable"
  * answers to required fields need the field's write permission.
+ * Increment 5b: a section is verified only once its documents are reviewed
+ * (none of its file fields' current documents pending, every required file
+ * field with a verified one; also a database rule), so a verified file has
+ * its required documents verified (02 §9).
  */
 
 /** What reading (and so verifying) each official section requires, beyond members.read. */
@@ -65,6 +71,12 @@ function sectionRead(config: ProfileConfig, key: SectionKey): Permission[] {
 }
 const readsSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
   a.G && sectionRead(config, key).every((p) => (p === "members.personal.read" ? a.P : p === "members.restricted.read" ? a.R : a.H));
+/** The member's file-field documents and the fields shown by their conditions, for the documents rule of each section. */
+async function documentsContext(db: Tx, memberId: string, config: ProfileConfig) {
+  const [documents, { answers }] = await Promise.all([currentFieldDocuments(db, memberId), loadAnswers(db, memberId, config)]);
+  return { documents, shown: shownFields(liveFields(config), answers) };
+}
+
 /** A section is shown when its main class is readable (the personal section's restricted part only with R). */
 const seesSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
   key === "health" ? a.H : (SECTION_READ[key] ?? []).includes("members.personal.read") ? a.P : a.G;
@@ -124,6 +136,9 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
       const target = await resolveTarget(tx, memberTarget(data.memberId));
       const items = await loadCompletion(tx, data.memberId, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config);
       if (items.some((i) => i.section === data.sectionKey && i.state === "missing")) fail("SECTION_INCOMPLETE");
+      // Whatever the reviewer may see of them: the database refuses it too.
+      const { documents, shown } = await documentsContext(tx, data.memberId, config);
+      if (!sectionDocumentsState(config, data.sectionKey, documents, shown).ready) fail("SECTION_DOCUMENTS_PENDING");
     }
     await tx.sectionReview.create({
       data: {
@@ -221,7 +236,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
     const config = await loadConfig(db, "published");
     const target = await resolveTarget(db, memberTarget(id));
     const visible = enabledSections(config).filter((s) => seesSection(a, config, s.key));
-    const [views, completion, reviews] = await Promise.all([
+    const [views, completion, reviews, docs] = await Promise.all([
       loadSectionViews(db, id, visible.map((s) => s.key)),
       loadCompletion(db, id, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config),
       db.sectionReview.findMany({
@@ -229,6 +244,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
         orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
         take: 200,
       }),
+      documentsContext(db, id, config),
     ]);
     const userIds = [
       ...new Set([...Object.values(views).flatMap((v) => (v.lastEditedById ? [v.lastEditedById] : [])), ...reviews.map((r) => r.reviewerId)]),
@@ -246,6 +262,11 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
       const view = views[key];
       const items = completion.filter((i) => i.section === key);
       const missing = items.filter((i) => i.state === "missing");
+      const docState = sectionDocumentsState(config, key, docs.documents, docs.shown);
+      // The file fields the reader may see: their documents' state (the documents themselves are on the documents page).
+      const files = docState.fields
+        .filter((f) => !!target && fieldAccess(grants, target, f, "VIEW") && evaluate(grants, CLASS_READ[f.sensitivity], target))
+        .map((f) => ({ key: f.key, label: f.labelAr, required: f.isRequired, state: fieldStateOf(docs.documents, f).state }));
       const mayReview = a.verify && readsSection(a, config, key);
       const blocked = !mayReview
         ? null
@@ -263,6 +284,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
         seenEditAt: view.lastEditedAt,
         required: items.map((i) => ({ key: i.key, label: i.label, state: i.state, originalValue: i.originalValue, responses: i.responses, canRespond: canRespond(i) })),
         missingCount: missing.length,
+        files,
         /** Only the restricted part of the personal section is hidden from readers without members.restricted.read. */
         partial: key === "personal" && !a.R,
         history: reviews
@@ -271,7 +293,9 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
           .map((r) => ({ id: r.id, decision: r.decision, note: r.note, at: r.reviewedAt, by: names.get(r.reviewerId) ?? null })),
         can: {
           review: mayReview && blocked === null,
-          verify: mayReview && blocked === null && missing.length === 0,
+          verify: mayReview && blocked === null && missing.length === 0 && docState.ready,
+          /** Why "verified" isn't offered to a reviewer who may review: missing fields, or documents not yet reviewed. */
+          verifyBlocked: !mayReview || blocked !== null ? null : missing.length ? ("MISSING" as const) : !docState.ready ? ("DOCUMENTS" as const) : null,
           blocked,
         },
       };

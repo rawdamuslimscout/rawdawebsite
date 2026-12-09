@@ -4,8 +4,10 @@
 `20261209120000_profile_configuration`, decisions D61–D68 in [06](06-decisions.md)). Built
 as below, except: core fields change only their required rule, accepted explicit answers
 and help (§1's relabel / reorder / hide come later); a field's section is fixed at
-creation; file fields, the conversion wizard (§6) and exports wait for documents and
-exports; English labels are stored, not yet shown.
+creation; the conversion wizard (§6) and exports wait for exports; English labels are
+stored, not yet shown. **File fields: increment 5b** (migrations
+`20261209210000_field_type_file` and `20261209210100_file_fields`, decisions D78–D83),
+as in §8 below.
 Models: the "Configurable profile" block of [proposed-schema.prisma](proposed-schema.prisma)
 (validated together with the rest).
 
@@ -128,6 +130,16 @@ saving. Field rules can only narrow access, never widen it.
   server's check is authoritative and also re-checks domain rules of core fields.
 * Typed storage per data type: text, number (Decimal), date, datetime, `Answer`, options
   (join table), file (a `MemberDocument` in the private bucket).
+
+*Increment 5b (06 D79–D83):* a **file field** has a document category chosen at creation
+and fixed (any but the identity bundle; medical only in the health section), a
+sensitivity at least its category's class (never general), no explicit answers, and is
+never a condition's source. It holds the member's current documents uploaded for it on
+the documents page, not a value; its section shows their state and dates, never a title
+or file name. It is complete with a current document that isn't rejected, and its
+section is verified only once its documents are reviewed (a required one verified). The
+form's identity PDF is the core file field `member.identityDocument`; a draft made
+before a core field was added can't be published until the builder adds it.
 
 ## 9. Out of scope for the first version
 

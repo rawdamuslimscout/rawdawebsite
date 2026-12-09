@@ -78,6 +78,8 @@ after(async () => {
   }
   for (const section of draft.sections) if (!section.isCore && section.isEnabled) await updateSection(admin, { sectionId: section.id, isEnabled: false });
   await updateField(admin, { fieldId: await fieldId("member.placeOfBirth"), isRequired: true });
+  // The identity PDF (increment 5b) stays in every later version, optional like version 1 had it.
+  await updateField(admin, { fieldId: await fieldId("member.identityDocument"), isRequired: false });
   await updateField(admin, { fieldId: await fieldId("education.entries"), isRequired: false });
   await publishDraft(admin, { notes: "test cleanup" });
   await prisma.$disconnect();
@@ -117,7 +119,10 @@ test("drafts: one at a time, a copy of the published version, which stays frozen
   await rejectsWith(startDraft(admin), "DRAFT_EXISTS");
   const draft = (await loadConfig(prisma, "draft"))!;
   assert.equal(draft.number, 2);
-  assert.equal(draft.fields.length, (await loadConfig(prisma, "published")).fields.length);
+  // A copy, plus the core field added to the form after version 1: the identity PDF (increment 5b), required as the form asks.
+  assert.equal(draft.fields.length, (await loadConfig(prisma, "published")).fields.length + 1);
+  const identity = draft.fields.find((f) => f.key === "member.identityDocument")!;
+  assert.deepEqual([identity.dataType, identity.documentCategory, identity.sectionKey, identity.sensitivity, identity.isRequired], ["FILE", "IDENTITY_BUNDLE", "personal", "RESTRICTED", true]);
 
   const published = await prisma.profileSchemaVersion.findFirstOrThrow({ where: { status: "PUBLISHED" } });
   await sqlRejects(`UPDATE "FieldVersion" SET "isRequired" = false WHERE "schemaVersionId" = $1`, /RF_CONFIG_PUBLISHED_FROZEN/, published.id);
@@ -129,6 +134,8 @@ test("drafts: one at a time, a copy of the published version, which stays frozen
   await discardDraft(editor);
   assert.equal(await loadConfig(prisma, "draft"), null);
   await startDraft(editor);
+  // This file keeps 4c's rules; the identity PDF's requirement is tested in file-fields.int.ts.
+  await updateField(editor, { fieldId: await fieldId("member.identityDocument"), isRequired: false });
 });
 
 test("core fields: only their rule changes; a field the domain requires stays required", async () => {

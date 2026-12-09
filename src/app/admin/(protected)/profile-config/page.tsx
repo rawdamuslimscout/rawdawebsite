@@ -3,6 +3,7 @@ import { requireActor } from "@/lib/session";
 import { getProfileConfigScreen } from "@/modules/registry";
 import {
   ANSWER_LABELS,
+  DOCUMENT_CATEGORY_LABELS,
   FIELD_TYPE_LABELS,
   GENDER_LABELS,
   MARITAL_STATUS_LABELS,
@@ -16,7 +17,9 @@ import { ActionForm, Disclosure } from "../_registry/forms";
 import { Check, TextField } from "../_registry/profile-fields";
 import { Badge, Empty, Field, FieldGrid, PageHeader, Section, Table, inputClass } from "../_registry/ui";
 import { buttonClass } from "../_registry/buttons";
+import { FILE_FIELD_CATEGORIES } from "@/modules/registry/document-rules";
 import {
+  addMissingCoreFieldsAction,
   addOptionAction,
   createFieldAction,
   createSectionAction,
@@ -113,6 +116,22 @@ export default async function ProfileConfigPage() {
                 </Disclosure>
               )}
             </div>
+            {screen.missingCore.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p>
+                  أُضيفت إلى الاستمارة الرسمية حقول أساسية بعد إنشاء هذه المسودّة ({screen.missingCore.map((l) => `«${l}»`).join("، ")}): لا تُنشر المسودّة
+                  قبل إضافتها.
+                </p>
+                {can.edit && (
+                  <ActionForm
+                    action={addMissingCoreFieldsAction}
+                    submitLabel="إضافتها إلى المسودّة"
+                    success="أُضيفت الحقول الأساسية إلى المسودّة."
+                    className="mt-2"
+                  />
+                )}
+              </div>
+            )}
             {can.edit && (
               <ActionForm action={setDraftNotesAction} submitLabel="حفظ الملاحظة" success="حُفظت الملاحظة." reset={false}>
                 <TextField name="notes" label="ملاحظة على هذه النسخة (تظهر في السجلّ)" value={screen.draftNotes} max={500} />
@@ -158,6 +177,7 @@ export default async function ProfileConfigPage() {
                         {f.key}
                       </span>
                       <Badge tone="gray">{FIELD_TYPE_LABELS[f.dataType]}</Badge>
+                      {f.documentCategory && <Badge tone="gray">{DOCUMENT_CATEGORY_LABELS[f.documentCategory]}</Badge>}
                       <Badge tone={TONE[f.sensitivity]}>{SENSITIVITY_LABELS[f.sensitivity]}</Badge>
                       {f.isRequired && <Badge tone="green">مطلوب</Badge>}
                       {f.allowUnknown && <Badge tone="gray">يقبل «غير معروف»</Badge>}
@@ -197,6 +217,7 @@ export default async function ProfileConfigPage() {
                                 (x) =>
                                   x.key !== f.key &&
                                   x.isEnabled &&
+                                  x.dataType !== "FILE" &&
                                   (x.source === "CUSTOM" || CORE_VALUE_LABELS[x.key]) &&
                                   sectionOrder(x.sectionKey) <= sectionOrder(f.sectionKey),
                               )}
@@ -225,6 +246,16 @@ export default async function ProfileConfigPage() {
                           {CUSTOM_TYPES.map((t) => (
                             <option key={t} value={t}>
                               {FIELD_TYPE_LABELS[t]}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="نوع الوثائق (لحقل الملف فقط)" hint="لا يتغيّر بعد إنشاء الحقل. تُرفع وثائقه من صفحة الوثائق، ويتحقّق منها شخص آخر.">
+                        <select name="documentCategory" defaultValue="" className={inputClass}>
+                          <option value="">—</option>
+                          {FILE_FIELD_CATEGORIES.filter((c) => c !== "MEDICAL" || section.key === "health").map((c) => (
+                            <option key={c} value={c}>
+                              {DOCUMENT_CATEGORY_LABELS[c]}
                             </option>
                           ))}
                         </select>
@@ -328,7 +359,7 @@ function FieldForm({ field: f, canSensitive }: { field: ConfigField; canSensitiv
         {!core && f.sectionKey !== "health" && (
           <Field label="الحساسية" hint="لا تقلّ عن الحدّ الأدنى للحقل. المقيّدة لمدير الأدوار.">
             <select name="sensitivity" defaultValue={f.sensitivity} className={inputClass}>
-              {(["GENERAL", "PERSONAL", "RESTRICTED"] as const).map((s) => (
+              {(["GENERAL", "PERSONAL", "RESTRICTED"] as const).slice((["GENERAL", "PERSONAL", "RESTRICTED"] as const).indexOf(f.floor as "GENERAL")).map((s) => (
                 <option key={s} value={s} disabled={(s === "RESTRICTED" || f.sensitivity === "RESTRICTED") && !canSensitive && s !== f.sensitivity}>
                   {SENSITIVITY_LABELS[s]}
                 </option>
@@ -337,10 +368,18 @@ function FieldForm({ field: f, canSensitive }: { field: ConfigField; canSensitiv
           </Field>
         )}
       </FieldGrid>
+      {f.dataType === "FILE" && (
+        <p className="text-xs leading-5 text-brand-ink/60">
+          حقل ملف: يكتمل بوثيقة حالية غير مرفوضة، ولا يُتحقّق من قسمه قبل توثيقها. لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم
+          يكن مطلوبًا من الجميع.
+        </p>
+      )}
       <div className="flex flex-wrap gap-4">
         <Check name="isRequired" label={f.lockedRequired ? "مطلوب دائمًا" : "حقل مطلوب"} checked={f.isRequired} />
-        <Check name="allowUnknown" label="يقبل «غير معروف»" checked={f.allowUnknown} />
-        <Check name="allowNotApplicable" label={f.dataType === "RECORDS" ? "يقبل «لا يوجد»" : "يقبل «لا ينطبق»"} checked={f.allowNotApplicable} />
+        {f.dataType !== "FILE" && <Check name="allowUnknown" label="يقبل «غير معروف»" checked={f.allowUnknown} />}
+        {f.dataType !== "FILE" && (
+          <Check name="allowNotApplicable" label={f.dataType === "RECORDS" ? "يقبل «لا يوجد»" : "يقبل «لا ينطبق»"} checked={f.allowNotApplicable} />
+        )}
         {!core && <Check name="isEnabled" label="الحقل مفعّل" checked={f.isEnabled} />}
         {!core && <Check name="isExportable" label="يُصدَّر" checked={f.isExportable} />}
       </div>

@@ -165,6 +165,16 @@ const MESSAGES = {
   REJECTION_REASON_REQUIRED: "اكتب سبب رفض الوثيقة.",
   DOCUMENT_VERIFIED_KEPT: "الوثيقة الموثّقة لا تُسحب: ارفع نسخة أحدث تستبدلها.",
   DOCUMENT_RETAINED: "لا تُتلف هذه الوثيقة: يُتلف من الوثائق الطبية فقط ما مضى على انتهاء عضوية صاحبه سنتان.",
+
+  // File fields and required documents (increment 5b)
+  FILE_FIELD_NOT_FOUND: "هذا الحقل ليس حقل ملف في الاستمارة المعمول بها.",
+  DOCUMENT_FIELD_MISMATCH: "تُرفع وثيقة الحقل بنوع وثائقه نفسه وبسرّية لا تقلّ عن حساسيته، والنسخة الأحدث تبقى للحقل نفسه.",
+  FILE_FIELD_CATEGORY_REQUIRED: "اختر نوع الوثائق التي يُرفع بها هذا الحقل.",
+  FILE_FIELD_CATEGORY_NOT_ALLOWED: "نوع الوثائق هذا لا يُستعمل هنا: الوثائق الطبية في قسم الوضع الصحي فقط، وملف الهوية حقل أساسي في المعلومات الشخصية.",
+  FILE_FIELD_NO_EXPLICIT_ANSWER: "حقل الملف لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم يكن مطلوبًا من الجميع.",
+  FILE_FIELD_NOT_A_VALUE: "حقل الملف لا يُعبّأ هنا: تُرفع وثائقه من صفحة الوثائق.",
+  SECTION_DOCUMENTS_PENDING: "لا يُتحقّق من القسم قبل مراجعة وثائقه: وثّق وثائقه المطلوبة وراجِع ما ينتظر التحقّق منها، من صفحة الوثائق.",
+  DRAFT_MISSING_CORE_FIELDS: "في الاستمارة حقول أساسية جديدة لا تحتويها هذه المسودّة: أضفها إليها من صفحة الاستمارة قبل نشرها.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -257,6 +267,10 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_UPLOAD_FIXED: "INVALID_INPUT",
   RF_UPLOAD_EXPIRED: "UPLOAD_EXPIRED",
   RF_UPLOAD_MISMATCH: "INVALID_INPUT",
+  RF_DOCUMENT_FIELD: "DOCUMENT_FIELD_MISMATCH",
+  RF_FIELD_DOCUMENT_CATEGORY: "FILE_FIELD_CATEGORY_NOT_ALLOWED",
+  RF_FILE_FIELD_NO_EXPLICIT_ANSWER: "FILE_FIELD_NO_EXPLICIT_ANSWER",
+  RF_SECTION_DOCUMENTS_NOT_VERIFIED: "SECTION_DOCUMENTS_PENDING",
 };
 
 /**
@@ -304,6 +318,7 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   MemberDocument_four_eyes: "DOCUMENT_FOUR_EYES",
   MemberDocument_rejection_reason: "REJECTION_REASON_REQUIRED",
   MemberDocument_withdrawal: "DOCUMENT_VERIFIED_KEPT",
+  FieldDefinition_document_category: "FILE_FIELD_CATEGORY_REQUIRED",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
