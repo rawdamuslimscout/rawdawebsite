@@ -606,6 +606,85 @@ field or value yet; the 4 new foreign keys on increment 4c's tables in place; 85
 RLS on every one; 74 `rf_*` triggers; every `rf_*` function with a fixed `search_path`.
 The signed-in part of step 5 is for the system administrator to do.
 
+### Applying increment 5a: member documents
+
+Migration `20261209180000_member_documents` is additive: 2 new tables (`MemberDocument`,
+`DocumentUpload`), 2 enums, 2 guard functions, RLS on both tables; no existing column,
+row, role or rule changes. The running release ignores the new tables. The new release
+needs them only for its two new pages (a member's **الوثائق** and **إتلاف الوثائق
+الطبية**, which fail without them; every other page works), so **apply the migration
+first, then deploy right away**, as before.
+
+Two Cloudflare settings come first, on `rawda-private` ([05](platform/05-storage-r2.md)
+§3b): the **CORS rule** allowing `PUT` from the site's two addresses with the
+`content-type` header (without it every upload fails in the browser, and nothing is
+recorded), and the **lifecycle rule** deleting `incoming/` objects after 1 day. No new
+environment variable: the R2 variables already set are used (never set `R2_ENDPOINT` in
+Vercel).
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration. **Both** variables: with only `DATABASE_URL` overridden,
+   Prisma takes `DIRECT_URL` from `.env` (see the note below).
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; the 2 new tables have RLS enabled and are empty.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, signed in: a member's page shows the **الوثائق** tab, which opens (to an
+   account that may upload: the upload form). The first real upload is the end-to-end
+   check of the CORS rule: the progress bar reaches the end, the document appears
+   «بانتظار التحقّق», and «عرض» opens it from R2's address for 60 seconds. A test upload
+   can't be deleted afterwards (withdrawing it deletes the file but keeps its record), so
+   prefer a real document. The public pages answer 200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. It ignores the new tables;
+  documents and their files stay for the next deploy.
+- **Database:** the steps are in the header of the migration (one transaction: the two
+  tables, the two enums, the two functions, then the `_prisma_migrations` row). Roll the
+  code back first. The rehearsed script refuses to run once any document or upload
+  exists: from then on, fix forward.
+
+**Applied to production by mistake on 2026-12-09, then rolled back.** While preparing the
+local smoke run, `prisma migrate deploy` was run with only `DATABASE_URL` pointing at the
+local database; Prisma took `DIRECT_URL` from `.env`, which points at production, and
+applied this migration there before review. It created only the two empty tables, enums
+and functions; no existing row was touched and nothing was ever written to them. With the
+owner's approval it was rolled back the same day with the steps above (in one
+transaction, after checking both tables were empty); afterwards `migrate status` listed
+this migration as pending and `migrate diff` against increment 4d's schema found no
+difference. Since then every local Prisma command sets both variables, as step 2 does.
+
+Rehearsal, 2026-12-09, on a local restore of the 2026-12-06 backup brought to production's
+current state (every migration up to increment 4d), with two members and their placements, last
+editors, an explicit answer and a review added first. Run before the migration, the new
+release opened the home page, its menu and a member, and failed only on the two new pages:
+hence the order above. Applying the migration left every existing table identical apart
+from `_prisma_migrations`, with no drift, RLS on all 87 tables, 76 `rf_*` triggers (the two
+new guards among them), 14 CHECKs on the new tables, `RESTRICT` towards `Member`, and
+every `rf_*` function with a fixed `search_path`. The rollback returned the copy to
+exactly its state before (every table identical, schema equal to increment 4d's, no
+function or type left), and re-applying it gave the same result. Through the new code on
+that copy, with an in-memory stand-in for R2, the existing administrator uploaded an
+identity document (stored restricted; the same file again refused), was refused a medical
+upload and the review of their own upload, which another officer verified; opened it (a
+link on the private store); withdrew a pending certificate, and was refused withdrawing
+the verified identity document; a health officer uploaded a medical document, which the
+registry officer didn't see; its purge was refused while the member was active; once their
+membership had ended on 2023-06-01 it appeared on the retention page and was purged. The
+code's own writes were audit entries, the three accounts it created, and the member it
+ended; the audit entries name no title, file name or note. A rollback attempted then was
+refused («documents exist: roll forward instead») and changed nothing; deleting a document
+or changing a purged one was refused by the database. The copy was deleted afterwards.
+Separately, the built app ran locally on sample data against a stand-in S3 server that
+checks every presigned signature: uploads as each role, a file longer or of another type
+than signed refused by the storage, a disguised HTML file refused by the server, the
+classes and permissions, four eyes, a single review, replacement and withdrawal (the file
+deleted), 60-second links with the same bytes, inline or as a download, a class the
+reader can't read answered "not found", signed-out users sent to sign in, the retention
+page and the purge rules; at the end every live document had its file, every withdrawn or
+purged one none, and nothing was left in `incoming/`.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

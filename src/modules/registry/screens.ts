@@ -7,6 +7,7 @@ import {
   ORGANIZATION,
   PERMISSIONS,
   PROTECTED_PERMISSIONS,
+  roleGrants,
   type Grants,
   type Permission,
   type Target,
@@ -77,6 +78,8 @@ export async function getWorkspace(actor: Actor) {
         roles: holdsAt(grants, "users.manage", ORGANIZATION) || holdsAt(grants, "roles.manage", ORGANIZATION),
         site: holdsAt(grants, "site.content", ORGANIZATION),
         profileConfig: holdsAt(grants, "profile-config.edit", ORGANIZATION) || holdsAt(grants, "profile-config.publish", ORGANIZATION),
+        // Purging retained medical documents (each row is checked on its member).
+        documentRetention: grants.grants.some((g) => roleGrants(g, "documents.purge")),
       },
     };
   });

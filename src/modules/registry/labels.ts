@@ -138,6 +138,35 @@ export const FIELD_TYPE_LABELS = {
 
 export const SENSITIVITY_LABELS = { GENERAL: "عامة", PERSONAL: "شخصية", RESTRICTED: "مقيّدة", HEALTH: "صحية" } as const;
 
+// ---------------------------------------------------------------- documents (increment 5a)
+
+export const DOCUMENT_CATEGORY_LABELS = {
+  IDENTITY_BUNDLE: "الهوية وإخراج القيد والإقامة",
+  SCOUTING_DEGREE: "شهادة درجة كشفية",
+  LEADERSHIP_DEGREE: "شهادة درجة قيادية",
+  TRAINING_CERTIFICATE: "شهادة دورة تدريبية",
+  STUDY_CERTIFICATE: "شهادة دراسة",
+  APPOINTMENT: "قرار تكليف",
+  MEDICAL: "وثيقة طبية",
+  OTHER_OFFICIAL: "وثيقة رسمية أخرى",
+} as const;
+
+/** Who sees a document: the class of its data (02 §6). */
+export const DOCUMENT_CLASS_LABELS = {
+  PERSONAL: "شخصية: من يطّلع على البيانات الشخصية",
+  RESTRICTED: "مقيّدة: من يطّلع على البيانات المقيّدة",
+  HEALTH: "صحية: أصحاب الصلاحيات الصحية فقط",
+} as const;
+
+export const DOCUMENT_STATUS_LABELS = { PENDING: "بانتظار التحقّق", VERIFIED: "موثّقة", REJECTED: "مرفوضة" } as const;
+
+export const DOCUMENT_STATE_LABELS = {
+  current: "حالية",
+  replaced: "استُبدلت بنسخة أحدث",
+  withdrawn: "سُحبت",
+  purged: "أُتلف ملفّها",
+} as const;
+
 export const OPERATOR_LABELS = {
   EQUALS: "يساوي",
   NOT_EQUALS: "لا يساوي",

@@ -1,0 +1,211 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Upload } from "lucide-react";
+import { useToast } from "../ToastProvider";
+import { DOCUMENT_CATEGORY_LABELS, DOCUMENT_CLASS_LABELS } from "@/modules/registry/labels";
+import {
+  CATEGORY_FLOOR,
+  DOCUMENT_TYPES,
+  MAX_DOCUMENT_BYTES,
+  classesOf,
+  isDocumentMimeType,
+  type DocumentCategoryKey,
+  type DocumentClass,
+} from "@/modules/registry/document-rules";
+import type { ActionResult } from "./types";
+import { buttonClass } from "./buttons";
+import { inputClass } from "./ui";
+
+const NETWORK = "تعذّر الاتصال بالخادم. تحقّق من الإنترنت ثم أعد المحاولة.";
+// Also what a browser shows when the page's security policy blocked the upload
+// (a page reached without reloading, e.g. right after signing in): a reload fixes it.
+const STORAGE = "تعذّر إرسال الملف إلى التخزين. أعد تحميل الصفحة ثم حاول مجددًا، وإن تكرّر ذلك فتحقّق من الاتصال.";
+const ACCEPT = [...Object.keys(DOCUMENT_TYPES), ".pdf", ".jpg", ".jpeg", ".png", ".webp"].join(",");
+
+export type StartUpload = (input: {
+  category: string;
+  sensitivity: string;
+  title: string;
+  issuedOn: string;
+  expiresOn: string;
+  replacesId: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}) => Promise<ActionResult<{ uploadId: string; url: string; headers: Record<string, string> }>>;
+export type FinishUpload = (uploadId: string) => Promise<ActionResult<{ documentId: string }>>;
+
+/** Sends the file straight to storage with the signed URL (XHR, for the progress bar). */
+function putFile(url: string, headers: Record<string, string>, file: File, onProgress: (ratio: number) => void): Promise<boolean> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
+    xhr.onerror = () => resolve(false);
+    xhr.onabort = () => resolve(false);
+    xhr.send(file);
+  });
+}
+
+/**
+ * Uploading a document in three steps: the server authorizes the upload and
+ * returns a 5-minute signed URL; the browser sends the file straight to the
+ * private bucket (never through the site, never public); the server then
+ * checks the bytes and records the document. Every check here is repeated on
+ * the server.
+ */
+export function DocumentUploadForm({
+  start,
+  finish,
+  categories,
+  classes,
+  replaces,
+}: {
+  start: StartUpload;
+  finish: FinishUpload;
+  categories: DocumentCategoryKey[];
+  classes: DocumentClass[];
+  /** Replacing a document: its category is kept, its class can only go up. */
+  replaces?: { id: string; category: DocumentCategoryKey; sensitivity: DocumentClass };
+}) {
+  const router = useRouter();
+  const { showSuccess, showError } = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [category, setCategory] = useState<DocumentCategoryKey>(replaces?.category ?? categories[0]);
+  const allowedClasses = classesOf(category).filter(
+    (c) => classes.includes(c) && (!replaces || classesOf(category).indexOf(c) >= classesOf(category).indexOf(replaces.sensitivity)),
+  );
+  const [sensitivity, setSensitivity] = useState<DocumentClass | "">("");
+  const chosenClass = sensitivity && allowedClasses.includes(sensitivity) ? sensitivity : (allowedClasses[0] ?? CATEGORY_FLOOR[category]);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+
+  async function submit(form: FormData) {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return showError("اختر ملفًا.");
+    if (!isDocumentMimeType(file.type)) return showError("يُقبل ملف PDF أو صورة JPEG أو PNG أو WebP فقط.");
+    if (file.size > MAX_DOCUMENT_BYTES) return showError("حجم الملف يتجاوز 10 ميغابايت.");
+    const text = (name: string) => {
+      const v = form.get(name);
+      return typeof v === "string" ? v : "";
+    };
+    setBusy(true);
+    setProgress(null);
+    try {
+      let started: Awaited<ReturnType<StartUpload>>;
+      try {
+        started = await start({
+          category,
+          sensitivity: chosenClass,
+          title: text("title"),
+          issuedOn: text("issuedOn"),
+          expiresOn: text("expiresOn"),
+          replacesId: replaces?.id ?? null,
+          fileName: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+        });
+      } catch {
+        return showError(NETWORK);
+      }
+      if (!started.ok) return showError(started.error);
+      setProgress(0);
+      const sent = await putFile(started.data.url, started.data.headers, file, setProgress);
+      if (!sent) return showError(STORAGE);
+      let finished: Awaited<ReturnType<FinishUpload>>;
+      try {
+        finished = await finish(started.data.uploadId);
+      } catch {
+        return showError(NETWORK);
+      }
+      if (!finished.ok) return showError(finished.error);
+      showSuccess(replaces ? "رُفعت النسخة الجديدة، وهي بانتظار التحقّق." : "رُفعت الوثيقة، وهي بانتظار التحقّق.");
+      formRef.current?.reset();
+      router.refresh();
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  }
+
+  return (
+    <form
+      ref={formRef}
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy) void submit(new FormData(e.currentTarget));
+      }}
+    >
+      <fieldset disabled={busy} className="contents">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-gray-800">نوع الوثيقة</span>
+            {replaces ? (
+              <span className="block py-2 text-gray-700">{DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
+            ) : (
+              <select
+                className={inputClass}
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value as DocumentCategoryKey);
+                  setSensitivity("");
+                }}
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {DOCUMENT_CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-gray-800">من يطّلع عليها</span>
+            <select className={inputClass} value={chosenClass} onChange={(e) => setSensitivity(e.target.value as DocumentClass)}>
+              {allowedClasses.map((c) => (
+                <option key={c} value={c}>
+                  {DOCUMENT_CLASS_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            <span className="mb-1 block font-semibold text-gray-800">وصف الوثيقة (اختياري)</span>
+            <input name="title" maxLength={200} className={inputClass} placeholder="مثلًا: شهادة الشارة الخشبية" />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-gray-800">تاريخ الإصدار (اختياري)</span>
+            <input type="date" name="issuedOn" className={inputClass} />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-gray-800">تاريخ انتهاء الصلاحية (اختياري)</span>
+            <input type="date" name="expiresOn" className={inputClass} />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            <span className="mb-1 block font-semibold text-gray-800">الملف</span>
+            <input type="file" name="file" accept={ACCEPT} required className="block w-full text-sm" />
+            <span className="mt-1 block text-xs text-gray-500">PDF أو JPEG أو PNG أو WebP، حتى 10 ميغابايت.</span>
+          </label>
+        </div>
+        {progress !== null && (
+          <div className="h-2 overflow-hidden rounded-full bg-brand-purple/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+            <div className="h-full bg-brand-purple transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+        )}
+        <div>
+          <button type="submit" className={buttonClass("primary")}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Upload className="h-4 w-4" aria-hidden="true" />}
+            {replaces ? "رفع النسخة الجديدة" : "رفع الوثيقة"}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}

@@ -4,7 +4,7 @@
  * scopes (increment 2), passwords by one-time link and the read models of the
  * admin screens (increment 3), profile sections 1–5 (increment 4a) and 6–8
  * (increment 4b), completion and four-eyes verification (increment 4c), the
- * configurable profile (increment 4d). Server-only: client components import labels from
+ * configurable profile (increment 4d), member documents (increment 5a). Server-only: client components import labels from
  * "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -12,7 +12,7 @@
  * (src/modules/access), and writes its change, history and audit entry in one
  * transaction. The database enforces the same rules again (migrations
  * 20261207120000, 20261207140000, 20261207160000, 20261207180000,
- * 20261208120000, 20261208180000 and 20261209120000).
+ * 20261208120000, 20261208180000, 20261209120000 and 20261209180000).
  */
 export type { Actor, Permission, Target } from "./access";
 export type { MemberView } from "./views";
@@ -150,3 +150,13 @@ export {
   MEMBERS_PAGE_SIZE,
   USERS_PAGE_SIZE,
 } from "./screens";
+export {
+  startDocumentUpload,
+  finishDocumentUpload,
+  openDocument,
+  getMemberDocumentsScreen,
+  reviewDocument,
+  withdrawDocument,
+  purgeDocument,
+  getDocumentRetentionScreen,
+} from "./documents";

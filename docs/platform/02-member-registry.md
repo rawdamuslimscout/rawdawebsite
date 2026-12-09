@@ -388,6 +388,15 @@ the unit leader (own unit) and the troop secretary read health data and emergenc
   (question 10); a purge operation deletes the R2 object, keeps the metadata row marked
   purged, and writes an audit entry without content.
 
+*Increment 5a (built 2026-12-09, 06 D69–D77): as above, with these readings. The
+finish step reads the whole object (≤ 10 MB) to compute the SHA-256, then writes it to
+its final key instead of copying it. `supersededAt` became `replacesId` on the new
+scan, and a scan is "replaced" while a live newer one points at it. The audit action is
+`member.document.access`. Documents are never deleted: a wrong upload is withdrawn
+(file deleted, record kept), and only health documents are purged, 2 years after the
+membership ended (question 10), by hand. File fields, links from records and required
+documents in verification are increment 5b.*
+
 ---
 
 ## 8. Historical record strategy

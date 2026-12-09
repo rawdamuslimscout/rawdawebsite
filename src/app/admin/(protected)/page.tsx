@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Building2, CircleUser, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Building2, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
@@ -57,6 +57,7 @@ export default async function AdminHome() {
     can.units && { href: "/admin/units", icon: Building2, title: "الوحدات والمجموعات", description: "مجموعات كلّ وحدة، مهامّها الخاصة ومن يشغلها" },
     can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },
+    can.documentRetention && { href: "/admin/documents", icon: FileX2, title: "إتلاف الوثائق الطبية", description: "وثائق انتهت مدّة حفظها بعد انتهاء العضوية" },
     can.users && { href: "/admin/users", icon: KeyRound, title: "الحسابات", description: "إنشاء الحسابات، روابط التفعيل، منح الأدوار" },
     can.roles && { href: "/admin/roles", icon: ShieldCheck, title: "الأدوار", description: "الأدوار وصلاحيات كلّ منها" },
   ].filter((c): c is Exclude<typeof c, false> => Boolean(c));

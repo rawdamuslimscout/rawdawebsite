@@ -39,3 +39,8 @@ process.env.R2_PRIVATE_BUCKET = "rf-private-test";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example-project.supabase.co";
 process.env.SUPABASE_STORAGE_BUCKET = "uploads";
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Set, not deleted: Prisma loads .env on import and fills in any variable left
+// unset (the local .env is production's). Empty means the default endpoint;
+// a test that wants the EU endpoint or a stand-in server sets it itself.
+process.env.R2_JURISDICTION = "";
+process.env.R2_ENDPOINT = "";
