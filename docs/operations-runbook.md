@@ -685,6 +685,17 @@ reader can't read answered "not found", signed-out users sent to sign in, the re
 page and the purge rules; at the end every live document had its file, every withdrawn or
 purged one none, and nothing was left in `incoming/`.
 
+**Done on production, 2026-12-09** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-09-before-documents`; the two Cloudflare settings were added
+first, and a CORS preflight from outside showed both site addresses allowed to `PUT` with
+`content-type` and another origin refused): steps 2–3 passed, then `main` was deployed. No
+drift; every existing table's contents identical to the snapshot (`_prisma_migrations`
++1); both new tables empty, their two guards and 14 CHECKs in place, every foreign key
+`RESTRICT`; 87 tables, RLS on every one; 76 `rf_*` triggers; every `rf_*` function with a
+fixed `search_path`. The first real upload (step 5) is for an account that may upload to
+do. The bucket's CORS rule also allows `GET`, which uploads don't need: removing it is
+recommended.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
