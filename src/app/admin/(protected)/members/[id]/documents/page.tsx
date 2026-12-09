@@ -8,6 +8,7 @@ import {
   SENSITIVITY_LABELS,
   formatDateTime,
 } from "@/modules/registry/labels";
+import { classRank } from "@/modules/registry/document-rules";
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { buttonClass } from "../../../_registry/buttons";
@@ -27,11 +28,20 @@ const formatSize = (bytes: number) =>
  * A member's documents (02 §7). The list shows only the classes the reader
  * may see; files open through an audited, 60-second link to the private
  * bucket, in a new tab and from the storage's own origin. Uploads go straight
- * from the browser to that bucket.
+ * from the browser to that bucket. A document may be for a file field of the
+ * form (increment 5b): opened from that field (?field=), the form starts on it.
  */
-export default async function MemberDocumentsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MemberDocumentsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ field?: string | string[] }>;
+}) {
   const actor = await requireActor();
   const { id } = await params;
+  const { field: fieldParam } = await searchParams;
+  const initialField = typeof fieldParam === "string" ? fieldParam : null;
   const { member, documents, can } = await load(() => getMemberDocumentsScreen(actor, id));
   const m = member.id;
   const start = startUploadAction.bind(null, m);
@@ -57,8 +67,15 @@ export default async function MemberDocumentsPage({ params }: { params: Promise<
           title="رفع وثيقة"
           description="يُرسل الملف مباشرة إلى التخزين الخاصّ للفوج (لا رابط عامًّا له)، ثم يُتحقّق من نوعه وحجمه. تبقى الوثيقة «بانتظار التحقّق» حتى يراجعها شخص آخر غير من رفعها."
         >
-          <Disclosure label="رفع وثيقة جديدة">
-            <DocumentUploadForm start={start} finish={finish} categories={can.uploadCategories} classes={can.uploadClasses} />
+          <Disclosure label="رفع وثيقة جديدة" defaultOpen={!!initialField && can.uploadFields.some((f) => f.key === initialField)}>
+            <DocumentUploadForm
+              start={start}
+              finish={finish}
+              categories={can.uploadCategories}
+              fields={can.uploadFields}
+              initialField={initialField}
+              classes={can.uploadClasses}
+            />
           </Disclosure>
         </Section>
       )}
@@ -111,9 +128,10 @@ function DocumentCard({
         <div className="min-w-0">
           <p className="flex items-center gap-2 font-semibold text-gray-900">
             <FileText className="h-4 w-4 shrink-0 text-brand-purple" aria-hidden="true" />
-            {DOCUMENT_CATEGORY_LABELS[d.category]}
+            {d.field ? d.field.label : DOCUMENT_CATEGORY_LABELS[d.category]}
             {d.title && <span className="font-normal text-gray-600">— {d.title}</span>}
           </p>
+          {d.field && <p className="mt-0.5 text-xs text-gray-500">{DOCUMENT_CATEGORY_LABELS[d.category]} · وثيقة تطلبها الاستمارة</p>}
           <p className="mt-1 break-all text-sm text-gray-500" dir="auto">
             {d.originalName} · {formatSize(d.sizeBytes)}
           </p>
@@ -208,7 +226,13 @@ function DocumentCard({
               finish={finish}
               categories={[d.category]}
               classes={uploadClasses}
-              replaces={{ id: d.id, category: d.category, sensitivity: d.sensitivity }}
+              replaces={{
+                id: d.id,
+                category: d.category,
+                // At least as sensitive as the document, and as its field is now.
+                sensitivity: d.field && classRank(d.field.least) > classRank(d.sensitivity) ? d.field.least : d.sensitivity,
+                fieldLabel: d.field?.label ?? null,
+              }}
             />
           </Disclosure>
         )}

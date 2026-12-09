@@ -396,7 +396,8 @@ test("the database keeps documents and their rules even against direct SQL", asy
   await sqlRejects(`UPDATE "MemberDocument" SET "sensitivity" = 'HEALTH' WHERE "id" = '${id}'`, /RF_DOCUMENT_FIXED/);
   await sqlRejects(insert({ reviewStatus: "VERIFIED" }), /RF_DOCUMENT_STARTS_PENDING/);
   await sqlRejects(insert({ category: "MEDICAL" }), /MemberDocument_class/);
-  await sqlRejects(insert({ category: "IDENTITY_BUNDLE" }), /MemberDocument_class/);
+  // (5b: an identity bundle belongs to the identity PDF, whose floor refuses it first.)
+  await sqlRejects(insert({ category: "IDENTITY_BUNDLE" }), /MemberDocument_class|RF_DOCUMENT_FIELD/);
   await sqlRejects(insert({ sensitivity: "GENERAL" }), /MemberDocument_class/);
   await sqlRejects(insert({ storageKey: key(mB) }), /MemberDocument_file/);
   await sqlRejects(insert({ storageKey: key(m, "png") }), /MemberDocument_file/);

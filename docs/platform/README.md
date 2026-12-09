@@ -147,7 +147,7 @@ copy of the app; rehearsed on a local restore of the production backup, rollback
 re-apply included: every existing row unchanged. Decisions D61–D68 in
 [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Registry increment 5a, member documents (built 2026-12-09; not yet on production):**
+**Registry increment 5a, member documents (built; live on production since 2026-12-09):**
 migration `20261209180000_member_documents` (2 new tables, `MemberDocument` and
 `DocumentUpload`, 2 enums, 2 guard functions; nothing existing changes). A member's
 **الوثائق** tab lists their documents by category and class (personal, restricted, health),
@@ -166,8 +166,30 @@ local restore of the production backup, rollback and re-apply included: every ex
 row unchanged. Decisions D69–D77 in [06-decisions.md](06-decisions.md); applying it,
 with the two Cloudflare settings it needs, is in the runbook (§4).
 
-**Not built yet:** documents 5b (file fields, links from records, required documents),
-import (6), and the parts of the form builder named in D68.
+**Registry increment 5b, file fields and required documents (built 2026-12-09; not yet
+on production):** migrations `20261209210000_field_type_file` (the enum value FILE) and
+`20261209210100_file_fields` (3 nullable columns, 1 CHECK, the core field
+`member.identityDocument`, existing identity documents linked to it, 5 guard functions
+with added rules; nothing deleted). The form builder gains the **file field**: a
+document category fixed at creation, never general, no explicit answers, never a
+condition's source. The form's identity PDF becomes a core file field, required as the
+form marks it, in force once the first draft after the deploy is published. Documents
+are uploaded for a field on **الوثائق** (the field's link opens the form with it
+chosen); the field's access rules govern its documents; uploading or withdrawing one is
+an edit of its section. Each section shows its file fields' state; a required one is
+complete with a document that isn't rejected, and a section is verified only once its
+documents are reviewed. The database keeps the categories, classes, links and the
+verification rule. Services in `src/modules/registry/file-fields.ts`, `documents.ts`,
+`config-admin.ts`, `completion.ts` and `verification.ts`. Proven by 7 integration tests
+and 6 unit tests; checked on a local copy of the app against the stand-in S3 server;
+rehearsed on a local restore of the production backup, rollback and re-apply included:
+every existing row unchanged apart from the identity documents' and uploads' new link
+(and the new field definition). Decisions
+D78–D83 in [06-decisions.md](06-decisions.md); applying it, with the form
+administrator's step after the deploy, is in the runbook (§4).
+
+**Not built yet:** documents linked from the scouting records (5c), import (6), and the
+parts of the form builder named in D68.
 
 ## Decision log
 

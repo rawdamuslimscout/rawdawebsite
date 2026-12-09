@@ -28,12 +28,12 @@ datasource db {
 // migration once the switch has settled.
 // ---------------------------------------------------------------
 model Admin {
-  id           String   @id @default(cuid())
-  username     String   @unique
-  passwordHash String
+  id             String   @id @default(cuid())
+  username       String   @unique
+  passwordHash   String
   /// Bumped on logout / password change; sessions carrying an older value are rejected.
-  sessionVersion Int     @default(0)
-  createdAt    DateTime @default(now())
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
 }
 
 // Fixed-window counters for rate limiting (works on serverless: state lives in the DB).
@@ -85,17 +85,17 @@ model SiteStat {
 }
 
 model ScoutStage {
-  id          String @id @default(cuid())
-  slug        String @unique
-  title       String
-  ageRange    String
-  description String @db.Text
-  icon        String
-  imageUrl    String @default("")
-  fileUrl     String @default("")
-  order       Int    @default(0)
-  leaders     ScoutLeader[]
-  orgNodes    OrgNode[]
+  id            String           @id @default(cuid())
+  slug          String           @unique
+  title         String
+  ageRange      String
+  description   String           @db.Text
+  icon          String
+  imageUrl      String           @default("")
+  fileUrl       String           @default("")
+  order         Int              @default(0)
+  leaders       ScoutLeader[]
+  orgNodes      OrgNode[]
   /// The registry stage whose terminology this public stage page stands for.
   registryStage StageDefinition?
 }
@@ -103,15 +103,15 @@ model ScoutStage {
 /// Legacy: stage leaders are now the leaders of the units linked to the stage
 /// (OrgAssignment on unit OrgNodes). No longer edited or read; kept so no data is lost.
 model ScoutLeader {
-  id        String     @id @default(cuid())
-  stageId   String
-  stage     ScoutStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  name      String
-  rank      String
-  role      String
-  bio       String     @db.Text
-  photoUrl  String     @default("")
-  order     Int        @default(0)
+  id       String     @id @default(cuid())
+  stageId  String
+  stage    ScoutStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  name     String
+  rank     String
+  role     String
+  bio      String     @db.Text
+  photoUrl String     @default("")
+  order    Int        @default(0)
 
   @@index([stageId, order])
 }
@@ -126,7 +126,7 @@ model Activity {
 }
 
 model EventItem {
-  id          String @id @default(cuid())
+  id          String    @id @default(cuid())
   title       String
   date        String // free-text display label, e.g. «١٥ تشرين الأول»
   /// Optional real dates. An event whose endDate (or startDate) has passed is treated as past.
@@ -134,8 +134,8 @@ model EventItem {
   endDate     DateTime?
   location    String
   groupName   String
-  description String @db.Text
-  order       Int    @default(0)
+  description String    @db.Text
+  order       Int       @default(0)
 }
 
 model Camp {
@@ -187,19 +187,19 @@ model ValueItem {
 }
 
 model NewsItem {
-  id       String @id @default(cuid())
-  title    String
-  category String
-  date     String
-  excerpt  String @db.Text
-  body     String @default("") @db.Text // full article: paragraphs separated by blank lines
+  id          String       @id @default(cuid())
+  title       String
+  category    String
+  date        String
+  excerpt     String       @db.Text
+  body        String       @default("") @db.Text // full article: paragraphs separated by blank lines
   publishedAt DateTime?
-  imageUrl String @default("")
-  imageUrls String @default("[]")
-  order    Int    @default(0)
-  places   ScoutPlace[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  imageUrl    String       @default("")
+  imageUrls   String       @default("[]")
+  order       Int          @default(0)
+  places      ScoutPlace[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @default(now()) @updatedAt
 }
 
 model GalleryItem {
@@ -212,28 +212,28 @@ model GalleryItem {
 }
 
 model BlogPost {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  title     String
-  category  String
-  date      String
-  author    String
-  excerpt   String   @db.Text
-  content   String   @db.Text // paragraphs separated by blank lines
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  title       String
+  category    String
+  date        String
+  author      String
+  excerpt     String    @db.Text
+  content     String    @db.Text // paragraphs separated by blank lines
   publishedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 model LibraryResource {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   title       String
   category    String // guides | badges | forms | songs
-  description String @db.Text
+  description String  @db.Text
   fileType    String // PDF | DOCX
   fileUrl     String // uploaded file (Supabase Storage); "" when the file is only on OneDrive
   oneDriveUrl String? // OneDrive share or embed link (preferred for preview when valid)
-  order       Int    @default(0)
+  order       Int     @default(0)
 }
 
 // ---------------------------------------------------------------
@@ -282,28 +282,28 @@ model Faq {
 // Only records explicitly marked as published are ever shown publicly.
 // ---------------------------------------------------------------
 model OrgNode {
-  id          String   @id @default(cuid())
-  parentId    String?
-  parent      OrgNode? @relation("OrgTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children    OrgNode[] @relation("OrgTree")
-  kind        String   // association | governorate | troop | dean | council | unit | other
-  title       String
-  description String   @default("") @db.Text
-  logoUrl     String   @default("")
-  stageId     String?  // optional link to an existing ScoutStage (for unit nodes)
-  stage       ScoutStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  id              String           @id @default(cuid())
+  parentId        String?
+  parent          OrgNode?         @relation("OrgTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children        OrgNode[]        @relation("OrgTree")
+  kind            String // association | governorate | troop | dean | council | unit | other
+  title           String
+  description     String           @default("") @db.Text
+  logoUrl         String           @default("")
+  stageId         String? // optional link to an existing ScoutStage (for unit nodes)
+  stage           ScoutStage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
   // Units only — a unit is the single record for a troop group: its stage,
   // ages, weekly meeting and (through its assignments) its leaders.
   /// Shown after the unit name on the meeting schedule, e.g. «الأشبال (ذكور)».
-  section         String @default("")
+  section         String           @default("")
   /// Overrides the linked stage's age range when set.
-  ageRange        String @default("")
-  meetingDay      String @default("")
-  meetingTime     String @default("")
-  meetingLocation String @default("")
-  order       Int      @default(0)
-  isPublished Boolean  @default(false)
-  assignments OrgAssignment[]
+  ageRange        String           @default("")
+  meetingDay      String           @default("")
+  meetingTime     String           @default("")
+  meetingLocation String           @default("")
+  order           Int              @default(0)
+  isPublished     Boolean          @default(false)
+  assignments     OrgAssignment[]
   // Registry (units only; the composite foreign keys only accept kind = "unit").
   unitProfile     UnitProfile?
   unitMemberships UnitMembership[]
@@ -318,21 +318,21 @@ model OrgNode {
 }
 
 model OrgPerson {
-  id             String   @id @default(cuid())
+  id             String             @id @default(cuid())
   fullName       String
-  photoUrl       String   @default("")
-  rank           String   @default("")
-  section        String   @default("")
-  education      String   @default("")
-  fieldOfStudy   String   @default("")
-  occupation     String   @default("")
-  bio            String   @default("") @db.Text
-  isPublic       Boolean  @default(false)
-  showEducation  Boolean  @default(true)
-  showOccupation Boolean  @default(true)
+  photoUrl       String             @default("")
+  rank           String             @default("")
+  section        String             @default("")
+  education      String             @default("")
+  fieldOfStudy   String             @default("")
+  occupation     String             @default("")
+  bio            String             @default("") @db.Text
+  isPublic       Boolean            @default(false)
+  showEducation  Boolean            @default(true)
+  showOccupation Boolean            @default(true)
   assignments    OrgAssignment[]
   qualifications OrgQualification[]
-  createdAt      DateTime @default(now())
+  createdAt      DateTime           @default(now())
 }
 
 model OrgAssignment {
@@ -356,7 +356,7 @@ model OrgQualification {
   id       String    @id @default(cuid())
   personId String
   person   OrgPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
-  kind     String    // course | education
+  kind     String // course | education
   title    String
   issuer   String    @default("")
   year     String    @default("")
@@ -505,7 +505,7 @@ model Member {
   email               String?
   /// R. الجنسية
   nationalityId       String?
-  nationality         Nationality?        @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
+  nationality         Nationality?         @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
   /// R. The name, when the nationality is "other".
   nationalityOther    String?
   /// R. رقم السجل: never unique (not even with the place).
@@ -513,7 +513,7 @@ model Member {
   /// R. محل السجل
   civilRegistryPlace  String?
   /// P. «هل تعمل حاليًا؟» NOT_PROVIDED until answered, never assumed "no".
-  isEmployed          Answer              @default(NOT_PROVIDED)
+  isEmployed          Answer               @default(NOT_PROVIDED)
   family              MemberFamily?
   health              MemberHealthProfile?
   emergencyContacts   EmergencyContact[]
@@ -523,34 +523,34 @@ model Member {
 
   // Profile sections 6–8 (increment 4b), class G.
   /// تاريخ أول انتساب للحركة الكشفية
-  firstScoutingDate      DateTime?                @db.Date
+  firstScoutingDate     DateTime?                @db.Date
   /// تاريخ الانتساب لجمعية الكشاف المسلم في لبنان: a different date from the first one.
-  associationJoinDate    DateTime?                @db.Date
+  associationJoinDate   DateTime?                @db.Date
   /// الفوج السابق / الأصلي: a historical reference, never used to place the member.
-  previousTroopId        String?
-  previousTroop          Troop?                   @relation(fields: [previousTroopId], references: [id], onDelete: Restrict)
+  previousTroopId       String?
+  previousTroop         Troop?                   @relation(fields: [previousTroopId], references: [id], onDelete: Restrict)
   /// The troop's name, when it isn't in the list (Troop.isOther).
-  previousTroopOther     String?
-  rankRecords            RankRecord[]
-  degreeRecords          DegreeRecord[]
-  courseParticipations   CourseParticipation[]
-  studyParticipations    StudyParticipation[]
-  woodBadges             WoodBadgeQualification[]
-  leadershipMemberships  LeadershipMembership[]
-  externalPositions      ExternalPosition[]
-  scoutingTasks          ScoutingTask[]
-  languages              MemberLanguage[]
-  hobbies                MemberHobby[]
+  previousTroopOther    String?
+  rankRecords           RankRecord[]
+  degreeRecords         DegreeRecord[]
+  courseParticipations  CourseParticipation[]
+  studyParticipations   StudyParticipation[]
+  woodBadges            WoodBadgeQualification[]
+  leadershipMemberships LeadershipMembership[]
+  externalPositions     ExternalPosition[]
+  scoutingTasks         ScoutingTask[]
+  languages             MemberLanguage[]
+  hobbies               MemberHobby[]
 
   // Completion and verification (increment 4c).
-  fieldResponses         MemberFieldResponse[]
-  sectionStates          SectionState[]
-  sectionReviews         SectionReview[]
-  customValues           CustomFieldValue[]
+  fieldResponses MemberFieldResponse[]
+  sectionStates  SectionState[]
+  sectionReviews SectionReview[]
+  customValues   CustomFieldValue[]
 
   // Documents (increment 5a).
-  documents              MemberDocument[]
-  documentUploads        DocumentUpload[]
+  documents       MemberDocument[]
+  documentUploads DocumentUpload[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -588,17 +588,17 @@ model UnitMembership {
 }
 
 model ScoutGroup {
-  id          String            @id @default(cuid())
-  unitId      String
-  unitKind    String            @default("unit") /// CHECK = 'unit'
-  unit        OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
-  name        String
-  description String            @default("")
-  isActive    Boolean           @default(true) /// archived groups keep their history
-  createdById String?
-  createdAt   DateTime          @default(now())
-  archivedAt  DateTime?
-  memberships GroupMembership[]
+  id              String            @id @default(cuid())
+  unitId          String
+  unitKind        String            @default("unit") /// CHECK = 'unit'
+  unit            OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  name            String
+  description     String            @default("")
+  isActive        Boolean           @default(true) /// archived groups keep their history
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  archivedAt      DateTime?
+  memberships     GroupMembership[]
   roleAssignments RoleAssignment[]
 
   @@unique([id, unitId])
@@ -979,33 +979,33 @@ model MemberEducation {
 
 /// Section 4 (P). One row per job; the history is kept.
 model MemberEmployment {
-  id              String     @id @default(cuid())
+  id              String    @id @default(cuid())
   memberId        String
-  member          Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  isCurrent       Boolean    @default(true)
+  member          Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  isCurrent       Boolean   @default(true)
   employerName    String
   employerAddress String?
   employerPhone   String?
   jobTitleId      String?
-  jobTitle        JobTitle?  @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  jobTitle        JobTitle? @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
   jobTitleOther   String?
   /// فئة الوظيفة: free text until the troop fixes the values (question 8).
   jobCategory     String?
   /// الوضع الوظيفي: free text until the troop fixes the values (question 8).
   employmentType  String?
-  startDate       DateTime?  @db.Date
-  endDate         DateTime?  @db.Date
+  startDate       DateTime? @db.Date
+  endDate         DateTime? @db.Date
   /// "HH:MM"
   scheduleStart   String?
   /// "HH:MM"
   scheduleEnd     String?
   scheduleNote    String?
   workdays        Weekday[]
-  notes           String     @default("")
+  notes           String    @default("")
   createdById     String?
-  createdAt       DateTime   @default(now())
+  createdAt       DateTime  @default(now())
   updatedById     String?
-  updatedAt       DateTime   @updatedAt
+  updatedAt       DateTime  @updatedAt
   removedAt       DateTime?
   removedById     String?
   removeReason    String?
@@ -1450,7 +1450,7 @@ model MemberFieldResponse {
   /// The original text, e.g. "N.A." from an imported sheet, kept for traceability.
   originalValue String?
   recordedById  String?
-  recordedAt    DateTime      @default(now())
+  recordedAt    DateTime        @default(now())
 
   @@id([memberId, fieldKey])
 }
@@ -1473,22 +1473,22 @@ model SectionState {
 /// A reviewer's decision on one section (append-only history). A section is
 /// verified while its latest decision is VERIFIED and it hasn't changed since.
 model SectionReview {
-  id         String         @id @default(cuid())
-  memberId   String
-  member     Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  sectionKey String
-  section    ProfileSection @relation(fields: [sectionKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  id              String                @id @default(cuid())
+  memberId        String
+  member          Member                @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sectionKey      String
+  section         ProfileSection        @relation(fields: [sectionKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
   /// The published configuration the section was reviewed against (increment 4d).
   schemaVersionId String?
   schemaVersion   ProfileSchemaVersion? @relation(fields: [schemaVersionId], references: [id], onDelete: Restrict)
-  decision   ReviewDecision
+  decision        ReviewDecision
   /// Required when changes are requested: what to correct.
-  note       String         @default("")
-  reviewerId String
+  note            String                @default("")
+  reviewerId      String
   /// Set by the database clock.
-  reviewedAt DateTime       @default(now())
+  reviewedAt      DateTime              @default(now())
   /// The section's last edit the reviewer saw; the database refuses a review of a section changed since.
-  seenEditAt DateTime?
+  seenEditAt      DateTime?
 
   @@index([memberId, sectionKey, reviewedAt])
 }
@@ -1527,6 +1527,7 @@ enum FieldDataType {
   SINGLE_SELECT
   MULTI_SELECT
   RECORDS /// core only: a multi-row section, complete with at least one entry
+  FILE /// documents (increment 5b): the member's current MemberDocument rows uploaded for the field
 }
 
 /// The sensitivity classes of 02 §6: G, P, R, H.
@@ -1571,11 +1572,11 @@ model ProfileSchemaVersion {
 
 /// Stable identity of a section. The nine official ones are core; never deleted.
 model ProfileSection {
-  id          String           @id @default(cuid())
-  key         String           @unique
-  isCore      Boolean          @default(false)
+  id          String            @id @default(cuid())
+  key         String            @unique
+  isCore      Boolean           @default(false)
   createdById String?
-  createdAt   DateTime         @default(now())
+  createdAt   DateTime          @default(now())
   versions    SectionVersion[]
   fields      FieldDefinition[]
   states      SectionState[]
@@ -1599,25 +1600,29 @@ model SectionVersion {
 
 /// Stable identity of a field: key, source, type, section and sensitivity floor never change.
 model FieldDefinition {
-  id               String              @id @default(cuid())
-  key              String              @unique
+  id               String                @id @default(cuid())
+  key              String                @unique
   source           FieldSource
   dataType         FieldDataType
   sectionId        String
-  section          ProfileSection      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  section          ProfileSection        @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   /// Minimum sensitivity: a field can be raised above it, never lowered below.
   sensitivityFloor Sensitivity
   /// Required by the domain (e.g. the full name): can't be made optional.
-  lockedRequired   Boolean             @default(false)
+  lockedRequired   Boolean               @default(false)
+  /// FILE fields only (and always): the category of their documents, fixed (increment 5b).
+  documentCategory DocumentCategory?
   createdById      String?
-  createdAt        DateTime            @default(now())
+  createdAt        DateTime              @default(now())
   versions         FieldVersion[]
   options          FieldOption[]
   values           CustomFieldValue[]
-  conditions       FieldCondition[]    @relation("ConditionTarget")
-  dependents       FieldCondition[]    @relation("ConditionSource")
+  conditions       FieldCondition[]      @relation("ConditionTarget")
+  dependents       FieldCondition[]      @relation("ConditionSource")
   accessRules      FieldAccessRule[]
   responses        MemberFieldResponse[]
+  documents        MemberDocument[]
+  uploads          DocumentUpload[]
 
   @@unique([id, source]) /// target of CustomFieldValue's "custom fields only" foreign key
 }
@@ -1800,10 +1805,13 @@ model MemberDocument {
   uploadedById   String
   /// Set by the database clock.
   uploadedAt     DateTime         @default(now())
-  /// The earlier scan this one replaces (same member, same category).
+  /// The earlier scan this one replaces (same member, same category, same field).
   replacesId     String?
   replaces       MemberDocument?  @relation("DocumentReplacement", fields: [replacesId, memberId], references: [id, memberId], onDelete: Restrict, onUpdate: Restrict)
   replacedBy     MemberDocument[] @relation("DocumentReplacement")
+  /// The FILE field it was uploaded for (increment 5b), fixed; every identity bundle belongs to member.identityDocument (database).
+  fieldId        String?
+  field          FieldDefinition? @relation(fields: [fieldId], references: [id], onDelete: Restrict)
   /// Uploaded by mistake (never once verified): the file is deleted, the row stays.
   withdrawnAt    DateTime?
   withdrawnById  String?
@@ -1817,6 +1825,7 @@ model MemberDocument {
   @@unique([id, memberId])
   @@index([memberId, category])
   @@index([replacesId])
+  @@index([memberId, fieldId])
 }
 
 /// A presigned upload handed to a browser: what was authorized (member, class,
@@ -1834,6 +1843,9 @@ model DocumentUpload {
   issuedOn     DateTime?        @db.Date
   expiresOn    DateTime?        @db.Date
   replacesId   String?
+  /// The FILE field it is for (increment 5b); the document must have the same.
+  fieldId      String?
+  field        FieldDefinition? @relation(fields: [fieldId], references: [id], onDelete: Restrict)
   originalName String
   /// Declared by the browser and signed into the upload URL; checked again against the bytes.
   mimeType     String
@@ -1920,20 +1932,20 @@ model AccountLink {
 /// A set of permissions (strings of the catalog in src/modules/access/permissions.ts).
 /// System roles are shipped by migrations: their key and flags never change and they are never deleted.
 model Role {
-  id          String           @id @default(cuid())
-  key         String           @unique
+  id          String            @id @default(cuid())
+  key         String            @unique
   nameAr      String
-  description String           @default("")
-  isSystem    Boolean          @default(false)
+  description String            @default("")
+  isSystem    Boolean           @default(false)
   /// Every permission except the protected (health) ones. The system administrator role only.
-  grantsAll   Boolean          @default(false)
+  grantsAll   Boolean           @default(false)
   /// The scopes this role may be granted at (e.g. the unit leader role only at a unit).
   scopeTypes  ScopeType[]
   permissions RolePermission[]
   assignments RoleAssignment[]
   fieldRules  FieldAccessRule[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 }
 
 model RolePermission {

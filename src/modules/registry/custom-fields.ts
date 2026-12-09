@@ -1,11 +1,13 @@
 import { z } from "zod";
-import type { Prisma, Sensitivity } from "@prisma/client";
+import type { DocumentStatus, Prisma, Sensitivity } from "@prisma/client";
 import { evaluate, resolveTarget, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read as readScreen, type Tx } from "./common";
 import { CORE_CONDITION_SOURCES, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import type { FileFieldState } from "./document-rules";
 import { fail } from "./errors";
 import { answerOf, FieldValueError, parseFieldValue, shownFields, type StoredValue } from "./field-values";
+import { currentFieldDocuments, documentsOf, fieldStateOf } from "./file-fields";
 import { loadMember, memberTarget } from "./placement";
 
 /**
@@ -15,7 +17,9 @@ import { loadMember, memberTarget } from "./placement";
  * permissions); a field with access rules is further limited to those roles,
  * whose grant must itself cover the member (rules only narrow, 03 §7). A
  * field is shown only while its conditions hold; the server evaluates them
- * again and ignores values sent for hidden fields.
+ * again and ignores values sent for hidden fields. A file field (increment
+ * 5b, the identity PDF included) shows its current documents' state; its
+ * documents are uploaded on the documents page.
  */
 
 export const CLASS_READ: Record<Sensitivity, Permission> = {
@@ -101,6 +105,8 @@ export type CustomFieldView = {
   value: string[];
   canEdit: boolean;
   limits: { minNumber: string | null; maxNumber: string | null; minLength: number | null; maxLength: number | null };
+  /** File fields: the state of their current documents, and those the reader may see (no title or file name). */
+  file: { state: FileFieldState; documents: { status: DocumentStatus; uploadedAt: Date; expiresOn: Date | null }[] } | null;
 };
 
 /**
@@ -117,9 +123,11 @@ export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string,
   const shown = shownFields(liveFields(config), answers);
   const blocks: Record<string, { fields: CustomFieldView[]; disabled: CustomFieldView[] }> = {};
   for (const key of sectionKeys) blocks[key] = { fields: [], disabled: [] };
+  const isFile = (f: ConfigField) => f.dataType === "FILE";
+  const documents = config.fields.some((f) => isFile(f) && blocks[f.sectionKey]) ? await currentFieldDocuments(db, memberId) : [];
   for (const field of config.fields) {
-    if (field.source !== "CUSTOM" || !blocks[field.sectionKey] || !fieldAccess(grants, target, field, "VIEW")) continue;
-    const value = answerOf(stored.get(field.id) ?? null);
+    if ((field.source !== "CUSTOM" && !isFile(field)) || !blocks[field.sectionKey] || !fieldAccess(grants, target, field, "VIEW")) continue;
+    const value = isFile(field) ? [] : answerOf(stored.get(field.id) ?? null);
     const view: CustomFieldView = {
       key: field.key,
       labelAr: field.labelAr,
@@ -130,8 +138,17 @@ export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string,
       isEnabled: live.has(field.key),
       options: field.options.filter((o) => o.isActive || value.includes(o.key)).map((o) => ({ key: o.key, labelAr: o.labelAr, isActive: o.isActive })),
       value,
-      canEdit: live.has(field.key) && fieldAccess(grants, target, field, "EDIT"),
+      canEdit: !isFile(field) && live.has(field.key) && fieldAccess(grants, target, field, "EDIT"),
       limits: { minNumber: field.minNumber, maxNumber: field.maxNumber, minLength: field.minLength, maxLength: field.maxLength },
+      file: isFile(field)
+        ? {
+            state: fieldStateOf(documents, field).state,
+            // Each document is listed only to readers of its own class.
+            documents: documentsOf(documents, field.id)
+              .filter((d) => evaluate(grants, CLASS_READ[d.sensitivity], target))
+              .map((d) => ({ status: d.reviewStatus, uploadedAt: d.uploadedAt, expiresOn: d.expiresOn })),
+          }
+        : null,
     };
     if (live.has(field.key)) {
       if (shown.has(field.key)) blocks[field.sectionKey].fields.push(view);
@@ -165,8 +182,9 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     const config = await loadConfig(tx, "published");
     const section = config.sections.find((s) => s.key === data.sectionKey && s.isEnabled);
     if (!section) fail("INVALID_INPUT", { fields: ["sectionKey"] });
-    const fields = liveFields(config).filter((f) => f.source === "CUSTOM" && f.sectionKey === section.key);
     const submitted = Object.keys(data.values);
+    if (liveFields(config).some((f) => f.dataType === "FILE" && submitted.includes(f.key))) fail("FILE_FIELD_NOT_A_VALUE");
+    const fields = liveFields(config).filter((f) => f.source === "CUSTOM" && f.dataType !== "FILE" && f.sectionKey === section.key);
     const unknown = submitted.filter((k) => !fields.some((f) => f.key === k));
     if (unknown.length) fail("INVALID_INPUT", { fields: unknown });
     const editable = fields.filter((f) => submitted.includes(f.key));

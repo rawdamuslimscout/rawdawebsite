@@ -9,6 +9,7 @@ import {
   CATEGORY_FLOOR,
   DOCUMENT_TYPES,
   MAX_DOCUMENT_BYTES,
+  classRank,
   classesOf,
   isDocumentMimeType,
   type DocumentCategoryKey,
@@ -31,10 +32,14 @@ export type StartUpload = (input: {
   issuedOn: string;
   expiresOn: string;
   replacesId: string | null;
+  fieldKey: string | null;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
 }) => Promise<ActionResult<{ uploadId: string; url: string; headers: Record<string, string> }>>;
+
+/** A file field of the form the reader may upload to (increment 5b), with the least class of its documents. */
+export type UploadField = { key: string; label: string; section: string; category: DocumentCategoryKey; least: DocumentClass };
 export type FinishUpload = (uploadId: string) => Promise<ActionResult<{ documentId: string }>>;
 
 /** Sends the file straight to storage with the signed URL (XHR, for the progress bar). */
@@ -58,29 +63,45 @@ function putFile(url: string, headers: Record<string, string>, file: File, onPro
  * returns a 5-minute signed URL; the browser sends the file straight to the
  * private bucket (never through the site, never public); the server then
  * checks the bytes and records the document. Every check here is repeated on
- * the server.
+ * the server. A document is either for a file field of the form (its
+ * category and least class come from the field) or of another category.
  */
 export function DocumentUploadForm({
   start,
   finish,
   categories,
+  fields = [],
+  initialField,
   classes,
   replaces,
 }: {
   start: StartUpload;
   finish: FinishUpload;
   categories: DocumentCategoryKey[];
+  fields?: UploadField[];
+  /** The field chosen when the page was opened from it (?field=). */
+  initialField?: string | null;
   classes: DocumentClass[];
-  /** Replacing a document: its category is kept, its class can only go up. */
-  replaces?: { id: string; category: DocumentCategoryKey; sensitivity: DocumentClass };
+  /** Replacing a document: its category and field are kept, its class can only go up. */
+  replaces?: { id: string; category: DocumentCategoryKey; sensitivity: DocumentClass; fieldLabel: string | null };
 }) {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [category, setCategory] = useState<DocumentCategoryKey>(replaces?.category ?? categories[0]);
-  const allowedClasses = classesOf(category).filter(
-    (c) => classes.includes(c) && (!replaces || classesOf(category).indexOf(c) >= classesOf(category).indexOf(replaces.sensitivity)),
+  // "field:<key>" or "category:<category>".
+  const [choice, setChoice] = useState<string>(() =>
+    replaces
+      ? `category:${replaces.category}`
+      : initialField && fields.some((f) => f.key === initialField)
+        ? `field:${initialField}`
+        : fields[0]
+          ? `field:${fields[0].key}`
+          : `category:${categories[0]}`,
   );
+  const field = choice.startsWith("field:") ? (fields.find((f) => `field:${f.key}` === choice) ?? null) : null;
+  const category: DocumentCategoryKey = replaces?.category ?? field?.category ?? (choice.slice("category:".length) as DocumentCategoryKey);
+  const least = replaces?.sensitivity ?? field?.least ?? null;
+  const allowedClasses = classesOf(category).filter((c) => classes.includes(c) && (!least || classRank(c) >= classRank(least)));
   const [sensitivity, setSensitivity] = useState<DocumentClass | "">("");
   const chosenClass = sensitivity && allowedClasses.includes(sensitivity) ? sensitivity : (allowedClasses[0] ?? CATEGORY_FLOOR[category]);
   const [busy, setBusy] = useState(false);
@@ -107,6 +128,7 @@ export function DocumentUploadForm({
           issuedOn: text("issuedOn"),
           expiresOn: text("expiresOn"),
           replacesId: replaces?.id ?? null,
+          fieldKey: field?.key ?? null,
           fileName: file.name,
           mimeType: file.type,
           sizeBytes: file.size,
@@ -146,23 +168,37 @@ export function DocumentUploadForm({
       <fieldset disabled={busy} className="contents">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-gray-800">نوع الوثيقة</span>
+            <span className="mb-1 block font-semibold text-gray-800">الوثيقة</span>
             {replaces ? (
-              <span className="block py-2 text-gray-700">{DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
+              <span className="block py-2 text-gray-700">{replaces.fieldLabel ?? DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
             ) : (
               <select
                 className={inputClass}
-                value={category}
+                value={choice}
                 onChange={(e) => {
-                  setCategory(e.target.value as DocumentCategoryKey);
+                  setChoice(e.target.value);
                   setSensitivity("");
                 }}
               >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {DOCUMENT_CATEGORY_LABELS[c]}
-                  </option>
-                ))}
+                {fields.length > 0 && (
+                  <optgroup label="وثائق تطلبها الاستمارة">
+                    {fields.map((f) => (
+                      <option key={f.key} value={`field:${f.key}`}>
+                        {f.label}
+                        {f.section ? ` (${f.section})` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {categories.length > 0 && (
+                  <optgroup label={fields.length > 0 ? "وثائق أخرى" : "نوع الوثيقة"}>
+                    {categories.map((c) => (
+                      <option key={c} value={`category:${c}`}>
+                        {DOCUMENT_CATEGORY_LABELS[c]}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             )}
           </label>

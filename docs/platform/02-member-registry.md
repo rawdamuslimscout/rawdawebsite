@@ -200,7 +200,7 @@ NULL). **Class** = sensitivity class (§6): G general, P personal, R restricted,
 | محل السجل | yes | `Member.civilRegistryPlace` | null | R | |
 | الوضع العائلي (أعزب، متأهل، مطلق، أرمل) | yes | `Member.maritalStatus` | null | P | Enum. |
 | الجنس | yes | `Member.gender` | null | G | Needed for unit placement (units are single-gender); the system does **not** enforce gender ↔ unit (not confirmed). |
-| ملف PDF: الهوية + إخراج القيد الفردي + الإقامة | yes | `MemberDocument` category `IDENTITY_BUNDLE`, class RESTRICTED | — | R | One PDF as the form asks; `expiresOn` for residence permits; verification status/by/at. |
+| ملف PDF: الهوية + إخراج القيد الفردي + الإقامة | yes | `MemberDocument` category `IDENTITY_BUNDLE`, class RESTRICTED | — | R | One PDF as the form asks; `expiresOn` for residence permits; verification status/by/at. *Increment 5b: the core file field `member.identityDocument`, required as the form marks it, in force once the first draft after the deploy is published (06 D80).* |
 
 ### Section 2 — الوضع العلمي والأكاديمي
 
@@ -394,8 +394,15 @@ its final key instead of copying it. `supersededAt` became `replacesId` on the n
 scan, and a scan is "replaced" while a live newer one points at it. The audit action is
 `member.document.access`. Documents are never deleted: a wrong upload is withdrawn
 (file deleted, record kept), and only health documents are purged, 2 years after the
-membership ended (question 10), by hand. File fields, links from records and required
-documents in verification are increment 5b.*
+membership ended (question 10), by hand.*
+
+*Increment 5b (built 2026-12-09, 06 D78–D83): a document may belong to a **file field**
+of the form (`MemberDocument.fieldId`, fixed; a newer scan keeps it): the identity PDF
+of section 1, or a field the troop adds in the form builder. Its category is the
+field's and its class at least the field's sensitivity; the field's access rules govern
+its documents too; uploading or withdrawing one is an edit of the field's section.
+Links from the scouting records (degrees, courses, studies, appointments) are
+increment 5c.*
 
 ---
 
@@ -463,6 +470,13 @@ taken from the audit log for existing data), and these database rules: no review
 section's last editor, none on a view the section changed since, none before the file is
 sent for review, reviews append-only, and «موثّق» only while every section is verified.
 `schemaVersionId` comes with the form builder; required documents with increment 5.
+
+*Increment 5b (06 D82):* a required file field is complete with a current document that
+isn't rejected (one awaiting review counts); a section is verified only when none of its
+file fields' current documents awaits review and each required file field in force has a
+current verified document (the database checks fields without conditions). The file's
+status still follows the sections; "required documents VERIFIED" above is that rule,
+section by section.
 
 ---
 

@@ -168,6 +168,11 @@ role can upload or purge a medical document**: the health officer's "medical doc
 above was never given `documents.upload`, and no role holds both `documents.purge` and
 `members.health.read`. Until the troop decides (06 D70), an account can hold two roles.
 
+A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
+governed by that field's access rules, as the field's value would be: VIEW to see, open
+or review it, EDIT to upload, replace or withdraw it, on top of the permissions above
+(rules only narrow; a reader outside them gets "not found").
+
 ## 7. Account lifecycle (Phase 4b)
 
 Invitation by an administrator (`users.manage`) → one-time activation link (hashed token,

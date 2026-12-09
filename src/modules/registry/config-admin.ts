@@ -7,6 +7,7 @@ import { loadCompletion } from "./completion";
 import { CORE_CONDITION_SOURCES, enabledSections, liveFields, loadConfig, sectionFloor, SENSITIVITY_RANK, type ProfileConfig } from "./config";
 import { conditionProblems, validateConfig, type ConfigProblem } from "./config-rules";
 import { loadAnswers } from "./custom-fields";
+import { CATEGORY_FLOOR, FILE_FIELD_CATEGORIES, IDENTITY_FIELD_KEY } from "./document-rules";
 import { fail } from "./errors";
 import { shownFields } from "./field-values";
 import { loadSectionViews, refreshRecordStatus } from "./sections";
@@ -20,9 +21,11 @@ import { loadSectionViews, refreshRecordStatus } from "./sections";
  * rules of restricted or health fields also need roles.manage (03 §7).
  * Core fields only change their rule (required, explicit answers) and help;
  * the database keeps every protection of §1 whatever the application does.
+ * A file field (increment 5b) has a document category, fixed at creation:
+ * its documents are uploaded on the documents page.
  */
 
-const CUSTOM_TYPES = ["TEXT", "LONG_TEXT", "INTEGER", "DECIMAL", "DATE", "DATETIME", "PHONE", "EMAIL", "URL", "ANSWER", "SINGLE_SELECT", "MULTI_SELECT"] as const;
+const CUSTOM_TYPES = ["TEXT", "LONG_TEXT", "INTEGER", "DECIMAL", "DATE", "DATETIME", "PHONE", "EMAIL", "URL", "ANSWER", "SINGLE_SELECT", "MULTI_SELECT", "FILE"] as const;
 const SENSITIVITIES = ["GENERAL", "PERSONAL", "RESTRICTED", "HEALTH"] as const;
 const keyName = z.string().trim().regex(/^[a-z][a-z0-9_]{1,40}$/);
 const label = z.string().trim().min(1).max(150);
@@ -54,6 +57,50 @@ function requireSensitiveRight(grants: Grants, ...levels: Sensitivity[]) {
 const auditConfig = (tx: Tx, actor: Actor, action: string, id: string, meta: Record<string, string | number | boolean | null | undefined> = {}) =>
   auditTx(tx, actor, action, { resource: "profile_config", id }, meta);
 
+/**
+ * How a core field added to the official form after version 1 first appears
+ * in a draft (the form administrator may then change its rule before
+ * publishing). Increment 5b: the identity PDF, required as the form asks
+ * (02 §4, section 1).
+ */
+const NEW_CORE_FIELDS: Record<string, { labelAr: string; helpAr: string; isRequired: boolean }> = {
+  [IDENTITY_FIELD_KEY]: {
+    labelAr: "ملف الهوية وإخراج القيد الفردي والإقامة",
+    helpAr: "ملف واحد يجمع الهوية وإخراج القيد الفردي والإقامة، كما تطلب الاستمارة الرسمية. يُرفع من صفحة الوثائق.",
+    isRequired: true,
+  },
+};
+
+/** Core fields of the field list that a version doesn't have (added to the form after that version was made). */
+async function missingCoreFields(db: Tx, schemaVersionId: string) {
+  return db.fieldDefinition.findMany({
+    where: { source: "CORE", versions: { none: { schemaVersionId } } },
+    select: { id: true, key: true, sectionId: true, sensitivityFloor: true },
+    orderBy: { key: "asc" },
+  });
+}
+
+/** Adds the missing core fields to a draft, at the end of their section. Returns their keys. */
+async function addCoreFields(tx: Tx, draft: string): Promise<string[]> {
+  const missing = await missingCoreFields(tx, draft);
+  for (const f of missing) {
+    const preset = NEW_CORE_FIELDS[f.key] ?? { labelAr: f.key, helpAr: "", isRequired: false };
+    const last = await tx.fieldVersion.aggregate({ where: { schemaVersionId: draft, field: { sectionId: f.sectionId } }, _max: { order: true } });
+    await tx.fieldVersion.create({
+      data: {
+        schemaVersionId: draft,
+        fieldId: f.id,
+        labelAr: preset.labelAr,
+        helpAr: preset.helpAr,
+        isRequired: preset.isRequired,
+        sensitivity: f.sensitivityFloor,
+        order: (last._max.order ?? 0) + 10,
+      },
+    });
+  }
+  return missing.map((f) => f.key);
+}
+
 // ===================================================================== draft
 
 /** Starts a draft: a copy of the published configuration, numbered next. */
@@ -71,8 +118,19 @@ export async function startDraft(actor: Actor) {
     await tx.optionVersion.createMany({ data: strip(await tx.optionVersion.findMany({ where: from })) });
     await tx.fieldCondition.createMany({ data: strip(await tx.fieldCondition.findMany({ where: from })) });
     await tx.fieldAccessRule.createMany({ data: strip(await tx.fieldAccessRule.findMany({ where: from })) });
-    await auditConfig(tx, actor, "config.draft.start", draft.id, { number: draft.number });
+    const added = await addCoreFields(tx, draft.id);
+    await auditConfig(tx, actor, "config.draft.start", draft.id, { number: draft.number, coreFieldsAdded: added.join(",") || undefined });
     return { id: draft.id, number: draft.number };
+  });
+}
+
+/** Adds to a draft made before them the core fields added to the form since (they can't be published without). */
+export async function addMissingCoreFields(actor: Actor) {
+  return inTransaction(async (tx) => {
+    const { draft } = await editing(tx, actor);
+    const added = await addCoreFields(tx, draft);
+    if (added.length) await auditConfig(tx, actor, "config.draft.core_fields", draft, { fields: added.join(",") });
+    return { added };
   });
 }
 
@@ -161,19 +219,40 @@ const fieldProps = {
   sensitivity: z.enum(SENSITIVITIES).optional(),
   isExportable: z.boolean().optional(),
 };
-const createFieldInput = z.object({ sectionId: idSchema, keyName: keyName.optional(), dataType: z.enum(CUSTOM_TYPES), ...fieldProps, labelAr: label });
+const createFieldInput = z.object({
+  sectionId: idSchema,
+  keyName: keyName.optional(),
+  dataType: z.enum(CUSTOM_TYPES),
+  /** FILE fields: the category of their documents (never the identity bundle: that is a core field). */
+  documentCategory: z.enum(FILE_FIELD_CATEGORIES).optional(),
+  ...fieldProps,
+  labelAr: label,
+});
 const updateFieldInput = z.object({ fieldId: idSchema, ...fieldProps });
 /** What a core field may change in this version of the builder. */
 const CORE_EDITABLE = new Set(["fieldId", "isRequired", "allowUnknown", "allowNotApplicable", "helpAr"]);
 
-/** A custom field in a section, with a stable key (custom.<name>, generated when not given). */
+/**
+ * A custom field in a section, with a stable key (custom.<name>, generated
+ * when not given). A file field: its documents' category, at least as
+ * sensitive as the category (documents are never general; medical ones only
+ * in the health section), and no explicit answers.
+ */
 export async function createField(actor: Actor, input: z.input<typeof createFieldInput>) {
-  const { sectionId, keyName: name, dataType, ...props } = parseInput(createFieldInput, input);
+  const { sectionId, keyName: name, dataType, documentCategory, ...props } = parseInput(createFieldInput, input);
+  if (dataType === "FILE") {
+    if (!documentCategory) fail("FILE_FIELD_CATEGORY_REQUIRED", { fields: ["documentCategory"] });
+    if (props.allowUnknown || props.allowNotApplicable) fail("FILE_FIELD_NO_EXPLICIT_ANSWER");
+  } else if (documentCategory) {
+    fail("INVALID_INPUT", { fields: ["documentCategory"] });
+  }
   return inTransaction(async (tx) => {
     const { grants, draft } = await editing(tx, actor);
     const section = await tx.profileSection.findUnique({ where: { id: sectionId } });
     if (!section || !(await tx.sectionVersion.findUnique({ where: { schemaVersionId_sectionId: { schemaVersionId: draft, sectionId } } }))) fail("NOT_FOUND");
-    const floor = sectionFloor(section.key);
+    if (documentCategory === "MEDICAL" && section.key !== "health") fail("FILE_FIELD_CATEGORY_NOT_ALLOWED");
+    const byCategory = documentCategory ? CATEGORY_FLOOR[documentCategory] : "GENERAL";
+    const floor = SENSITIVITY_RANK[byCategory] > SENSITIVITY_RANK[sectionFloor(section.key)] ? byCategory : sectionFloor(section.key);
     const sensitivity = props.sensitivity ?? floor;
     if (SENSITIVITY_RANK[sensitivity] < SENSITIVITY_RANK[floor]) fail("SENSITIVITY_BELOW_FLOOR");
     if (floor === "HEALTH" && sensitivity !== "HEALTH") fail("HEALTH_PINNED");
@@ -186,7 +265,7 @@ export async function createField(actor: Actor, input: z.input<typeof createFiel
     }
     if (await tx.fieldDefinition.findUnique({ where: { key }, select: { id: true } })) fail("FIELD_KEY_TAKEN");
     const field = await tx.fieldDefinition.create({
-      data: { key, source: "CUSTOM", dataType: dataType as FieldDataType, sectionId, sensitivityFloor: floor, createdById: actor.userId },
+      data: { key, source: "CUSTOM", dataType: dataType as FieldDataType, sectionId, sensitivityFloor: floor, documentCategory: documentCategory ?? null, createdById: actor.userId },
     });
     const last = await tx.fieldVersion.aggregate({ where: { schemaVersionId: draft, field: { sectionId } }, _max: { order: true } });
     await tx.fieldVersion.create({
@@ -200,7 +279,7 @@ export async function createField(actor: Actor, input: z.input<typeof createFiel
         ...(dataType === "SINGLE_SELECT" || dataType === "MULTI_SELECT" ? { displayAs: props.displayAs ?? (dataType === "SINGLE_SELECT" ? "select" : "checkboxes") } : {}),
       },
     });
-    await auditConfig(tx, actor, "config.field.create", draft, { field: key, type: dataType });
+    await auditConfig(tx, actor, "config.field.create", draft, { field: key, type: dataType, category: documentCategory });
     return { id: field.id, key };
   });
 }
@@ -231,6 +310,7 @@ export async function updateField(actor: Actor, input: z.input<typeof updateFiel
     const given = Object.entries(data).filter(([, v]) => v !== undefined).map(([k]) => k);
     if (field.source === "CORE" && given.some((k) => !CORE_EDITABLE.has(k))) fail("CORE_FIELD_FIXED");
     if (field.lockedRequired && (data.isRequired === false || data.isEnabled === false)) fail("FIELD_LOCKED_REQUIRED");
+    if (field.dataType === "FILE" && (data.allowUnknown || data.allowNotApplicable)) fail("FILE_FIELD_NO_EXPLICIT_ANSWER");
     if (data.sensitivity && data.sensitivity !== current.sensitivity) {
       if (SENSITIVITY_RANK[data.sensitivity] < SENSITIVITY_RANK[field.sensitivityFloor]) fail("SENSITIVITY_BELOW_FLOOR");
       if (field.sensitivityFloor === "HEALTH") fail("HEALTH_PINNED");
@@ -423,6 +503,14 @@ export async function computeImpact(db: Tx, current: ProfileConfig, next: Profil
   };
 }
 
+/** A draft made before core fields were added to the form can't be published without them. */
+async function coreFieldProblems(db: Tx, versionId: string): Promise<ConfigProblem[]> {
+  return (await missingCoreFields(db, versionId)).map((f) => ({
+    fieldKey: f.key,
+    message: `الحقل الأساسي «${NEW_CORE_FIELDS[f.key]?.labelAr ?? f.key}» أُضيف إلى الاستمارة بعد إنشاء هذه المسودّة: أضفه إليها من صفحة الاستمارة.`,
+  }));
+}
+
 /** The draft's problems and its impact, for the publish page. */
 export async function getDraftReview(actor: Actor) {
   return read(async (db) => {
@@ -431,7 +519,7 @@ export async function getDraftReview(actor: Actor) {
     const draft = await loadConfig(db, "draft");
     if (!draft) fail("NO_DRAFT");
     const published = await loadConfig(db, "published");
-    const problems: ConfigProblem[] = validateConfig(draft);
+    const problems: ConfigProblem[] = [...(await coreFieldProblems(db, draft.versionId)), ...validateConfig(draft)];
     return {
       draft: { number: draft.number },
       published: { number: published.number },
@@ -457,6 +545,7 @@ export async function publishDraft(actor: Actor, input: z.input<typeof publishIn
     const draft = await loadConfig(tx, "draft");
     if (!draft) fail("NO_DRAFT");
     const published = await loadConfig(tx, "published");
+    if ((await missingCoreFields(tx, draft.versionId)).length) fail("DRAFT_MISSING_CORE_FIELDS");
     const problems = validateConfig(draft);
     if (problems.length) fail("CONFIG_INVALID", { message: problems[0].message });
     const impact = await computeImpact(tx, published, draft);
@@ -501,10 +590,13 @@ export async function getProfileConfigScreen(actor: Actor) {
     const userIds = [...new Set(versions.flatMap((v) => [v.createdById, v.publishedById]).filter((x): x is string => !!x))];
     const names = new Map((await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
     const notes = draft ? ((await db.profileSchemaVersion.findUnique({ where: { id: draft.versionId }, select: { notes: true } }))?.notes ?? "") : "";
+    const missingCore = draft ? (await missingCoreFields(db, draft.versionId)).map((f) => NEW_CORE_FIELDS[f.key]?.labelAr ?? f.key) : [];
     return {
       published,
       draft,
       draftNotes: notes,
+      /** Core fields added to the form since the draft was made (it can't be published without them). */
+      missingCore,
       versions: versions.map((v) => ({
         number: v.number,
         status: v.status,

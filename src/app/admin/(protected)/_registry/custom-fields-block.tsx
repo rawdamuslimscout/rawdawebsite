@@ -1,15 +1,38 @@
 import type { CustomFieldView } from "@/modules/registry";
-import { ANSWER_LABELS } from "@/modules/registry/labels";
+import { ANSWER_LABELS, FILE_FIELD_STATE_LABELS, formatDateTime } from "@/modules/registry/labels";
 import { setCustomValuesAction } from "../members/[id]/extra/actions";
 import { ActionForm, Disclosure } from "./forms";
-import { Facts, Field, FieldGrid, inputClass } from "./ui";
+import { Badge, Facts, Field, FieldGrid, inputClass } from "./ui";
 
 /**
  * The troop's own fields of one section (increment 4d), on whichever member
  * page shows that section: their values, and one form for those the reader
  * may change. Fields hidden by their conditions are not sent by the server;
- * after a save the page shows the fields the new answers open.
+ * after a save the page shows the fields the new answers open. File fields
+ * (increment 5b, the identity PDF included) show their documents' state and
+ * lead to the documents page, where they are uploaded and reviewed.
  */
+
+const FILE_TONE = { none: "gray", pending: "amber", verified: "green", rejected: "red" } as const;
+
+/** A file field: its state, the date of its latest document, and the way to its documents. */
+function fileValue(field: CustomFieldView, memberId?: string): React.ReactNode {
+  const file = field.file;
+  if (!file) return null;
+  const latest = file.documents[0];
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Badge tone={FILE_TONE[file.state]}>{FILE_FIELD_STATE_LABELS[file.state]}</Badge>
+      {latest && <span className="text-xs text-brand-ink/55">رُفعت {formatDateTime(latest.uploadedAt)}</span>}
+      {memberId && (
+        // A full page load, never a client navigation: only the documents page may send files to storage (its security policy).
+        <a href={`/admin/members/${memberId}/documents?field=${encodeURIComponent(field.key)}`} className="text-xs font-semibold text-brand-purple underline">
+          الوثائق
+        </a>
+      )}
+    </span>
+  );
+}
 
 const Ltr = ({ children }: { children: React.ReactNode }) => <span dir="ltr">{children}</span>;
 
@@ -37,8 +60,8 @@ export function customValueText(field: CustomFieldView): React.ReactNode {
   }
 }
 
-export const customFacts = (fields: CustomFieldView[]) =>
-  fields.map((f) => ({ label: `${f.labelAr}${f.isRequired ? " *" : ""}`, value: customValueText(f) }));
+export const customFacts = (fields: CustomFieldView[], memberId?: string) =>
+  fields.map((f) => ({ label: `${f.labelAr}${f.isRequired ? " *" : ""}`, value: f.file ? fileValue(f, memberId) : customValueText(f) }));
 
 function Input({ field }: { field: CustomFieldView }) {
   const name = `cf:${field.key}`;
@@ -129,11 +152,11 @@ function Input({ field }: { field: CustomFieldView }) {
 /** The custom fields of a section: facts, and a form for the editable ones. */
 export function CustomFieldsBlock({ memberId, sectionKey, fields }: { memberId: string; sectionKey: string; fields?: CustomFieldView[] }) {
   if (!fields?.length) return null;
-  const editable = fields.filter((f) => f.canEdit);
+  const editable = fields.filter((f) => f.canEdit && !f.file);
   return (
     <div className="mt-5 border-t border-brand-purple/10 pt-4">
-      <p className="mb-3 text-xs font-bold text-brand-purple">معلومات إضافية</p>
-      <Facts items={customFacts(fields)} />
+      <p className="mb-3 text-xs font-bold text-brand-purple">{fields.every((f) => f.file) ? "الوثائق" : "معلومات إضافية"}</p>
+      <Facts items={customFacts(fields, memberId)} />
       {editable.length > 0 && (
         <div className="mt-4">
           <Disclosure label="تعديل المعلومات الإضافية">

@@ -228,7 +228,21 @@ change if the troop prefers otherwise.
 | D74 | **Replacement**: a new scan replaces a current document of the same category; the older one stays, marked «استُبدلت بنسخة أحدث», readable by the same people; a document has at most one live replacement (database). Withdrawing a replacement makes the older scan current again | 02 §7 "superseded"; history kept |
 | D75 | **Nothing is deleted** (database). A wrong upload, pending or rejected, is **withdrawn** with a reason by someone who may upload its class: the file is deleted, the record kept, marked «سُحبت». A verified document can't be withdrawn, only replaced | The registry's history rule (02 §8) |
 | D76 | **Retention** (question 10): a **health** document is purged once the member's membership has ended at least **2 years** ago (its latest end date); purging is done by hand on «إتلاف الوثائق الطبية», which lists the documents due (to whoever holds `documents.purge` and the health read for their members): the file is deleted, the record kept, marked purged, and the audit entry names no content. The database refuses an earlier purge and any purge of another class; scouting certificates are kept. **(to confirm: a scheduled purge instead of a manual one; the period as a setting, as question 10's answer allowed: it is fixed at 2 years for now, in the code and the database; the health data on the health page, purged at the same time, a later step)** | The proposed default the troop kept; nothing is deleted without a person deciding it |
-| D77 | **Not in 5a** (next: **5b**): file fields in the form builder, certificates linked from the scouting records (degrees, courses, studies), the identity PDF and other required documents in completion and verification. Later, if the troop wants them: malware scanning (an external service at the "finish" step, a cost decision, 02 §7), reminders before expiry | One reviewable step at a time |
+| D77 | **Not in 5a**: file fields in the form builder, the identity PDF and other required documents in completion and verification (**5b**, D78–D83); certificates and appointment decisions linked from the scouting records (**5c**, D78). Later, if the troop wants them: malware scanning (an external service at the "finish" step, a cost decision, 02 §7), reminders before expiry | One reviewable step at a time |
+
+## Decisions made while implementing increment 5b (file fields and required documents)
+
+Readings marked **(to confirm)** interpret an answer that left room; each is a small
+change if the troop prefers otherwise.
+
+| # | Decision | Why |
+|---|---|---|
+| D78 | **5b and 5c**: D77's next step is split in two. **5b** (this one): file fields in the form builder, the form's identity PDF as a core field, required documents in completion and in each section's verification. **5c** (next): a document linked from a scouting record (a degree, a course, a study, an appointment's «قرار تكليف»), shown with the record and replacing its free-text certificate reference | Each step stays reviewable on its own; 5c touches the scouting records and their pages, 5b the form builder and verification |
+| D79 | **The file field** (a 13th type, 03 §8): it holds documents, not a value. Its **document category** is chosen at creation and never changes (any category but the identity bundle, which is the core field's; medical only in the health section); its sensitivity is at least its section's and its category's class (medical HEALTH, others PERSONAL): a document is never general. It accepts **no explicit answer** («غير معروف» / «لا ينطبق»): a document that doesn't apply is a field made optional or conditional **(to confirm: whether a required document may be marked "not applicable" instead)**. It is never a condition's source (a document is not an answer, and its review state would leak). The database keeps all of this | 03 §6–§8; health stays pinned; nothing reinterpreted |
+| D80 | **The identity PDF** of the official form (02 §4, section 1: «ملف PDF: الهوية + إخراج القيد الفردي + الإقامة») is a core field, `member.identityDocument`, in the personal section, restricted, of the identity category; **required, as the form marks it (to confirm)**: the builder can make it optional, as other core fields. The migration adds it to the field list only; the next draft includes it, and it is in force once that draft is published, so the form administrator sees its impact first. Every identity document, those uploaded since 5a included, belongs to it (database) | The form asks for it; publishing it is a decision with a visible impact, not a side effect of the deploy |
+| D81 | **A file field's documents** are uploaded on the member's **الوثائق** page, for the field (the field's link opens the form with it chosen): its category is the field's, its class at least the field's sensitivity; the link to the field never changes, and a newer scan keeps it (database). Documents of other categories stay as in 5a. The **field's access rules govern its documents** (VIEW to see, open and review them; EDIT to upload, replace and withdraw), on top of the class's permission: rules only narrow. **Uploading or withdrawing** a field's document is an edit of the field's section (its last editor, four eyes, a verified section reopened); a review or a purge is not. The section shows each file field's state («لا وثيقة», «بانتظار التحقّق», «موثّقة», «مرفوضة»), upload and expiry dates, never a title or a file name | One home for files (D71–D72); the section's rules apply to everything that completes it |
+| D82 | **Completion and verification**: a required file field is complete with a current document (not withdrawn, purged or replaced) that isn't rejected: one awaiting review counts, the reviewer sees it. A section is **verified only when** none of its file fields' current documents still awaits review, and every required file field in force (its conditions holding) has a current **verified** document; sending a section back needs neither. The database checks the same for fields without conditions. The file's status follows the sections as before (D58). The التحقّق page lists each section's documents with their state and says why «تحقّق» isn't offered | 02 §9: "all sections VERIFIED + required documents VERIFIED"; documents are verified one by one (D73), sections then |
+| D83 | **Deploy and older drafts**: a core field added to the form later (the identity PDF now) can't be missing from a published version: a draft made before it can't be published until the builder adds it («إضافتها إلى المسودّة»). During the deploy, the running release keeps working: it never reads the new field (in no version yet), and an identity document it uploads is linked to the field by the database | No step of the deploy depends on timing; nothing is published without being seen |
 
 ## Increments (updated)
 
@@ -278,7 +292,7 @@ change if the troop prefers otherwise.
      rules). Decisions D61–D68; tests in `tests/integration/config.int.ts` and
      `tests/form-builder.test.ts`.
 5. **Documents**:
-   - **5a** the document store (built 2026-12-09; not yet on production): member
+   - **5a** the document store (built; live on production since 2026-12-09): member
      documents in the private R2 bucket, by category and class, uploaded straight from
      the browser with a 5-minute signed URL and checked by the server, opened through
      audited 60-second links, reviewed once by someone other than the uploader,
@@ -287,6 +301,18 @@ change if the troop prefers otherwise.
      `20261209180000_member_documents` (2 new tables, 2 enums, 2 guard functions).
      Decisions D69–D77; tests in `tests/integration/documents.int.ts` and
      `tests/documents.test.ts`.
-   - **5b** file fields in the form builder, certificates linked from the scouting
-     records, required documents in completion and verification.
+   - **5b** file fields and required documents (built 2026-12-09; not yet on
+     production): the file field type in the form builder (a document category fixed
+     at creation, never general, no explicit answers, never a condition's source), the
+     form's identity PDF as a core field (in force once the next draft is published),
+     uploads for a field on the documents page, the field's access rules applied to its
+     documents, the state of each file field in its section, and documents in
+     completion and in each section's verification. Migrations
+     `20261209210000_field_type_file` (the enum value) and `20261209210100_file_fields`
+     (3 nullable columns, 1 CHECK, the identity field, identity documents linked to it,
+     5 guard functions with added rules). Decisions D78–D83; tests in
+     `tests/integration/file-fields.int.ts`, `tests/documents.test.ts`,
+     `tests/form-builder.test.ts` and `tests/sections.test.ts`.
+   - **5c** documents linked from the scouting records (degrees, courses, studies,
+     appointments), replacing their free-text certificate references (D78).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).

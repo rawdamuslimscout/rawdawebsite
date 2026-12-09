@@ -37,6 +37,8 @@ export function conditionProblems(config: ProfileConfig, target: ConfigField, co
     }
     if (source.key === target.key) say("لا يعتمد الحقل على نفسه.");
     if (source.source === "CORE" && !CORE_CONDITION_SOURCES[source.key]) say(`لا يُعتمد على الحقل الأساسي «${source.labelAr}» في الشروط.`);
+    // A file field's "value" is its documents, which conditions don't read.
+    else if (source.dataType === "FILE") say(`لا يُعتمد على حقل الملف «${source.labelAr}» في الشروط.`);
     if (!live.has(source.key)) say(`يعتمد على حقل معطّل أو في قسم معطّل («${source.labelAr}»).`);
     if (sectionOrder(source.sectionKey) > sectionOrder(target.sectionKey)) say(`يعتمد على حقل في قسم لاحق («${source.labelAr}»): الشرط يكون على حقل في القسم نفسه أو قسم سابق.`);
     if (SENSITIVITY_RANK[source.sensitivity] > SENSITIVITY_RANK[target.sensitivity]) {

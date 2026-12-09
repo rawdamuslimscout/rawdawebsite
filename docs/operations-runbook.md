@@ -696,6 +696,89 @@ fixed `search_path`. The first real upload (step 5) is for an account that may u
 do. The bucket's CORS rule also allows `GET`, which uploads don't need: removing it is
 recommended.
 
+### Applying increment 5b: file fields and required documents
+
+Two migrations, applied together by one `migrate deploy`:
+`20261209210000_field_type_file` adds the value `FILE` to the field types (alone: a new
+enum value can't be used in the transaction that adds it), and
+`20261209210100_file_fields` adds 3 nullable columns (`FieldDefinition.documentCategory`,
+`MemberDocument.fieldId`, `DocumentUpload.fieldId`), 1 CHECK, 1 helper function, the core
+field `member.identityDocument` (the form's identity PDF) **in the field list only, in no
+version**, links every existing identity document and unfinished identity upload to it,
+and replaces 5 guard functions by the same functions with added rules. Nothing is
+deleted; no other row changes. Completion and verification don't change at deploy: the
+identity PDF is in force only once a draft that includes it is published (step 6).
+
+The running release (5a) keeps working on the new schema: it never reads a field outside
+a version, and an identity document it uploads is linked by the database. **The new
+release reads the new columns**, so **apply the migrations first, then deploy right
+away**, as before. No Cloudflare setting or environment variable changes.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only these two migrations. **Both** variables (see 5a's note).
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; `member.identityDocument` exists, of type `FILE`, in no
+   `FieldVersion`; no identity document or identity upload is left without `fieldId`.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, signed in: a member's page and its **الوثائق** tab open; **استمارة الملف**
+   shows the same published version as before. The public pages answer 200.
+6. **The form administrator's step** (system administrator or troop leader), when the
+   troop is ready to require the identity PDF: «بدء مسودّة جديدة». The identity PDF
+   appears in المعلومات الشخصية, **required, as the form marks it**; make it optional
+   first if the troop prefers to collect the files gradually. File fields of the troop's
+   own can be added in the same draft. «مراجعة المسودّة ونشرها» shows the impact: the
+   members newly incomplete (every sent file without a current identity document that
+   isn't rejected); verified sections stay verified. Then publish. If a draft started
+   before the deploy is still open, the builder says so and can't publish it until
+   «إضافتها إلى المسودّة» adds the identity PDF to it.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment, **only until step 6's draft is
+  published**: 5a's code ignores the new columns, but its database client can't read a
+  field of type `FILE` once a published version includes one. After that, fix forward.
+- **Database:** the steps are in the headers of the two migrations (in one transaction:
+  the 5 functions as the earlier migrations left them, re-pinned; the two `fieldId`
+  columns; the identity definition, with its guard disabled for that statement; the
+  `documentCategory` column and the helper; then the type recreated without `FILE`; then
+  both `_prisma_migrations` rows). Roll the code back first. The rehearsed script refuses
+  once a version includes a file field, or a file field of the troop's own exists: from
+  then on, fix forward. The documents stay; their links to fields are lost.
+
+Rehearsal, 2026-12-09, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 5a), with three members, six
+documents and three uploads inserted first through 5a's database rules: identity
+documents replaced, verified, rejected (one of the health class) and withdrawn, a
+certificate, a medical document; one upload used, two still open. Applying the two
+migrations gave no drift; every existing table identical on its existing columns apart
+from the new field definition (38 → 39) and `_prisma_migrations`; the four identity
+documents and the two identity uploads linked to the identity PDF, the others not; RLS
+on every table; every `rf_*` function with a fixed `search_path`. The rollback, generated
+from the migrations' headers, returned the copy exactly to its state before: every table
+identical, and the schema (columns, constraints, indexes, triggers, function sources and
+settings, enums, RLS, migration rows) identical line for line. Re-applying gave the
+first apply's result again (apart from the new definition's creation time). Through the
+new code on that copy, with an in-memory stand-in for R2: the documents page opened on
+the 5a documents, with no upload by field before the identity PDF is in force; a new
+identity upload was linked to it; an identity document inserted as 5a's code would (no
+field) was linked by the database, a certificate not. The existing administrator started
+a draft (the identity PDF in it, required, restricted), saw no problem and the impact
+(1 of 3 members newly incomplete in the personal section: their current identity scan
+was rejected), and published; the verified identity scan then showed «موثّقة», the rejected
+one counted as missing, and upload by field offered the identity PDF. A rollback
+attempted then was refused («file fields in use: roll forward instead») and changed
+nothing. The copy was deleted afterwards. Separately, the built app ran locally on sample
+data against the stand-in S3 server: the builder (a file field refused without a
+category, a medical one outside the health section, and to the registry officer; created
+required in the scouting section; published), uploads for a field (another category, a
+non-file field and the unit administrator's restricted identity upload refused), the
+field's link opening the upload form with it chosen, the state in the scouting and
+profile pages, the unit leader not seeing the identity PDF, verification refused while a
+document awaited review and allowed once reviewed, a newer scan reopening the section, a
+draft made before 5b refused until the identity PDF was added; the audit log named
+fields and sections, never a file name.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
