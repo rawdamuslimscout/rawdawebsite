@@ -85,11 +85,15 @@ sections the account's roles open:
   personal and family details, nationality and civil registry, education, addresses, work,
   emergency contacts; their health page, الملف الصحي, for the roles allowed to see it,
   every opening logged; and التحقّق: missing required fields, sending the file for review,
-  and verifying it section by section, never by the section's last editor; and معلومات
-  إضافية, the troop's own sections), units and their groups and positions, principal
+  and verifying it section by section, never by the section's last editor; معلومات
+  إضافية, the troop's own sections; and الوثائق: identity papers, certificates and medical
+  documents, uploaded straight to private storage, each opening logged, verified by
+  someone other than the uploader), units and their groups and positions, principal
   positions and stage titles, and **استمارة الملف**: the profile's configuration (required
   fields, the troop's own sections and fields, conditions, who sees them), edited as a
-  draft, previewed, checked for its impact on the members and published. A unit or group leader sees only their unit or group, and each part of a
+  draft, previewed, checked for its impact on the members and published; and **إتلاف
+  الوثائق الطبية**: the medical documents of members who left more than two years ago,
+  purged by hand. A unit or group leader sees only their unit or group, and each part of a
   profile only if their role covers that kind of data.
 - **الحسابات والصلاحيات**: accounts (create, link to a member, grant and revoke roles,
   deactivate, issue a one-time link to set a password) and roles.
@@ -193,7 +197,8 @@ src/
     session.ts      # server-side session check against the database (revocation)
     password.ts     # scrypt password hashing
     rate-limit.ts   # Postgres-backed rate limiting (login, uploads)
-    r2.ts           # signed requests to Cloudflare R2 (put, delete, presigned GET)
+    r2.ts           # signed requests to Cloudflare R2 (put, delete, read, presigned GET/PUT)
+    r2-endpoint.ts  # R2's API address (shared with the middleware's CSP)
     storage.ts      # validated uploads + cleanup (R2; recognises legacy Supabase URLs)
     admin-resources.ts  # registry driving the generic admin UI
   modules/
@@ -217,6 +222,9 @@ src/
 - Login is rate limited per IP, per username+IP, and with a higher per-username
   backstop, so guessing stays bounded without letting anyone lock the admin out.
 - A Content-Security-Policy limits remote content to this site, the R2 public
-  domain (plus the legacy Supabase bucket until migrated) and OpenStreetMap.
-- Member documents (registry, planned) go to a private R2 bucket and are only ever
-  served through short-lived presigned links after a permission check.
+  domain (plus the legacy Supabase bucket until migrated) and OpenStreetMap; only a
+  member's documents page may also send files to R2's API.
+- Member documents go to a private R2 bucket, straight from the browser with a 5-minute
+  URL signed for the file's exact type and length, are checked again by the server, and
+  are only ever served through 60-second presigned links after a permission check, each
+  opening written to the audit log.

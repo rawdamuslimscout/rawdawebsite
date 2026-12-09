@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE } from "@/lib/session-constants";
 import { ONEDRIVE_FRAME_ORIGINS } from "@/lib/onedrive";
+import { r2ApiEndpoint } from "@/lib/r2-endpoint";
 
 const originOf = (value: string | undefined) => {
   try {
@@ -22,6 +23,19 @@ const OSM_SEARCH = "https://nominatim.openstreetmap.org";
 
 const src = (...hosts: string[]) => hosts.filter(Boolean).join(" ");
 
+// Member documents go from the browser straight to the private bucket with a
+// presigned PUT (02 §7): the one page with the upload form may connect to R2's
+// API, for a signed-in user only. Nowhere else, and never as an image, frame
+// or media source.
+const DOCUMENTS_PAGE = /^\/admin\/members\/[^/]+\/documents\/?$/;
+const r2UploadOrigin = () => {
+  try {
+    return r2ApiEndpoint();
+  } catch {
+    return ""; // storage not configured: uploads fail on the server with their own message
+  }
+};
+
 /**
  * Security headers sent with every page response.
  * Scripts keep 'unsafe-inline': Next.js emits inline bootstrap scripts, and the
@@ -30,15 +44,15 @@ const src = (...hosts: string[]) => hosts.filter(Boolean).join(" ");
  * our public storage (R2, legacy Supabase) and OpenStreetMap, plus OneDrive's viewer as a frame only
  * (library previews); framing, plugins, base tag and form targets are locked down.
  */
-const SECURITY_HEADERS: Record<string, string> = {
-  "Content-Security-Policy": [
+const contentSecurityPolicy = (...uploadOrigins: string[]) =>
+  [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'" +
       (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
     "style-src 'self' 'unsafe-inline'",
     `img-src ${src("'self'", "data:", "blob:", ...STORAGE, OSM_TILES)}`,
     "font-src 'self' data:",
-    `connect-src ${src("'self'", ...STORAGE, OSM_SEARCH)}`,
+    `connect-src ${src("'self'", ...STORAGE, OSM_SEARCH, ...uploadOrigins)}`,
     `frame-src ${src("'self'", ...STORAGE, ...ONEDRIVE_FRAME_ORIGINS)}`,
     `media-src ${src("'self'", ...STORAGE)}`,
     "object-src 'none'",
@@ -46,7 +60,10 @@ const SECURITY_HEADERS: Record<string, string> = {
     "form-action 'self'",
     "frame-ancestors 'self'",
     "upgrade-insecure-requests",
-  ].join("; "),
+  ].join("; ");
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": contentSecurityPolicy(),
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "SAMEORIGIN",
@@ -58,10 +75,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-DNS-Prefetch-Control": "on",
 };
 
-function withSecurityHeaders(res: NextResponse) {
+function withSecurityHeaders(res: NextResponse, { documentUploads = false } = {}) {
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     res.headers.set(key, value);
   }
+  if (documentUploads) res.headers.set("Content-Security-Policy", contentSecurityPolicy(r2UploadOrigin()));
   return res;
 }
 
@@ -101,6 +119,8 @@ export async function middleware(req: NextRequest) {
       loginUrl.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
       return withSecurityHeaders(NextResponse.redirect(loginUrl));
     }
+    // Signed in (the page itself still checks who may upload what).
+    return withSecurityHeaders(NextResponse.next(), { documentUploads: DOCUMENTS_PAGE.test(pathname) });
   }
 
   return withSecurityHeaders(NextResponse.next());

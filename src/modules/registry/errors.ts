@@ -144,6 +144,27 @@ const MESSAGES = {
   SENSITIVE_CONFIG_NEEDS_ROLES_MANAGE: "تغيير الوصول إلى الحقول المقيّدة أو الصحية أو حساسيّتها يقوم به من يدير الأدوار (مدير النظام).",
   OPTION_KEY_TAKEN: "يوجد خيار بهذا المعرّف في هذا الحقل.",
   CONDITION_INVALID: "شرط الإظهار غير صالح.",
+
+  // Documents (increment 5a)
+  DOCUMENT_NOT_FOUND: "الوثيقة غير موجودة.",
+  DOCUMENT_CLASS_BELOW_FLOOR: "لا تُخفَّض سرّية الوثيقة عن الحدّ الأدنى لنوعها: وثائق الهوية «مقيّدة» على الأقل، والوثائق الطبية «صحية».",
+  FILE_TYPE_NOT_ALLOWED: "يُقبل ملف PDF أو صورة JPEG أو PNG أو WebP فقط.",
+  FILE_EMPTY: "الملف فارغ.",
+  FILE_TOO_LARGE: "حجم الملف يتجاوز 10 ميغابايت.",
+  FILE_CONTENT_MISMATCH: "محتوى الملف لا يطابق نوعه (مثلًا صورة باسم ملف PDF). احفظه بنوعه الصحيح ثم ارفعه من جديد.",
+  DOCUMENT_DUPLICATE: "هذا الملف نفسه مرفوع لهذا العضو من قبل.",
+  DOCUMENT_REPLACE_INVALID: "تُستبدَل وثيقة حالية من النوع نفسه فقط، وبسرّية لا تقلّ عنها.",
+  UPLOAD_NOT_FOUND: "عملية الرفع هذه غير موجودة. أعد اختيار الملف وارفعه من جديد.",
+  UPLOAD_USED: "سُجّلت هذه الوثيقة من قبل.",
+  UPLOAD_EXPIRED: "انتهت مهلة الرفع. أعد اختيار الملف وارفعه من جديد.",
+  UPLOAD_MISSING: "لم يصل الملف إلى التخزين. تحقّق من الاتصال ثم أعد المحاولة.",
+  UPLOAD_SIZE_MISMATCH: "الملف الذي وصل يختلف عن الملف المختار. أعد المحاولة.",
+  DOCUMENT_PURGED: "أُتلف ملف هذه الوثيقة، ويبقى سجلّها فقط.",
+  DOCUMENT_REVIEWED: "رُوجعت هذه الوثيقة من قبل. حدّث الصفحة.",
+  DOCUMENT_FOUR_EYES: "لا يتحقّق من الوثيقة من رفعها: يراجعها شخص آخر.",
+  REJECTION_REASON_REQUIRED: "اكتب سبب رفض الوثيقة.",
+  DOCUMENT_VERIFIED_KEPT: "الوثيقة الموثّقة لا تُسحب: ارفع نسخة أحدث تستبدلها.",
+  DOCUMENT_RETAINED: "لا تُتلف هذه الوثيقة: يُتلف من الوثائق الطبية فقط ما مضى على انتهاء عضوية صاحبه سنتان.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -225,6 +246,17 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_CORE_FIELD_FIXED: "CORE_FIELD_FIXED",
   RF_FIELD_LIMIT_NOT_ALLOWED: "INVALID_INPUT",
   RF_CUSTOM_VALUE_TYPE: "FIELD_VALUE_INVALID",
+  RF_DOCUMENT_KEPT: "HISTORY_IMMUTABLE",
+  RF_DOCUMENT_STARTS_PENDING: "INVALID_INPUT",
+  RF_DOCUMENT_FIXED: "INVALID_INPUT",
+  RF_DOCUMENT_REPLACE: "DOCUMENT_REPLACE_INVALID",
+  RF_DOCUMENT_REVIEWED: "DOCUMENT_REVIEWED",
+  RF_DOCUMENT_PURGED: "DOCUMENT_PURGED",
+  RF_DOCUMENT_RETAINED: "DOCUMENT_RETAINED",
+  RF_UPLOAD_USED: "UPLOAD_USED",
+  RF_UPLOAD_FIXED: "INVALID_INPUT",
+  RF_UPLOAD_EXPIRED: "UPLOAD_EXPIRED",
+  RF_UPLOAD_MISMATCH: "INVALID_INPUT",
 };
 
 /**
@@ -265,6 +297,13 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   ExternalPosition_period: "END_BEFORE_START",
   ScoutingTask_period: "END_BEFORE_START",
   SectionReview_note: "NOTE_REQUIRED",
+  MemberDocument_class: "DOCUMENT_CLASS_BELOW_FLOOR",
+  DocumentUpload_class: "DOCUMENT_CLASS_BELOW_FLOOR",
+  MemberDocument_period: "END_BEFORE_START",
+  DocumentUpload_period: "END_BEFORE_START",
+  MemberDocument_four_eyes: "DOCUMENT_FOUR_EYES",
+  MemberDocument_rejection_reason: "REJECTION_REASON_REQUIRED",
+  MemberDocument_withdrawal: "DOCUMENT_VERIFIED_KEPT",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

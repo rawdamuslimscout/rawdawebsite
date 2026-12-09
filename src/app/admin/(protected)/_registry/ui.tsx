@@ -185,7 +185,7 @@ export function MemberTabs({
   show,
 }: {
   memberId: string;
-  current: "record" | "scouting" | "profile" | "health" | "extra" | "verification";
+  current: "record" | "scouting" | "profile" | "health" | "extra" | "documents" | "verification";
   show: { profile: boolean; health: boolean };
 }) {
   // The record and the scouting profile are general data: whoever opens the member reads both.
@@ -195,6 +195,9 @@ export function MemberTabs({
     ...(show.profile ? [{ key: "profile", label: "الملف الشخصي", href: `/admin/members/${memberId}/profile` }] : []),
     ...(show.health ? [{ key: "health", label: "الملف الصحي", href: `/admin/members/${memberId}/health` }] : []),
     { key: "extra", label: "معلومات إضافية", href: `/admin/members/${memberId}/extra` },
+    // Documents are personal, restricted or health data: shown to those who read one of those classes.
+    // Opened as a full page load: only that page's security policy lets the browser send files to storage.
+    ...(show.profile || show.health ? [{ key: "documents", label: "الوثائق", href: `/admin/members/${memberId}/documents`, fullLoad: true }] : []),
     { key: "verification", label: "التحقّق", href: `/admin/members/${memberId}/verification` },
   ];
   if (tabs.length < 2) return null;
@@ -205,6 +208,10 @@ export function MemberTabs({
           <span key={t.key} aria-current="page" className="rounded-xl bg-brand-purple px-4 py-2 text-sm font-semibold text-white">
             {t.label}
           </span>
+        ) : "fullLoad" in t ? (
+          <a key={t.key} href={t.href} className="rounded-xl px-4 py-2 text-sm font-semibold text-brand-purple hover:bg-brand-purple-tint">
+            {t.label}
+          </a>
         ) : (
           <Link
             key={t.key}

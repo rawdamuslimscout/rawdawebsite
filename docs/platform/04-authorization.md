@@ -157,6 +157,17 @@ the unit leader general and personal read (emergency contacts are personal data)
 for their unit. Shipped roles keep their key, flags and scopes; their names and
 permissions can be edited under the rules of §5.
 
+Documents (increment 5a, 06 D70): uploading needs `documents.upload` **and** the write
+permission of the document's class, reviewing `documents.verify` and its read permission,
+purging a health document `documents.purge` and `members.health.read`. As shipped,
+`documents.upload` is held by the registry officer, the troop secretary, the unit
+administrator (their unit) and the troop leader; `documents.verify` by the registry
+officer, the troop secretary and the troop leader; `documents.purge` by the troop leader;
+the system administrator has all three but never the health permissions. So **no shipped
+role can upload or purge a medical document**: the health officer's "medical documents"
+above was never given `documents.upload`, and no role holds both `documents.purge` and
+`members.health.read`. Until the troop decides (06 D70), an account can hold two roles.
+
 ## 7. Account lifecycle (Phase 4b)
 
 Invitation by an administrator (`users.manage`) → one-time activation link (hashed token,

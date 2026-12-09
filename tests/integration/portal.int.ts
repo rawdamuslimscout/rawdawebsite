@@ -210,7 +210,7 @@ test("my account: a member sees their own record (personal data included), witho
   await rejectsWith(getMembersScreen(me), "FORBIDDEN");
   const workspace = await getWorkspace(me);
   assert.ok(workspace.hasMemberRecord);
-  assert.deepEqual(Object.values(workspace.sections), [false, false, false, false, false, false, false]);
+  assert.deepEqual(Object.values(workspace.sections), [false, false, false, false, false, false, false, false]);
 
   const noMember = await getMyAccount(troopLeader);
   assert.equal(noMember.record, null);
@@ -276,7 +276,16 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   assert.ok((await getRolesScreen(admin)).can.confer.includes("members.health.read"));
 
   // The navigation.
-  assert.deepEqual((await getWorkspace(admin)).sections, { members: true, units: true, positions: true, users: true, roles: true, site: true, profileConfig: true });
+  assert.deepEqual((await getWorkspace(admin)).sections, {
+    members: true,
+    units: true,
+    positions: true,
+    users: true,
+    roles: true,
+    site: true,
+    profileConfig: true,
+    documentRetention: true,
+  });
   assert.deepEqual((await getWorkspace(groupLeaderA1)).sections, {
     members: true,
     units: false,
@@ -285,6 +294,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     roles: false,
     site: false,
     profileConfig: false,
+    documentRetention: false,
   });
 });
 

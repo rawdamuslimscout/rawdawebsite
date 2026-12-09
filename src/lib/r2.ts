@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { r2ApiEndpoint } from "./r2-endpoint";
 
 /**
  * Minimal Cloudflare R2 client over its S3-compatible API (aws4fetch signs
@@ -14,10 +15,12 @@ import { AwsClient } from "aws4fetch";
  * R2_JURISDICTION: "eu" when the buckets were created with the EU jurisdiction
  * (data stays in the EU). Such buckets live behind their own endpoint,
  * <account>.eu.r2.cloudflarestorage.com, and the default one refuses them (403).
+ *
+ * R2_ENDPOINT (tests and local smoke runs only): a stand-in S3 server on this
+ * machine. Only http(s)://127.0.0.1 or localhost is accepted, so it can never
+ * send files, or requests signed with real keys, anywhere else. Both rules live
+ * in ./r2-endpoint, which the middleware shares (CSP of the documents page).
  */
-
-/** Jurisdictions this app supports (each has its own S3 endpoint). */
-const JURISDICTIONS = new Set(["eu"]);
 
 export type R2Bucket = "public" | "private";
 
@@ -45,15 +48,11 @@ export function r2Config(): R2Config {
   if (!/^[a-f0-9]{32}$/i.test(accountId) || !accessKeyId || !secretAccessKey || !publicBucket) {
     throw new Error("Storage is not configured (R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_PUBLIC_BUCKET)");
   }
-  const jurisdiction = (process.env.R2_JURISDICTION ?? "").trim().toLowerCase();
-  if (jurisdiction && !JURISDICTIONS.has(jurisdiction)) {
-    throw new Error('Storage is not configured (R2_JURISDICTION must be empty or "eu")');
-  }
   cached = {
     // aws4fetch retries 5xx/429 up to 10 times by default; an admin waiting on an
     // upload inside a serverless request should get an answer quickly instead.
     client: new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto", retries: 2 }),
-    endpoint: `https://${accountId}.${jurisdiction ? `${jurisdiction}.` : ""}r2.cloudflarestorage.com`,
+    endpoint: r2ApiEndpoint(),
     buckets: { public: publicBucket, private: privateBucket },
   };
   return cached;
@@ -151,13 +150,19 @@ export async function objectExists(bucket: R2Bucket, key: string): Promise<boole
 
 /**
  * A presigned GET URL valid for `expiresInSeconds` (default 60 s, max 1 hour).
- * The download name is sent as Content-Disposition: attachment, so a document
- * is downloaded rather than rendered inline.
+ * With a download name the file is sent as an attachment (downloaded), or
+ * `inline` to open in the browser; either way it is served from R2's own
+ * origin, never from the site's. `contentType` overrides the stored type.
  */
 export async function presignedGetUrl(
   bucket: R2Bucket,
   key: string,
-  { expiresInSeconds = 60, downloadName }: { expiresInSeconds?: number; downloadName?: string } = {},
+  {
+    expiresInSeconds = 60,
+    downloadName,
+    inline = false,
+    contentType,
+  }: { expiresInSeconds?: number; downloadName?: string; inline?: boolean; contentType?: string } = {},
 ): Promise<string> {
   const config = r2Config();
   const url = new URL(objectUrl(config, bucket, key));
@@ -166,9 +171,86 @@ export async function presignedGetUrl(
     const ascii = downloadName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
     url.searchParams.set(
       "response-content-disposition",
-      `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+      `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
     );
   }
+  if (contentType) url.searchParams.set("response-content-type", contentType);
   const signed = await config.client.sign(url.toString(), { method: "GET", aws: { signQuery: true } });
   return signed.url;
+}
+
+/**
+ * A presigned PUT URL for a browser upload, valid `expiresInSeconds` (default
+ * 5 minutes). The content type and length are part of the signature, so R2
+ * refuses a file of another size or type; the browser must send exactly the
+ * returned headers (it sets Content-Length itself from the file).
+ */
+export async function presignedPutUrl(
+  bucket: R2Bucket,
+  key: string,
+  { contentType, contentLength, expiresInSeconds = 300 }: { contentType: string; contentLength: number; expiresInSeconds?: number },
+): Promise<{ url: string; headers: Record<string, string> }> {
+  if (!Number.isSafeInteger(contentLength) || contentLength < 1) throw new Error("Invalid upload length");
+  const config = r2Config();
+  const url = new URL(objectUrl(config, bucket, key));
+  url.searchParams.set("X-Amz-Expires", String(Math.max(1, Math.min(3600, Math.trunc(expiresInSeconds)))));
+  const signed = await config.client.sign(url.toString(), {
+    method: "PUT",
+    headers: { "content-type": contentType, "content-length": String(contentLength) },
+    aws: { signQuery: true, allHeaders: true },
+  });
+  return { url: signed.url, headers: { "Content-Type": contentType } };
+}
+
+/**
+ * Reads a whole object, refusing more than `maxBytes` (checked against the
+ * declared length first, then while reading). Null when it doesn't exist.
+ */
+export async function getObjectBytes(bucket: R2Bucket, key: string, { maxBytes }: { maxBytes: number }): Promise<Uint8Array | null> {
+  const config = r2Config();
+  const res = await withRetries(async () => {
+    const signed = await config.client.sign(objectUrl(config, bucket, key), { method: "GET" });
+    return fetch(signed.url, { method: "GET", headers: signed.headers });
+  });
+  if (res.status === 404) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`R2 GET failed (${res.status})`);
+  }
+  const declared = Number(res.headers.get("content-length") ?? "NaN");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    throw new ObjectTooLargeError();
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new ObjectTooLargeError();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+export class ObjectTooLargeError extends Error {
+  constructor() {
+    super("Object larger than allowed");
+    this.name = "ObjectTooLargeError";
+  }
 }

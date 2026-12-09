@@ -89,6 +89,18 @@
 //     belongs to the value's field).
 //   * MemberFieldResponse.fieldKey, SectionState/SectionReview.sectionKey:
 //     foreign keys to the configuration; SectionReview + schemaVersionId.
+// Built in increment 5a (migration 20261209180000_member_documents):
+// MemberDocument and DocumentCategory, with these changes (decisions D69-D77):
+//   * classification became `sensitivity Sensitivity`, the registry's classes
+//     (CONFIDENTIAL is PERSONAL; GENERAL refused), with a floor per category.
+//   * verificationStatus/verifiedById/verifiedAt/verificationNote became
+//     reviewStatus (DocumentStatus: PENDING, VERIFIED, REJECTED), reviewedById,
+//     reviewedAt, reviewNote; + title; uploadedById required.
+//   * supersededAt became replacesId on the newer scan (composite foreign key
+//     [replacesId, memberId]: a scan replaces one of the same member);
+//     + withdrawnAt/ById/Reason and purgedAt/ById/Reason (never deleted).
+//   * DocumentUpload (new): the one-time authorization of an upload.
+//   * The links from records, assignments and custom values: increment 5b.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

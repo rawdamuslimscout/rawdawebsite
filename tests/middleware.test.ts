@@ -94,6 +94,41 @@ test("security headers are set and remote sources are not wildcarded", async () 
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
 
+test("only a member's documents page, signed in, may send files to R2's API (presigned upload)", async () => {
+  const session = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
+  const directive = (res: Response, name: string) =>
+    (res.headers.get("content-security-policy") ?? "").split(";").find((d) => d.trim().startsWith(name)) ?? "";
+  const api = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com";
+  const page = await middleware(request("/admin/members/clxmember000000000000001/documents", session));
+  assert.equal(page.status, 200);
+  assert.ok(directive(page, "connect-src").split(" ").includes(api), "connect-src allows the account's R2 API");
+  for (const name of ["img-src", "media-src", "frame-src", "default-src", "script-src"]) {
+    assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(page, name)), `${name} must not allow the R2 API endpoint`);
+  }
+  // Anywhere else, and without a session, the API stays out of the policy.
+  for (const res of [
+    await middleware(request("/admin/members/clxmember000000000000001", session)),
+    await middleware(request("/admin/members/clxmember000000000000001/documents/clxdoc0000000000000000001", session)),
+    await middleware(request("/admin/documents", session)),
+    await middleware(request("/admin/members/clxmember000000000000001/documents")),
+    await middleware(request("/")),
+  ]) {
+    assert.ok(!/r2\.cloudflarestorage\.com/.test(res.headers.get("content-security-policy") ?? ""));
+  }
+  // EU-jurisdiction buckets live behind their own endpoint: the policy follows it.
+  const saved = process.env.R2_JURISDICTION;
+  try {
+    process.env.R2_JURISDICTION = "eu";
+    const eu = await middleware(request("/admin/members/clxmember000000000000001/documents", session));
+    assert.ok(directive(eu, "connect-src").split(" ").includes("https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com"));
+    process.env.R2_JURISDICTION = "xx"; // misconfigured: no storage origin at all, never a wildcard
+    const bad = await middleware(request("/admin/members/clxmember000000000000001/documents", session));
+    assert.ok(!/cloudflarestorage|\*/.test(directive(bad, "connect-src")));
+  } finally {
+    process.env.R2_JURISDICTION = saved;
+  }
+});
+
 test("middleware and sign-in use the same secret rule: a weak NEXTAUTH_SECRET admits no one", async () => {
   const token = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
   const saved = process.env.NEXTAUTH_SECRET;
