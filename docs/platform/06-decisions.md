@@ -301,8 +301,8 @@ change if the troop prefers otherwise.
      `20261209180000_member_documents` (2 new tables, 2 enums, 2 guard functions).
      Decisions D69–D77; tests in `tests/integration/documents.int.ts` and
      `tests/documents.test.ts`.
-   - **5b** file fields and required documents (built 2026-12-09; not yet on
-     production): the file field type in the form builder (a document category fixed
+   - **5b** file fields and required documents (built; live on production since
+     2026-12-09): the file field type in the form builder (a document category fixed
      at creation, never general, no explicit answers, never a condition's source), the
      form's identity PDF as a core field (in force once the next draft is published),
      uploads for a field on the documents page, the field's access rules applied to its

@@ -166,8 +166,8 @@ local restore of the production backup, rollback and re-apply included: every ex
 row unchanged. Decisions D69–D77 in [06-decisions.md](06-decisions.md); applying it,
 with the two Cloudflare settings it needs, is in the runbook (§4).
 
-**Registry increment 5b, file fields and required documents (built 2026-12-09; not yet
-on production):** migrations `20261209210000_field_type_file` (the enum value FILE) and
+**Registry increment 5b, file fields and required documents (built; live on production
+since 2026-12-09):** migrations `20261209210000_field_type_file` (the enum value FILE) and
 `20261209210100_file_fields` (3 nullable columns, 1 CHECK, the core field
 `member.identityDocument`, existing identity documents linked to it, 5 guard functions
 with added rules; nothing deleted). The form builder gains the **file field**: a

@@ -779,6 +779,18 @@ document awaited review and allowed once reviewed, a newer scan reopening the se
 draft made before 5b refused until the identity PDF was added; the audit log named
 fields and sections, never a file name.
 
+**Done on production, 2026-12-09** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-09-before-file-fields`): steps 2–3 passed, then `main` was
+deployed. No drift; every existing table's contents identical to the snapshot on their
+existing columns, apart from `FieldDefinition` (+1: `member.identityDocument`, of type
+`FILE`, identity category, restricted, in no version) and `_prisma_migrations` (+2); no
+document or upload existed yet, so none needed linking; the new CHECK and the two
+`RESTRICT` foreign keys in place; the 5 guard functions carry 5b's rules; 87 tables, RLS
+on every one; 76 `rf_*` triggers; every `rf_*` function with a fixed `search_path`; the
+configuration still version 1, published, no draft open. Step 5's smoke test and step 6
+(the draft that brings the identity PDF into force) are for the system administrator to
+do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
