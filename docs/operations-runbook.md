@@ -922,3 +922,17 @@ pointing to the page on `www`; the same cookie sent to `www/admin` got only the 
 signing out on `mis` revoked the session. 44 checks, plus the unit tests in
 `tests/hosts.test.ts` and `tests/middleware.test.ts`. The local database was deleted
 afterwards.
+
+**Done on production, 2026-12-10.** Steps 1–4 were checked from outside first: the `mis`
+record points to the same Vercel target as `www`, with a valid certificate; a CORS
+preflight to `rawda-private` allowed `PUT` from `mis` and both `www` addresses, and refused
+another origin and `GET`. Then `main` was deployed (`7d966d7`). From outside: on `www` and
+the apex the system's paths went to `mis` with their path and query, and a sign-in `POST`
+was refused; on `mis` the home went to `/admin`, the website's pages and sitemap to `www`,
+`robots.txt` disallowed everything, and every response carried `X-Robots-Tag: noindex,
+nofollow` and the security headers; the website's pages, `robots.txt` and sitemap answered
+as before, without `noindex`. The administrator then signed in on `mis`, issued account
+links there, and made the first real upload: an identity document, linked to the identity
+PDF field, awaiting review, opened once (checked read-only in the database, counts only).
+Step 6 followed: a preflight now allows `PUT` from `mis` only (`www`, the apex, another
+origin and `GET` refused).

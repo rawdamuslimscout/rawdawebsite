@@ -188,7 +188,7 @@ every existing row unchanged apart from the identity documents' and uploads' new
 D78–D83 in [06-decisions.md](06-decisions.md); applying it, with the form
 administrator's step after the deploy, is in the runbook (§4).
 
-**The system's own address (built, not yet deployed; no migration):** the admin area,
+**The system's own address (live on production since 2026-12-10; no migration):** the admin area,
 sign-in, account links and NextAuth's endpoints move to `mis.rawdamuslimscout.org`; `www`
 keeps the public website. One application and one Vercel project; each address sends the
 other's pages to it (temporary redirects, path and query kept), refuses forms sent to it

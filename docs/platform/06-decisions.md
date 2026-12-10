@@ -319,7 +319,8 @@ change if the troop prefers otherwise.
      5 guard functions with added rules). Decisions D78–D83; tests in
      `tests/integration/file-fields.int.ts`, `tests/documents.test.ts`,
      `tests/form-builder.test.ts` and `tests/sections.test.ts`.
-   - **Between 5b and 5c**, no migration: the system moves to its own address,
+   - **Between 5b and 5c** (live on production since 2026-12-10), no migration: the
+     system moves to its own address,
      `mis.rawdamuslimscout.org` (D84); routing in `src/lib/hosts.ts` and the
      middleware, tests in `tests/hosts.test.ts` and `tests/middleware.test.ts`.
    - **5c** documents linked from the scouting records (degrees, courses, studies,
