@@ -5,6 +5,7 @@ import { fail } from "./errors";
 import { loadMemberRecord } from "./history";
 import { memberTarget } from "./placement";
 import { loadCustomBlocks } from "./custom-fields";
+import { currentRecordDocuments, recordDocumentStates } from "./record-documents";
 
 /**
  * Read models of the scouting profile page (sections 6–8: scouting
@@ -247,12 +248,16 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
     const target = memberTarget(id);
     const grants = await authorize(db, actor, "members.read", target);
     const may = (p: Permission) => allowed(db, grants, p, target);
-    const [writeG, writeRecords, readP, readR, readH] = await Promise.all([
+    const [writeG, writeRecords, readP, readR, readH, upload, writeP, writeR, writeH] = await Promise.all([
       may("members.write"),
       may("records.write"),
       may("members.personal.read"),
       may("members.restricted.read"),
       may("members.health.read"),
+      may("documents.upload"),
+      may("members.personal.write"),
+      may("members.restricted.write"),
+      may("members.health.write"),
     ]);
     const record = await loadMemberRecord(db, id, false);
     const sections = await loadScoutingSections(db, id, true);
@@ -303,6 +308,11 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
 
     const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"]);
 
+    // The state of each record's documents (increment 5c), for readers of their class: a record is class G, its documents P or above.
+    const reads = { GENERAL: false, PERSONAL: readP, RESTRICTED: readR, HEALTH: readH } as const;
+    const viewDocuments = readP || readR || readH;
+    const documentStates = viewDocuments ? recordDocumentStates(await currentRecordDocuments(db, id), (c) => reads[c]) : new Map();
+
     return {
       custom,
       member: {
@@ -318,6 +328,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       },
       sections,
       options,
+      /** By record ("KIND:id"): its current documents' state and count; records without any are absent. */
+      documents: Object.fromEntries(documentStates) as Record<string, { state: "none" | "pending" | "verified" | "rejected"; count: number }>,
       can: {
         editDetails: writeG,
         editRecords: writeRecords,
@@ -327,6 +339,10 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
         editShared: writeRecords && troopLevelRecords,
         viewProfile: readP || readR,
         viewHealth: readH,
+        /** The documents page, where each record's documents are. */
+        viewDocuments,
+        /** Adding a document to a record (the documents page checks the class and the record again). */
+        uploadRecordDocuments: upload && writeRecords && (writeP || writeR || writeH),
       },
     };
   });

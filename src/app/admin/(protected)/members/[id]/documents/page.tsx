@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { getMemberDocumentsScreen } from "@/modules/registry";
@@ -8,7 +9,7 @@ import {
   SENSITIVITY_LABELS,
   formatDateTime,
 } from "@/modules/registry/labels";
-import { classRank } from "@/modules/registry/document-rules";
+import { RECORD_KIND_LABEL, classRank, parseRecordRef } from "@/modules/registry/document-rules";
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { buttonClass } from "../../../_registry/buttons";
@@ -30,24 +31,34 @@ const formatSize = (bytes: number) =>
  * bucket, in a new tab and from the storage's own origin. Uploads go straight
  * from the browser to that bucket. A document may be for a file field of the
  * form (increment 5b): opened from that field (?field=), the form starts on it.
+ * A document may support a record (increment 5c): opened from the record
+ * (?record=KIND:id), the page shows that record's documents and the form
+ * starts on it.
  */
 export default async function MemberDocumentsPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ field?: string | string[] }>;
+  searchParams: Promise<{ field?: string | string[]; record?: string | string[] }>;
 }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { field: fieldParam } = await searchParams;
+  const { field: fieldParam, record: recordParam } = await searchParams;
   const initialField = typeof fieldParam === "string" ? fieldParam : null;
+  const recordKey = parseRecordRef(recordParam);
+  const initialRecord = recordKey ? `${recordKey.kind}:${recordKey.id}` : null;
   const { member, documents, can } = await load(() => getMemberDocumentsScreen(actor, id));
   const m = member.id;
   const start = startUploadAction.bind(null, m);
   const finish = finishUploadAction.bind(null, m);
-  const current = documents.filter((d) => d.state === "current");
-  const past = documents.filter((d) => d.state !== "current");
+  // Opened from a record: its documents only (the name comes from them, or from the records the reader may add to).
+  const shown = initialRecord ? documents.filter((d) => d.record?.ref === initialRecord) : documents;
+  const recordLabel = initialRecord
+    ? (shown.find((d) => d.record)?.record?.label ?? can.uploadRecords.find((r) => r.ref === initialRecord)?.label ?? null)
+    : null;
+  const current = shown.filter((d) => d.state === "current");
+  const past = shown.filter((d) => d.state !== "current");
 
   return (
     <div>
@@ -62,18 +73,34 @@ export default async function MemberDocumentsPage({
       />
       <MemberTabs memberId={m} current="documents" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
+      {recordKey && (
+        <p className="mb-4 rounded-xl bg-brand-purple/5 px-4 py-3 text-sm text-gray-700">
+          وثائق {RECORD_KIND_LABEL[recordKey.kind]}
+          {recordLabel ? `: ${recordLabel}` : ""} فقط.{" "}
+          <Link href={`/admin/members/${m}/documents`} className="font-semibold text-brand-purple hover:underline">
+            عرض كلّ الوثائق
+          </Link>
+        </p>
+      )}
+
       {can.upload && (
         <Section
           title="رفع وثيقة"
           description="يُرسل الملف مباشرة إلى التخزين الخاصّ للفوج (لا رابط عامًّا له)، ثم يُتحقّق من نوعه وحجمه. تبقى الوثيقة «بانتظار التحقّق» حتى يراجعها شخص آخر غير من رفعها."
         >
-          <Disclosure label="رفع وثيقة جديدة" defaultOpen={!!initialField && can.uploadFields.some((f) => f.key === initialField)}>
+          <Disclosure
+            label="رفع وثيقة جديدة"
+            defaultOpen={(!!initialField && can.uploadFields.some((f) => f.key === initialField)) || (!!initialRecord && can.uploadRecords.some((r) => r.ref === initialRecord))}
+          >
             <DocumentUploadForm
               start={start}
               finish={finish}
               categories={can.uploadCategories}
               fields={can.uploadFields}
               initialField={initialField}
+              records={can.uploadRecords}
+              recordCategories={can.recordCategories}
+              initialRecord={initialRecord}
               classes={can.uploadClasses}
             />
           </Disclosure>
@@ -132,6 +159,12 @@ function DocumentCard({
             {d.title && <span className="font-normal text-gray-600">— {d.title}</span>}
           </p>
           {d.field && <p className="mt-0.5 text-xs text-gray-500">{DOCUMENT_CATEGORY_LABELS[d.category]} · وثيقة تطلبها الاستمارة</p>}
+          {d.record && (
+            <p className="mt-0.5 text-xs text-gray-500">
+              تخصّ {RECORD_KIND_LABEL[d.record.kind]}: {d.record.label}
+              {d.record.removed ? " (سجلّ أُزيل من الملف)" : d.record.ended ? " (انتهى)" : ""}
+            </p>
+          )}
           <p className="mt-1 break-all text-sm text-gray-500" dir="auto">
             {d.originalName} · {formatSize(d.sizeBytes)}
           </p>
@@ -232,6 +265,7 @@ function DocumentCard({
                 // At least as sensitive as the document, and as its field is now.
                 sensitivity: d.field && classRank(d.field.least) > classRank(d.sensitivity) ? d.field.least : d.sensitivity,
                 fieldLabel: d.field?.label ?? null,
+                recordLabel: d.record ? `${DOCUMENT_CATEGORY_LABELS[d.category]} — ${RECORD_KIND_LABEL[d.record.kind]}: ${d.record.label}` : null,
               }}
             />
           </Disclosure>

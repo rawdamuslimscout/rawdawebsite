@@ -50,6 +50,10 @@ test("each change of a member's file maps to its section; reads, statuses and pl
     ["member.document.upload", { document: "d1", field: "custom.cert", section: "scouting" }, ["scouting"]],
     ["member.document.withdraw", { document: "d1", field: "member.identityDocument", section: "personal" }, ["personal"]],
     ["member.document.upload", { document: "d1" }, []],
+    // Documents of records (5c): the record's section; an appointment's, none.
+    ["member.document.upload", { document: "d1", record: "RANK", entry: "r1", section: "scouting" }, ["scouting"]],
+    ["member.document.withdraw", { document: "d1", record: "WOOD_BADGE", entry: "w1", section: "leadership" }, ["leadership"]],
+    ["member.document.upload", { document: "d1", record: "APPOINTMENT", entry: "a1" }, []],
     ["member.document.withdraw", {}, []],
     ["member.document.access", { section: "personal" }, []],
     ["member.document.review", { section: "personal" }, []],

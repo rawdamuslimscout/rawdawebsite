@@ -173,6 +173,15 @@ governed by that field's access rules, as the field's value would be: VIEW to se
 or review it, EDIT to upload, replace or withdraw it, on top of the permissions above
 (rules only narrow; a reader outside them gets "not found").
 
+A document uploaded for a **record** (increment 5c, 06 D88): uploading, replacing or
+withdrawing it also needs the record's own permission: `records.write` on the member for
+a rank, degree, course, study, wood badge, leadership body membership, position outside
+the troop or task; `appointments.manage` in the appointment's scope (its group, its unit
+or the troop) for an appointment. As shipped: the registry officer and the troop
+secretary for both, the troop leader for appointments only; the unit administrator
+(no `records.write`) and the unit leader (no `documents.upload`) for neither. Opening and
+reviewing it need only what any document needs.
+
 ## 7. Account lifecycle (Phase 4b)
 
 Invitation by an administrator (`users.manage`) → one-time activation link (hashed token,

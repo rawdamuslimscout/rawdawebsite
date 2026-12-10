@@ -113,6 +113,17 @@
 //     document (a newer scan keeps it).
 //   * FieldDefinition: + documentCategory (FILE fields only, fixed; the
 //     identity bundle only for the core field member.identityDocument).
+// Built in increment 5c (migration 20261210120000_record_documents): the
+// documents of the scouting records and of appointments, with these changes
+// (decisions D85-D92):
+//   * No documentId on RankRecord, DegreeRecord, CourseParticipation,
+//     StudyParticipation, WoodBadgeQualification, LeadershipMembership,
+//     ExternalPosition, ScoutingTask or OfficialAssignment: the document
+//     points at its record instead (MemberDocument.recordKind + recordId, a
+//     DocumentRecordKind and the record's id; the same on DocumentUpload), so a
+//     record may hold several documents and a newer scan keeps the link.
+//   * The free-text references (certificationRef, certificateRef,
+//     appointmentRef) stay.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).

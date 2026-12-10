@@ -8,11 +8,19 @@ import {
   DOCUMENT_CATEGORIES,
   FILE_FIELD_CATEGORIES,
   MAX_DOCUMENT_BYTES,
+  RECORD_DEFAULT_CATEGORY,
+  RECORD_DOCUMENT_CATEGORIES,
+  RECORD_KINDS,
+  RECORD_SECTION,
   classesOf,
   currentDocuments,
   fileFieldState,
+  parseRecordRef,
+  recordRef,
 } from "@/modules/registry/document-rules";
 import { retentionOver } from "@/modules/registry/documents";
+import { recordDocumentStates, sectionRecordPending, type RecordDocument } from "@/modules/registry/record-documents";
+import { sectionsOfChange } from "@/modules/registry/sections";
 import { getObjectBytes, ObjectTooLargeError, presignedGetUrl, presignedPutUrl, resetR2ConfigForTests } from "@/lib/r2";
 
 // Increment 5a: what a member document may be, and how it reaches the private
@@ -231,4 +239,120 @@ test("the documents migration keeps every rule in the database, with fixed searc
   assert.doesNotMatch(sql, /^\s*(DROP|UPDATE|DELETE|TRUNCATE)\b/im);
   const altered = [...sql.matchAll(/^ALTER TABLE (?:public\.)?"(\w+)"/gm)].map((m) => m[1]);
   assert.deepEqual([...new Set(altered)].sort(), ["DocumentUpload", "MemberDocument"]);
+});
+
+// ---------------------------------------------------------------- records (5c)
+
+const migration5c = () => readFileSync(join(process.cwd(), "prisma/migrations/20261210120000_record_documents/migration.sql"), "utf8");
+
+test("a record's document: any category but identity and medical; each kind's section is the one its record's edits change", () => {
+  assert.deepEqual([...RECORD_DOCUMENT_CATEGORIES].sort(), DOCUMENT_CATEGORIES.filter((c) => c !== "IDENTITY_BUNDLE" && c !== "MEDICAL").sort());
+  for (const kind of RECORD_KINDS) {
+    assert.ok((RECORD_DOCUMENT_CATEGORIES as readonly string[]).includes(RECORD_DEFAULT_CATEGORY[kind]), kind);
+    // At least personal, as every category the record's document may have.
+    assert.equal(CATEGORY_FLOOR[RECORD_DEFAULT_CATEGORY[kind]], "PERSONAL", kind);
+  }
+  // The same section as the record's own audited changes (sections.ts); an appointment's: none.
+  const audited: Record<string, string> = {
+    RANK: "member.rank",
+    DEGREE: "member.degree",
+    COURSE: "member.course",
+    STUDY: "member.study",
+    WOOD_BADGE: "member.wood_badge",
+    LEADERSHIP_BODY: "member.leadership_body",
+    EXTERNAL_POSITION: "member.external_position",
+    TASK: "member.task",
+    APPOINTMENT: "appointment",
+  };
+  for (const kind of RECORD_KINDS) {
+    const section = RECORD_SECTION[kind];
+    assert.deepEqual(sectionsOfChange(`${audited[kind]}.${kind === "APPOINTMENT" ? "create" : "add"}`, {}), section ? [section] : [], kind);
+  }
+  // The database: the same kinds (the enum) and the same sections (rf_record_section()).
+  const sql = migration5c();
+  const values = /CREATE TYPE "DocumentRecordKind" AS ENUM \(([^)]*)\)/.exec(sql)![1].match(/'(\w+)'/g)!.map((v) => v.slice(1, -1));
+  assert.deepEqual(values, [...RECORD_KINDS]);
+  const body = /FUNCTION rf_record_section[\s\S]*?\$\$([\s\S]*?)\$\$/.exec(sql)![1];
+  const inDb = Object.fromEntries([...body.matchAll(/WHEN '(\w+)' THEN '(\w+)'/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(inDb, Object.fromEntries(RECORD_KINDS.filter((k) => RECORD_SECTION[k]).map((k) => [k, RECORD_SECTION[k]])));
+  assert.match(readFileSync(join(process.cwd(), "prisma/schema.prisma"), "utf8"), new RegExp(`enum DocumentRecordKind \\{\\s*${RECORD_KINDS.join("\\s+")}\\s*\\}`));
+});
+
+test("a record named in a link: KIND:id, nothing else", () => {
+  assert.deepEqual(parseRecordRef(recordRef("WOOD_BADGE", "cmabc123")), { kind: "WOOD_BADGE", id: "cmabc123" });
+  assert.deepEqual(parseRecordRef("APPOINTMENT:a_b-1"), { kind: "APPOINTMENT", id: "a_b-1" });
+  for (const bad of ["RANK", "RANK:", ":x", "rank:x", "FIELD:x", "RANK:a b", "RANK:a:b", "RANK:x/../y", `RANK:${"x".repeat(65)}`, ["RANK:x"], null, undefined, 7]) {
+    assert.equal(parseRecordRef(bad), null, String(bad));
+  }
+});
+
+test("each record's documents: their state among those the reader may see; a section waits for its open records' pending ones", () => {
+  const d = (id: string, kind: RecordDocument["kind"], recordId: string, reviewStatus: RecordDocument["reviewStatus"], sensitivity: RecordDocument["sensitivity"] = "PERSONAL"): RecordDocument => ({
+    id,
+    kind,
+    recordId,
+    ref: recordRef(kind, recordId),
+    sensitivity,
+    reviewStatus,
+  });
+  const docs = [
+    d("1", "RANK", "r1", "VERIFIED"),
+    d("2", "RANK", "r1", "PENDING"),
+    d("3", "WOOD_BADGE", "w1", "REJECTED"),
+    d("4", "TASK", "t1", "PENDING", "RESTRICTED"),
+    d("5", "APPOINTMENT", "a1", "PENDING"),
+    d("6", "COURSE", "c1", "PENDING"),
+  ];
+  const states = recordDocumentStates(docs, (s) => s === "PERSONAL");
+  assert.deepEqual(states.get("RANK:r1"), { state: "pending", count: 2 });
+  assert.deepEqual(states.get("WOOD_BADGE:w1"), { state: "rejected", count: 1 });
+  assert.equal(states.get("TASK:t1"), undefined, "a restricted scan, for a reader of personal data only");
+  // c1 was removed: its pending document doesn't hold the section back; appointments belong to none.
+  const open = new Set(["RANK:r1", "WOOD_BADGE:w1", "TASK:t1", "APPOINTMENT:a1"]);
+  assert.deepEqual(sectionRecordPending(docs, open, "scouting").map((x) => x.id), ["2", "4"]);
+  assert.deepEqual(sectionRecordPending(docs, open, "leadership"), []);
+  assert.deepEqual(sectionRecordPending(docs, open, "personal"), []);
+});
+
+test("the record documents migration: additive, its rules in the database with fixed search paths, every earlier rule kept", () => {
+  const sql = migration5c();
+  const functions = [...sql.matchAll(/CREATE (?:OR REPLACE )?FUNCTION (rf_\w+)\(/g)].map((m) => m[1]);
+  assert.deepEqual(functions.sort(), ["rf_document_record_open", "rf_document_upload_guard", "rf_member_document_guard", "rf_record_section", "rf_section_review_guard"]);
+  for (const f of functions) assert.match(sql, new RegExp(`ALTER FUNCTION ${f}\\([^)]*\\)\\s+SET search_path = public, pg_temp;`), f);
+  // Nothing is dropped, updated or deleted; only the two document tables change.
+  assert.doesNotMatch(sql, /^\s*(DROP|UPDATE|DELETE|TRUNCATE|INSERT)\b/im);
+  const altered = [...sql.matchAll(/^ALTER TABLE (?:public\.)?"(\w+)"/gm)].map((m) => m[1]);
+  assert.deepEqual([...new Set(altered)].sort(), ["DocumentUpload", "MemberDocument"]);
+  // The replaced guards still raise everything 5b's did (and the record rule).
+  const before = readFileSync(join(process.cwd(), "prisma/migrations/20261209210100_file_fields/migration.sql"), "utf8");
+  const bodyOf = (text: string, f: string) => new RegExp(`CREATE OR REPLACE FUNCTION ${f}\\(\\)[\\s\\S]*?END \\$\\$;`).exec(text)![0];
+  const codes = (text: string) => new Set([...text.matchAll(/'(RF_[A-Z_]+)/g)].map((m) => m[1]));
+  for (const f of ["rf_member_document_guard", "rf_document_upload_guard", "rf_section_review_guard"]) {
+    const now = codes(bodyOf(sql, f));
+    for (const code of codes(bodyOf(before, f))) assert.ok(now.has(code), `${f} still raises ${code}`);
+  }
+  assert.ok(codes(bodyOf(sql, "rf_member_document_guard")).has("RF_DOCUMENT_RECORD"));
+  assert.ok(codes(bodyOf(sql, "rf_document_upload_guard")).has("RF_DOCUMENT_RECORD"));
+  // The link is part of what never changes, on documents and uploads alike.
+  for (const f of ["rf_member_document_guard", "rf_document_upload_guard"]) {
+    assert.match(bodyOf(sql, f), /OLD\."recordKind", OLD\."recordId"\)/, f);
+  }
+  assert.match(sql, /[Rr]ollback/);
+});
+
+test("a record's documents are linked from the scouting and member pages with full page loads, never on the member's own page", () => {
+  const src = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
+  const component = src("src/app/admin/(protected)/_registry/record-documents.tsx");
+  assert.match(component, /<a href=\{href\}/);
+  assert.match(component, /documents\?record=\$\{encodeURIComponent\(/);
+  assert.doesNotMatch(component, /<Link|originalName|\.title\b/);
+  for (const page of ["src/app/admin/(protected)/members/[id]/scouting/page.tsx", "src/app/admin/(protected)/members/[id]/page.tsx"]) {
+    assert.match(src(page), /<RecordDocuments/, page);
+    assert.doesNotMatch(src(page), /<Link[^>]*documents/, page);
+  }
+  // حسابي: the member's own pages show no documents (D91).
+  const myAccount = src("src/modules/registry/screens.ts").split("export async function getMyAccount")[1].split("\nexport ")[0];
+  assert.match(myAccount, /loadScoutingSections\(db, user\.memberId, false\)/);
+  assert.doesNotMatch(myAccount, /RecordDocument|recordDocument|memberDocument/);
+  assert.doesNotMatch(src("src/modules/registry/scouting-screens.ts").split("export async function loadScoutingSections")[1].split("\nexport ")[0], /ocument/);
 });

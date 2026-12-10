@@ -174,6 +174,10 @@ const MESSAGES = {
   FILE_FIELD_NO_EXPLICIT_ANSWER: "حقل الملف لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم يكن مطلوبًا من الجميع.",
   FILE_FIELD_NOT_A_VALUE: "حقل الملف لا يُعبّأ هنا: تُرفع وثائقه من صفحة الوثائق.",
   SECTION_DOCUMENTS_PENDING: "لا يُتحقّق من القسم قبل مراجعة وثائقه: وثّق وثائقه المطلوبة وراجِع ما ينتظر التحقّق منها، من صفحة الوثائق.",
+  // Documents of records (increment 5c)
+  DOCUMENT_RECORD_NOT_FOUND: "هذا السجلّ غير موجود في ملف العضو.",
+  DOCUMENT_RECORD_REMOVED: "أُزيل هذا السجلّ من الملف: لا تُرفع له وثيقة جديدة، وتبقى وثائقه السابقة للاطّلاع.",
+  DOCUMENT_RECORD_CATEGORY: "لا تكون وثيقة السجلّ وثيقة هوية ولا وثيقة طبية، ولا تُرفع لحقل ملف وسجلّ معًا.",
   DRAFT_MISSING_CORE_FIELDS: "في الاستمارة حقول أساسية جديدة لا تحتويها هذه المسودّة: أضفها إليها من صفحة الاستمارة قبل نشرها.",
 } as const;
 
@@ -271,6 +275,8 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_FIELD_DOCUMENT_CATEGORY: "FILE_FIELD_CATEGORY_NOT_ALLOWED",
   RF_FILE_FIELD_NO_EXPLICIT_ANSWER: "FILE_FIELD_NO_EXPLICIT_ANSWER",
   RF_SECTION_DOCUMENTS_NOT_VERIFIED: "SECTION_DOCUMENTS_PENDING",
+  // The application checks the record first; the database refuses a record removed meanwhile.
+  RF_DOCUMENT_RECORD: "DOCUMENT_RECORD_REMOVED",
 };
 
 /**
@@ -319,6 +325,8 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   MemberDocument_rejection_reason: "REJECTION_REASON_REQUIRED",
   MemberDocument_withdrawal: "DOCUMENT_VERIFIED_KEPT",
   FieldDefinition_document_category: "FILE_FIELD_CATEGORY_REQUIRED",
+  MemberDocument_record: "DOCUMENT_RECORD_CATEGORY",
+  DocumentUpload_record: "DOCUMENT_RECORD_CATEGORY",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

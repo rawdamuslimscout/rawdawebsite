@@ -401,8 +401,18 @@ of the form (`MemberDocument.fieldId`, fixed; a newer scan keeps it): the identi
 of section 1, or a field the troop adds in the form builder. Its category is the
 field's and its class at least the field's sensitivity; the field's access rules govern
 its documents too; uploading or withdrawing one is an edit of the field's section.
-Links from the scouting records (degrees, courses, studies, appointments) are
-increment 5c.*
+Links from the scouting records and appointments are increment 5c.*
+
+*Increment 5c (built 2026-12-10, 06 D85–D92): a document may instead support one
+**record** of its member (`MemberDocument.recordKind` + `recordId`, fixed; a newer scan
+keeps it): a rank, degree, course, study, wood badge, leadership body membership,
+position outside the troop or task of sections 6–7, or an appointment. Never a field's
+and a record's at once, never an identity bundle or a medical document; a new one only
+for a record that exists, is the member's and isn't removed (an appointment: ended or
+not). Changing a record's documents also needs the record's permission (`records.write`,
+or `appointments.manage` in the appointment's scope); uploading or withdrawing one is an
+edit of the record's section (appointments: none). Each record shows its documents' state
+and links to them on the documents page. The free-text certificate references stay.*
 
 ---
 
@@ -477,6 +487,12 @@ file fields' current documents awaits review and each required file field in for
 current verified document (the database checks fields without conditions). The file's
 status still follows the sections; "required documents VERIFIED" above is that rule,
 section by section.
+
+*Increment 5c (06 D89):* a record's documents are required for nothing, but a section is
+verified only when no current document of one of its records (records not removed) still
+awaits review: ranks, degrees, courses and tasks for «المعلومات الكشفية», studies, wood
+badges, leadership bodies and positions outside the troop for «المعلومات القيادية».
+Appointments belong to no section.
 
 ---
 

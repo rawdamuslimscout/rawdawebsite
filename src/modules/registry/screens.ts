@@ -21,6 +21,7 @@ import { parseMemberCode } from "./member-code";
 import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
 import { loadScoutingSections } from "./scouting-screens";
+import { changeableRecords, currentRecordDocuments, loadMemberRecords, recordDocumentStates } from "./record-documents";
 import { loadUnit, positionTitle, unitTerm } from "./structure";
 
 /**
@@ -286,7 +287,7 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
     const ended = record.member.membershipStatus === "ENDED";
     const currentUnit = record.current.unit;
 
-    const [write, personalWrite, status, placeMember, formerManage, restricted, health] = await Promise.all([
+    const [write, personalWrite, status, placeMember, formerManage, restricted, health, docUpload, restrictedWrite, healthWrite] = await Promise.all([
       may("members.write"),
       may("members.personal.write"),
       may("members.status"),
@@ -294,6 +295,9 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
       Promise.resolve(holdsAt(grants, "members.former.manage", ORGANIZATION)),
       may("members.restricted.read"),
       may("members.health.read"),
+      may("documents.upload"),
+      may("members.restricted.write"),
+      may("members.health.write"),
     ]);
 
     // Placement choices.
@@ -373,6 +377,17 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
       )
       .map((a) => a.id);
 
+    // The documents of appointments (increment 5c), for readers of their class: their state, and which the reader may add to.
+    const reads = { GENERAL: false, PERSONAL: personal, RESTRICTED: restricted, HEALTH: health } as const;
+    const viewDocuments = personal || restricted || health;
+    const appointmentDocuments = viewDocuments
+      ? recordDocumentStates((await currentRecordDocuments(db, id)).filter((d) => d.kind === "APPOINTMENT"), (c) => reads[c])
+      : new Map<string, { state: "none" | "pending" | "verified" | "rejected"; count: number }>();
+    const uploadAppointmentDocumentIds =
+      docUpload && (personalWrite || restrictedWrite || healthWrite)
+        ? [...(await changeableRecords(db, grants, await loadMemberRecords(db, id, { kind: "APPOINTMENT" })))].map((ref) => ref.slice("APPOINTMENT:".length))
+        : [];
+
     // The member's account, for account administrators.
     let account: { id: string; username: string; isActive: boolean } | null = null;
     const manageUsers = holdsAt(grants, "users.manage", ORGANIZATION);
@@ -382,6 +397,8 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
 
     return {
       record,
+      /** By appointment id: its current documents' state and count; appointments without any are absent. */
+      appointmentDocuments: Object.fromEntries([...appointmentDocuments].map(([ref, v]) => [ref.slice("APPOINTMENT:".length), v])),
       can: {
         editGeneral: write,
         editBirthDate: personalWrite,
@@ -400,6 +417,10 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
         viewProfile: personal || restricted,
         /** The health page: opening it is audited. */
         viewHealth: health,
+        /** The documents page (appointments' documents are there). */
+        viewDocuments,
+        /** The appointments the reader may add a document to (the documents page checks again). */
+        uploadAppointmentDocumentIds,
       },
       options: { placeUnits, transferUnits, joinGroups, appointOptions },
       account,

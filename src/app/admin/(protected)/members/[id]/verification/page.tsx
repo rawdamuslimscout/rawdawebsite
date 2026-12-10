@@ -143,6 +143,15 @@ export default async function MemberVerificationPage({ params }: { params: Promi
                 </ul>
               </div>
             )}
+            {s.recordDocumentsPending > 0 && (
+              <p className="mb-4 text-sm text-amber-800">
+                {s.recordDocumentsPending === 1 ? "وثيقة واحدة" : `${s.recordDocumentsPending} وثائق`} لبنود هذا القسم بانتظار التحقّق.{" "}
+                {/* A full page load: only the documents page may send files to storage. */}
+                <a href={`/admin/members/${m}/documents`} className="text-xs font-semibold text-brand-purple underline">
+                  الوثائق
+                </a>
+              </p>
+            )}
             {s.partial && <p className="mb-4 text-xs text-brand-ink/55">الحقول المقيّدة (الجنسية والسجلّ) لا تظهر لأدوارك.</p>}
 
             {s.can.blocked && <p className="mb-4 text-sm text-amber-800">{BLOCKED[s.can.blocked]}</p>}

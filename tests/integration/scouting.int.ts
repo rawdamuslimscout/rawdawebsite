@@ -460,7 +460,18 @@ test("languages and hobbies: ticked from the list or named; unticking keeps the 
 
 test("the scouting page: general data for every reader of the member; forms by permission; placement from the record", async () => {
   const forGroupLeader = await getMemberScoutingScreen(groupLeaderA1, mA);
-  assert.deepEqual(forGroupLeader.can, { editDetails: false, editRecords: false, removeEntries: false, editShared: false, viewProfile: false, viewHealth: false });
+  assert.deepEqual(forGroupLeader.can, {
+    editDetails: false,
+    editRecords: false,
+    removeEntries: false,
+    editShared: false,
+    viewProfile: false,
+    viewHealth: false,
+    // Documents of records (5c): personal data, not for a reader of general data.
+    viewDocuments: false,
+    uploadRecordDocuments: false,
+  });
+  assert.deepEqual(forGroupLeader.documents, {});
   assert.equal(forGroupLeader.options.ranks.length, 0, "no options without a form");
   assert.equal(forGroupLeader.placement.unit?.stage, "الكشافة والمرشدات");
   assert.ok(forGroupLeader.sections.ranks.length > 0);
