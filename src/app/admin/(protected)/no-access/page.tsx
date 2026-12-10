@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { requireSignedInPage } from "@/lib/session";
+import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function NoAccessPage() {
         مدير النظام في الفوج منحك الدور المناسب.
       </p>
       <Link
-        href="/"
+        href={SITE_URL}
         className="mt-6 inline-block rounded-lg bg-brand-purple px-4 py-2 text-sm font-medium text-white hover:bg-brand-purple-dark"
       >
         العودة إلى الموقع

@@ -39,8 +39,9 @@ address is rate-limited and not meant for production.
 
 ## 3. CORS on the public bucket
 
-Needed because the "share PDF" button downloads the file with `fetch` before sharing.
-`rawda-public` → Settings → CORS policy:
+Needed because the "share PDF" button downloads the file with `fetch` before sharing. The
+button is on the public website only, so the rule names the website's addresses, not the
+system's ([06](06-decisions.md) D84). `rawda-public` → Settings → CORS policy:
 
 ```json
 [
@@ -58,12 +59,14 @@ Needed because the "share PDF" button downloads the file with `fetch` before sha
 
 Member documents go **from the browser straight to the private bucket** with a 5-minute
 presigned PUT (the file never passes through the site; [02](02-member-registry.md) §7).
-The browser asks R2 first (a CORS preflight), so `rawda-private` → Settings → CORS policy:
+The browser asks R2 first (a CORS preflight), so `rawda-private` → Settings → CORS policy.
+The upload form is on a page of the system, served only at its own address
+([06](06-decisions.md) D84), so the rule names that address alone:
 
 ```json
 [
   {
-    "AllowedOrigins": ["https://www.rawdamuslimscout.org", "https://rawdamuslimscout.org"],
+    "AllowedOrigins": ["https://mis.rawdamuslimscout.org"],
     "AllowedMethods": ["PUT"],
     "AllowedHeaders": ["content-type"],
     "MaxAgeSeconds": 3600
@@ -73,7 +76,9 @@ The browser asks R2 first (a CORS preflight), so `rawda-private` → Settings �
 
 PUT only: reading never needs CORS (a document opens as a page on R2's origin), and the
 presigned URL fixes the key, the type and the length, so the rule gives a page of the
-site nothing it isn't signed for. (On the dev bucket add `http://localhost:3000`.)
+system nothing it isn't signed for. (On the dev bucket add `http://localhost:3000`.) While
+the system moves to its own address, the rule lists the website's two addresses as well;
+the [runbook](../operations-runbook.md) §7 says when to remove them.
 
 `rawda-private` → Settings → **Object lifecycle rules** → Add rule: prefix `incoming/`,
 **delete objects 1 day after upload**. The server deletes each temporary upload itself;
@@ -184,5 +189,5 @@ encrypted disk (or use an rclone `crypt` remote), never in a shared folder.
 | "Storage is not configured (…)" on upload | an R2 variable is missing or empty in that environment; the message lists the ones it needs |
 | New images broken on the site | `NEXT_PUBLIC_R2_PUBLIC_URL` set after the last build: redeploy |
 | "Share PDF" fails, download works | CORS rule missing or origin not listed (§3) |
-| Uploading a member document fails with «تعذّر إرسال الملف إلى التخزين» | the private bucket's CORS rule is missing or doesn't list the site's address (§3b); or the page was reached without a full load (e.g. right after signing in): reload it |
+| Uploading a member document fails with «تعذّر إرسال الملف إلى التخزين» | the private bucket's CORS rule is missing or doesn't list the system's address, `https://mis.rawdamuslimscout.org` (§3b); or the page was reached without a full load (e.g. right after signing in): reload it |
 | 403 from R2 in the logs | `R2_JURISDICTION=eu` missing for EU-jurisdiction buckets; or token not scoped to that bucket; or wrong account id |

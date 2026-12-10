@@ -188,6 +188,15 @@ every existing row unchanged apart from the identity documents' and uploads' new
 D78–D83 in [06-decisions.md](06-decisions.md); applying it, with the form
 administrator's step after the deploy, is in the runbook (§4).
 
+**The system's own address (built, not yet deployed; no migration):** the admin area,
+sign-in, account links and NextAuth's endpoints move to `mis.rawdamuslimscout.org`; `www`
+keeps the public website. One application and one Vercel project; each address sends the
+other's pages to it (temporary redirects, path and query kept), refuses forms sent to it
+by mistake, and the system is never indexed. Routing in `src/lib/hosts.ts`, applied by
+the middleware; tests in `tests/hosts.test.ts` and `tests/middleware.test.ts`. Decision
+D84 in [06-decisions.md](06-decisions.md); the Vercel, DNS and R2 steps, in order, are in
+the runbook (§7).
+
 **Not built yet:** documents linked from the scouting records (5c), import (6), and the
 parts of the form builder named in D68.
 

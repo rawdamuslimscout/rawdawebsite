@@ -8,6 +8,7 @@ import {
   type ResourceConfig,
 } from "@/lib/admin-resources";
 import { requireAdminPage } from "@/lib/session";
+import { absoluteUrl } from "@/lib/site";
 import ResourceManager, { type ChildSection, type Option } from "./ResourceManager";
 
 export const dynamic = "force-dynamic";
@@ -112,7 +113,7 @@ export default async function ResourceAdminPage({
           </p>
         </div>
         <Link
-          href={config.siteHref}
+          href={absoluteUrl(config.siteHref)}
           target="_blank"
           className="flex shrink-0 items-center gap-1.5 rounded-full border border-brand-purple/20 bg-white px-4 py-2 text-xs font-bold text-brand-purple transition-colors hover:bg-brand-purple-tint"
         >

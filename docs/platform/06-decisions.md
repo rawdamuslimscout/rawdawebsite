@@ -244,6 +244,12 @@ change if the troop prefers otherwise.
 | D82 | **Completion and verification**: a required file field is complete with a current document (not withdrawn, purged or replaced) that isn't rejected: one awaiting review counts, the reviewer sees it. A section is **verified only when** none of its file fields' current documents still awaits review, and every required file field in force (its conditions holding) has a current **verified** document; sending a section back needs neither. The database checks the same for fields without conditions. The file's status follows the sections as before (D58). The التحقّق page lists each section's documents with their state and says why «تحقّق» isn't offered | 02 §9: "all sections VERIFIED + required documents VERIFIED"; documents are verified one by one (D73), sections then |
 | D83 | **Deploy and older drafts**: a core field added to the form later (the identity PDF now) can't be missing from a published version: a draft made before it can't be published until the builder adds it («إضافتها إلى المسودّة»). During the deploy, the running release keeps working: it never reads the new field (in no version yet), and an identity document it uploads is linked to the field by the database | No step of the deploy depends on timing; nothing is published without being seen |
 
+## The system's own address (between 5b and 5c)
+
+| # | Decision | Why |
+|---|---|---|
+| D84 | **The system on `mis.rawdamuslimscout.org`**: that address serves the admin area (the registry, accounts and roles, and the website's content **(to confirm: one place to sign in for both)**), sign-in, account links and NextAuth's endpoints; `www` serves the public website. One application, one Vercel project, one database: published content still updates the website at once. Each address sends the other's pages to it with a **temporary** redirect (307), path and query kept, so old bookmarks and account links already handed out keep working, and a rollback is never held back by a redirect a browser remembered; a form or action sent to the wrong address is refused, never forwarded. The system's home (`mis…/`) is the admin area. The system is never indexed (its `robots.txt` disallows everything, every response says `noindex`). Any other address (local development, Vercel previews) serves everything, as before. This is routing, not authorization: every page, layout and action still checks the session and the roles. The private bucket's CORS rule names the system's address only (05 §3b); the public bucket's stays the website's | The session cookie (`__Host-`, one host) is never sent to the public website, and the website no longer serves `/admin`; the system has its own address to give members. Done before the first real upload (the CORS rule names one address) and before the import (step 6), while there are 2 accounts and 1 open account link |
+
 ## Increments (updated)
 
 1. **Organization core** (built; live on production since 2026-12-07): stages and
@@ -313,6 +319,9 @@ change if the troop prefers otherwise.
      5 guard functions with added rules). Decisions D78–D83; tests in
      `tests/integration/file-fields.int.ts`, `tests/documents.test.ts`,
      `tests/form-builder.test.ts` and `tests/sections.test.ts`.
+   - **Between 5b and 5c**, no migration: the system moves to its own address,
+     `mis.rawdamuslimscout.org` (D84); routing in `src/lib/hosts.ts` and the
+     middleware, tests in `tests/hosts.test.ts` and `tests/middleware.test.ts`.
    - **5c** documents linked from the scouting records (degrees, courses, studies,
      appointments), replacing their free-text certificate references (D78).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).

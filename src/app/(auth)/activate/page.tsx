@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import Logo from "@/components/ui/Logo";
+import { SITE_URL } from "@/lib/site";
 import ActivateForm from "./ActivateForm";
 
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ export default function ActivatePage() {
         </p>
         <ActivateForm />
         <Link
-          href="/"
+          href={SITE_URL}
           className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-turquoise-dark hover:underline"
         >
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
