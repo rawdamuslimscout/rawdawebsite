@@ -198,7 +198,7 @@ D84 in [06-decisions.md](06-decisions.md); the Vercel, DNS and R2 steps, in orde
 the runbook (§7).
 
 **Registry increment 5c, documents of the scouting records and of appointments (built;
-rehearsed, not yet on production):** migration `20261210120000_record_documents` (1 enum,
+live on production since 2026-12-10):** migration `20261210120000_record_documents` (1 enum,
 4 nullable columns, 1 index, 2 CHECKs, 2 helper functions, 3 guard functions with added
 rules; no row changes, nothing deleted). A document may be uploaded for one record of
 the member: a rank, degree, course, study, wood badge, leadership body membership,

@@ -867,6 +867,16 @@ removed record), the verification gate on both sections, a removed record's docu
 still shown and withdrawn, and the audit log naming records and sections, never a file
 name.
 
+**Done on production, 2026-12-10** (before: a read-only JSON snapshot of every table in
+`../rawda-backups/2026-12-10-before-record-documents`; production then held 1 member, no
+scouting record, 1 appointment, 1 document and 1 upload): steps 2–3 passed, then `main`
+was deployed. No drift; every existing table's contents identical to the snapshot on
+their existing columns, apart from `_prisma_migrations` (+1); no document or upload
+links a record; the 4 columns (nullable), the 2 CHECKs, the index and the type in place;
+the 3 guard functions carry 5c's rules and keep 5b's; 87 tables, RLS on every one; 76
+`rf_*` triggers; every `rf_*` function with a fixed `search_path`. Step 5's smoke test is
+for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

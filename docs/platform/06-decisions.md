@@ -339,8 +339,8 @@ change if the troop prefers otherwise.
      system moves to its own address,
      `mis.rawdamuslimscout.org` (D84); routing in `src/lib/hosts.ts` and the
      middleware, tests in `tests/hosts.test.ts` and `tests/middleware.test.ts`.
-   - **5c** documents of the scouting records and of appointments (built; rehearsed,
-     not yet on production): a document uploaded for a rank, degree, course, study,
+   - **5c** documents of the scouting records and of appointments (built; live on
+     production since 2026-12-10): a document uploaded for a rank, degree, course, study,
      wood badge, leadership body membership, position outside the troop, task or
      appointment, linked to it for good; the record's permission needed on top of the
      class's; uploading or withdrawing one edits the record's section, and a section
