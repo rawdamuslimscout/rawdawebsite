@@ -827,3 +827,98 @@ Steps:
 - A free uptime monitor on `https://www.rawdamuslimscout.org/` plus one page that reads the database on revalidation (e.g. `/api/news`), which also keeps the Free Supabase project from pausing after 7 days without activity.
 - If Supabase paused the project: dashboard → Restore project. Cached pages keep being served meanwhile; admin, new pages and deploys fail until it is restored.
 - Restore-test one backup per quarter (section 2).
+
+---
+
+## 7. The system's own address: mis.rawdamuslimscout.org
+
+The admin area (registry, accounts and roles, the website's content), sign-in (`/login`),
+account links (`/activate`) and NextAuth (`/api/auth`) are served at
+`https://mis.rawdamuslimscout.org`; `www` keeps the public website
+([06](platform/06-decisions.md) D84). Same Vercel project, same deployment, same database:
+content published in the system still updates the website at once. No migration.
+
+How the two addresses behave (`src/lib/hosts.ts`, applied by the middleware):
+
+| Request | Answer |
+|---|---|
+| `www` (or the apex): `/admin…`, `/login`, `/activate`, `/api/auth…` | `307` to the same path and query on `mis`: old bookmarks keep working, and so do account links already handed out (`www…/activate#…`: the browser keeps the part after `#` across a redirect) |
+| `mis/` | `307` to `mis/admin` (then the sign-in page if signed out) |
+| `mis`: any page of the website (`/about`, `/news`, `/sitemap.xml`, `/api/…`) | `307` to the same path and query on `www` |
+| `mis/robots.txt` | `Disallow: /` for everyone; every `mis` response also says `X-Robots-Tag: noindex, nofollow` |
+| A form or action (`POST` …) sent to the wrong address | `404`, never forwarded |
+| Any other address (local development, Vercel previews) | everything, as before |
+
+The redirects are temporary (`307`) on purpose: no browser remembers them, so a rollback
+is never held back by one. Everyone signs in again once, on the new address: the session
+cookie belongs to one host.
+
+### Moving (in this order; nothing breaks between steps)
+
+1. **Vercel** → the project → Settings → **Domains** → Add `mis.rawdamuslimscout.org`,
+   environment *Production*, **not** a redirect. Vercel shows the DNS record it expects.
+2. **Cloudflare** → `rawdamuslimscout.org` → DNS → Add record: type `CNAME`, name `mis`,
+   target the value Vercel shows (the `www` record's target has the same form,
+   `….vercel-dns-017.com`), **Proxy status: DNS only** (grey cloud, like `www`: Vercel
+   issues the certificate itself). Wait until Vercel shows *Valid Configuration* and
+   `https://mis.rawdamuslimscout.org/` opens with a valid certificate. Until step 5 it
+   shows the whole site, served by the current release: expected.
+3. **Cloudflare → R2 → `rawda-private`** → Settings → CORS policy: add the new address
+   and remove `GET`, which uploads never needed (both old addresses stay until step 6, so
+   uploads work whichever release is live):
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://mis.rawdamuslimscout.org", "https://www.rawdamuslimscout.org", "https://rawdamuslimscout.org"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   The public bucket's rule doesn't change: its "share PDF" button is on the website.
+4. **Vercel** → Settings → Environment Variables → `NEXTAUTH_URL` (Production):
+   `https://mis.rawdamuslimscout.org`. It takes effect with the next deployment (step 5).
+   On Vercel, NextAuth takes its address from the request itself, so this keeps the
+   setting true rather than fixing anything; no other variable changes.
+5. **Merge to `main`** (Vercel deploys it). Checks:
+   - `https://www.rawdamuslimscout.org/admin` arrives at the sign-in page on `mis`;
+     `https://mis.rawdamuslimscout.org/` too; `https://mis.rawdamuslimscout.org/about`
+     arrives at the same page on `www`;
+   - `https://mis.rawdamuslimscout.org/robots.txt` reads `Disallow: /`; the website's
+     `robots.txt` and `sitemap.xml` are unchanged;
+   - sign in on `mis`: the menu, a member, «حسابي», a content page and its «شاهد في
+     الموقع» link (it opens the page on `www`);
+   - a new account link (الحسابات) starts with `https://mis.rawdamuslimscout.org/activate#`;
+   - the first real document upload (pending since 5a): the progress bar reaches the
+     end, the document shows «بانتظار التحقّق», «عرض» opens it;
+   - the website's pages answer 200 on `www`, as before.
+6. **After the checks**, `rawda-private`'s CORS rule keeps only
+   `"AllowedOrigins": ["https://mis.rawdamuslimscout.org"]`
+   ([05](platform/05-storage-r2.md) §3b). From then on an upload from any other address
+   is refused by the storage itself.
+
+Rollback: Vercel → promote the previous deployment. `www` serves the system again and
+`mis` the whole site (harmless); everyone signs in again, on `www`. Set `NEXTAUTH_URL`
+back to `https://www.rawdamuslimscout.org`, and if step 6 was done put the two `www`
+addresses back in the CORS rule. The domain and its DNS record can stay. No data is
+involved at any step.
+
+Tested locally, 2026-12-09: the production build on a local database (one administrator,
+from the seed) with a stand-in for R2, each request sent with the `Host` header Vercel
+would send. On `www` and the apex, the system's pages were redirected to `mis` with
+their path and query (Arabic in the query included), `HEAD` too; a sign-in, sign-out or
+activation `POST` was refused (404); the website's pages, `robots.txt` and sitemap were
+served as before, without `noindex`. On `mis`, the home went to `/admin`, the website's
+pages and the sitemap to `www`, `robots.txt` disallowed everything, a `POST` to a
+website page was refused; the sign-in and activation pages rendered with `noindex` and
+a full link back to the website, the application's scripts loaded, and `/admin` signed
+out went to `mis`'s own sign-in page. Signing in on `mis` set the host-only session
+cookie (`__Host-`, Secure, SameSite=Strict, no Domain) and NextAuth answered with `mis`'s
+address; the dashboard, «حسابي» and a content page rendered, its «شاهد في الموقع» link
+pointing to the page on `www`; the same cookie sent to `www/admin` got only the redirect;
+signing out on `mis` revoked the session. 44 checks, plus the unit tests in
+`tests/hosts.test.ts` and `tests/middleware.test.ts`. The local database was deleted
+afterwards.

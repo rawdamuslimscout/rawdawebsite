@@ -3,6 +3,7 @@ import { getToken } from "next-auth/jwt";
 import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE } from "@/lib/session-constants";
 import { ONEDRIVE_FRAME_ORIGINS } from "@/lib/onedrive";
 import { r2ApiEndpoint } from "@/lib/r2-endpoint";
+import { hostKind, routeByHost, SYSTEM_ROBOTS_TXT } from "@/lib/hosts";
 
 const originOf = (value: string | undefined) => {
   try {
@@ -75,11 +76,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-DNS-Prefetch-Control": "on",
 };
 
-function withSecurityHeaders(res: NextResponse, { documentUploads = false } = {}) {
+function withSecurityHeaders(res: NextResponse, { documentUploads = false, noindex = false } = {}) {
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     res.headers.set(key, value);
   }
   if (documentUploads) res.headers.set("Content-Security-Policy", contentSecurityPolicy(r2UploadOrigin()));
+  // Every response of the system's host, whatever the page's own metadata says.
+  if (noindex) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }
 
@@ -108,22 +111,37 @@ async function hasValidSession(req: NextRequest): Promise<boolean> {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // The public website and the system each have their own host (lib/hosts.ts).
+  const host = req.headers.get("host") || req.nextUrl.host;
+  const noindex = hostKind(host) === "system";
+  const route = routeByHost({ host, pathname, search: req.nextUrl.search, method: req.method });
+  if (route.action === "redirect") {
+    return withSecurityHeaders(NextResponse.redirect(route.location, 307), { noindex });
+  }
+  if (route.action === "not-found") {
+    return withSecurityHeaders(new NextResponse(null, { status: 404 }), { noindex });
+  }
+  if (route.action === "robots") {
+    const robots = new NextResponse(SYSTEM_ROBOTS_TXT, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    return withSecurityHeaders(robots, { noindex });
+  }
+
   // The login page moved to /login (NextAuth); keep the old address working.
   if (pathname === "/admin/login") {
-    return withSecurityHeaders(NextResponse.redirect(new URL(LOGIN_PATH, req.url)));
+    return withSecurityHeaders(NextResponse.redirect(new URL(LOGIN_PATH, req.url)), { noindex });
   }
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (!(await hasValidSession(req))) {
       const loginUrl = new URL(LOGIN_PATH, req.url);
       loginUrl.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
-      return withSecurityHeaders(NextResponse.redirect(loginUrl));
+      return withSecurityHeaders(NextResponse.redirect(loginUrl), { noindex });
     }
     // Signed in (the page itself still checks who may upload what).
-    return withSecurityHeaders(NextResponse.next(), { documentUploads: DOCUMENTS_PAGE.test(pathname) });
+    return withSecurityHeaders(NextResponse.next(), { documentUploads: DOCUMENTS_PAGE.test(pathname), noindex });
   }
 
-  return withSecurityHeaders(NextResponse.next());
+  return withSecurityHeaders(NextResponse.next(), { noindex });
 }
 
 export const config = {

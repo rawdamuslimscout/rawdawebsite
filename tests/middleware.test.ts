@@ -7,8 +7,13 @@ import { SESSION_COOKIE_NAME, safeCallbackPath } from "@/lib/session-constants";
 
 const SECRET = process.env.NEXTAUTH_SECRET!;
 
-const request = (path: string, cookie?: string) =>
-  new NextRequest(`https://www.rawdamuslimscout.org${path}`, {
+// The system's pages are served on its own host, the public website on www (lib/hosts.ts).
+const SYSTEM = "https://mis.rawdamuslimscout.org";
+const SITE = "https://www.rawdamuslimscout.org";
+
+const request = (path: string, cookie?: string, origin = SYSTEM, method = "GET") =>
+  new NextRequest(`${origin}${path}`, {
+    method,
     headers: cookie ? { cookie: `${SESSION_COOKIE_NAME}=${cookie}` } : {},
   });
 
@@ -49,9 +54,9 @@ test("an expired session token or one without a user id does not pass", async ()
 test("a valid NextAuth session token passes; public pages never need one", async () => {
   const token = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
   assert.equal((await middleware(request("/admin/faqs", token))).headers.get("location"), null);
-  assert.equal((await middleware(request("/"))).headers.get("location"), null);
+  assert.equal((await middleware(request("/", undefined, SITE))).headers.get("location"), null);
   assert.equal((await middleware(request("/login"))).headers.get("location"), null);
-  assert.equal((await middleware(request("/administration-is-not-admin"))).headers.get("location"), null);
+  assert.equal((await middleware(request("/administration-is-not-admin", undefined, SITE))).headers.get("location"), null);
 });
 
 test("the old /admin/login address forwards to /login", async () => {
@@ -71,7 +76,7 @@ test("callbackUrl only ever returns to a same-site admin path (no open redirect)
 });
 
 test("security headers are set and remote sources are not wildcarded", async () => {
-  const res = await middleware(request("/"));
+  const res = await middleware(request("/", undefined, SITE));
   const csp = res.headers.get("content-security-policy") ?? "";
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'self'/);
@@ -111,7 +116,7 @@ test("only a member's documents page, signed in, may send files to R2's API (pre
     await middleware(request("/admin/members/clxmember000000000000001/documents/clxdoc0000000000000000001", session)),
     await middleware(request("/admin/documents", session)),
     await middleware(request("/admin/members/clxmember000000000000001/documents")),
-    await middleware(request("/")),
+    await middleware(request("/", undefined, SITE)),
   ]) {
     assert.ok(!/r2\.cloudflarestorage\.com/.test(res.headers.get("content-security-policy") ?? ""));
   }
@@ -137,5 +142,92 @@ test("middleware and sign-in use the same secret rule: a weak NEXTAUTH_SECRET ad
     assert.ok(loginRedirect(await middleware(request("/admin", token))));
   } finally {
     process.env.NEXTAUTH_SECRET = saved;
+  }
+});
+
+test("the public website sends the system's pages to its own host, path and query kept", async () => {
+  for (const origin of [SITE, "https://rawdamuslimscout.org"]) {
+    for (const path of ["/admin", "/admin/members?q=1&unit=x", "/login?callbackUrl=%2Fadmin%2Fme", "/activate", "/api/auth/session", "/admin/login"]) {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await middleware(request(path, undefined, origin, method));
+        assert.equal(res.status, 307, `${method} ${origin}${path}`);
+        assert.equal(res.headers.get("location"), `${SYSTEM}${path}`);
+      }
+    }
+  }
+  // Even with a valid session: the cookie belongs to the system's host, never to www.
+  const token = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
+  assert.equal((await middleware(request("/admin/members", token, SITE))).headers.get("location"), `${SYSTEM}/admin/members`);
+  // Its own pages stay, and aren't marked noindex.
+  for (const path of ["/", "/about", "/news/abc?type=1", "/api/news", "/administration-is-not-admin", "/sitemap.xml", "/robots.txt"]) {
+    const res = await middleware(request(path, undefined, SITE));
+    assert.equal(res.headers.get("location"), null, path);
+    assert.equal(res.headers.get("x-robots-tag"), null, path);
+  }
+});
+
+test("the system's host serves only the system: its home is the admin area, the website's pages go to www", async () => {
+  const home = await middleware(request("/"));
+  assert.equal(home.status, 307);
+  assert.equal(home.headers.get("location"), `${SYSTEM}/admin`);
+  for (const path of ["/about", "/news/abc?type=1", "/api/news", "/sitemap.xml", "/administration-is-not-admin", "/scout-letters/scout-letters.zip"]) {
+    const res = await middleware(request(path));
+    assert.equal(res.status, 307, path);
+    assert.equal(res.headers.get("location"), `${SITE}${path}`);
+  }
+  // Its pages are served here: sign-in, activation, NextAuth, and the admin area (behind the session check).
+  for (const path of ["/login", "/activate", "/api/auth/csrf"]) {
+    assert.equal((await middleware(request(path))).headers.get("location"), null, path);
+  }
+  const signIn = loginRedirect(await middleware(request("/admin/members")));
+  assert.equal(signIn?.origin, SYSTEM);
+});
+
+test("the system is never indexed: robots.txt disallows everything and every response says noindex", async () => {
+  const robots = await middleware(request("/robots.txt"));
+  assert.equal(robots.status, 200);
+  assert.equal(await robots.text(), "User-agent: *\nDisallow: /\n");
+  assert.match(robots.headers.get("content-type") ?? "", /^text\/plain/);
+  const token = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
+  for (const res of [
+    robots,
+    await middleware(request("/login")),
+    await middleware(request("/admin")),
+    await middleware(request("/admin/members", token)),
+    await middleware(request("/about")),
+    await middleware(request("/contact", undefined, SYSTEM, "POST")),
+  ]) {
+    assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.ok(res.headers.get("content-security-policy"), "security headers on every response");
+  }
+});
+
+test("a form or action sent to the wrong host is refused, never forwarded", async () => {
+  for (const [origin, path] of [
+    [SITE, "/api/auth/callback/credentials"],
+    [SITE, "/api/auth/signout"],
+    [SITE, "/admin/members/clxmember000000000000001"],
+    [SITE, "/activate"],
+    [SYSTEM, "/contact"],
+    [SYSTEM, "/join"],
+  ]) {
+    const res = await middleware(request(path, undefined, origin, "POST"));
+    assert.equal(res.status, 404, `${origin}${path}`);
+    assert.equal(res.headers.get("location"), null);
+  }
+  // On the right host they go through.
+  assert.equal((await middleware(request("/contact", undefined, SITE, "POST"))).status, 200);
+  assert.equal((await middleware(request("/api/auth/callback/credentials", undefined, SYSTEM, "POST"))).status, 200);
+});
+
+test("any other host serves everything as before (local development, Vercel previews)", async () => {
+  for (const origin of ["http://localhost:3000", "https://rawdawebsite-git-feature-x.vercel.app"]) {
+    const signIn = loginRedirect(await middleware(request("/admin/members", undefined, origin)));
+    assert.equal(signIn?.origin, origin);
+    for (const path of ["/", "/about", "/login", "/robots.txt"]) {
+      const res = await middleware(request(path, undefined, origin));
+      assert.equal(res.headers.get("location"), null, `${origin}${path}`);
+      assert.equal(res.headers.get("x-robots-tag"), null);
+    }
   }
 });

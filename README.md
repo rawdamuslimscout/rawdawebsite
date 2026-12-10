@@ -33,7 +33,7 @@ needs internet access to download Prisma's query-engine binary the first time.
    - `DATABASE_URL` — the **pooled** connection (port 6543, `pgbouncer=true`) — used by the running app.
    - `DIRECT_URL` — the **direct** connection (port 5432) — used only by migrations and the seed.
    - `NEXTAUTH_SECRET` — a random string of at least 32 characters (`openssl rand -hex 32`) that signs the admin session.
-   - `NEXTAUTH_URL` — `http://localhost:3000` locally; the canonical site URL in Vercel Production (unset on Preview).
+   - `NEXTAUTH_URL` — `http://localhost:3000` locally; the system's address, `https://mis.rawdamuslimscout.org`, in Vercel Production (unset on Preview).
    - `R2_*` and `NEXT_PUBLIC_R2_PUBLIC_URL` — Cloudflare R2 buckets and token for uploads
      (setup: [docs/platform/05-storage-r2.md](docs/platform/05-storage-r2.md)).
    - `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_STORAGE_BUCKET` — only while old uploads still
