@@ -73,6 +73,8 @@ export async function getWorkspace(actor: Actor) {
       currentMembers,
       sections: {
         members: memberScopeWhere(grants, "members.read") !== null,
+        /** The lists of courses and studies, with the participants the reader may see: the member list's readers. */
+        courses: visible !== null,
         units: anyUnit,
         positions: holdsAt(grants, "members.read", ORGANIZATION),
         users: holdsAt(grants, "users.manage", ORGANIZATION),

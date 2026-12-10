@@ -38,6 +38,7 @@ export default async function AdminLayout({
       label: "سجلّ الفوج",
       links: [
         ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
+        ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
         ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات" }] : []),
         ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل" }] : []),
         ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف" }] : []),

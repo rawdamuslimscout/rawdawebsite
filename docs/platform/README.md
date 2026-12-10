@@ -217,6 +217,26 @@ the app against the stand-in S3 server; rehearsed on a local restore of the prod
 backup, rollback and re-apply included: every existing row unchanged. Decisions D85–D92
 in [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
+**Registry increment 4e, ranks by stage and the lists of courses and studies (built;
+live on production since 2026-12-10):** migration `20261210180000_stage_ranks_and_course_lists` (2 new
+tables, 5 new columns, 2 indexes, 2 CHECKs, 4 functions, 18 new ranks, the six combined
+ranks of 4b deactivated; nothing dropped or deleted). Each rank is its own entry of one
+stage (the cubs' جرموز to أكيلا, the scouts' كشاف to قائد, the rovers' جوال to شيخ عشيرة),
+and a record takes its rank's stage. Courses and studies are chosen from named lists,
+kept by troop-level records staff (who can also type a new name while adding one), and
+each course or study is a session held in a year. The new page **الدورات والدراسات**
+lists them; each entry's page shows its sessions by year and their participants, within
+the reader's member scope. Renaming an entry renames its sessions and reopens its
+participants' sections. The database keeps the names unique, the sessions' copies of
+their entry's name, the years and the ranks' stages. Services in
+`src/modules/registry/course-lists.ts` and `scouting.ts`, pages under
+`src/app/admin/(protected)/courses` and `studies`. Proven by 6 integration tests in
+`tests/integration/course-lists.int.ts` and the updated `scouting.int.ts`. Checked on a
+local copy of the app on sample data, and rehearsed on a local restore of the production
+backup, rollback and re-apply included: no existing row changed except the deactivated
+ranks and sessions' cleaned spellings. Decisions D93–D98 in
+[06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
+
 **Not built yet:** import (6), and the parts of the form builder named in D68.
 
 ## Decision log

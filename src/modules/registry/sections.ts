@@ -89,6 +89,9 @@ const RESPONSE_KEY_OF_FIELD: Record<string, string> = {
   civilRegistryPlace: "member.civilRegistryPlace",
 };
 
+/** A change of a list entry that its sessions' participants see: its name (not its notes, nor whether it is still offered). */
+const renamed = (meta: Meta) => typeof meta.fields === "string" && meta.fields.split(",").includes("name");
+
 /** Records `userId` as the last editor of a section, at the database's clock (UTC). */
 async function touchSection(tx: Tx, memberId: string, key: SectionKey, userId: string) {
   await tx.$executeRaw`
@@ -103,7 +106,8 @@ async function touchSection(tx: Tx, memberId: string, key: SectionKey, userId: s
  * sections it touches get their last editor, an explicit non-answer is
  * cleared when its field is changed, and the member's verification status
  * follows (an edit reopens a verified section). A correction of a shared
- * course or study touches the section of every participant.
+ * course or study touches the section of every participant; so does renaming
+ * a course or study of the lists (increment 4e), which renames its sessions.
  */
 export async function recordSectionEdit(tx: Tx, actor: Actor, action: string, target: { resource: string; id: string }, meta: Meta) {
   if (target.resource === "member") {
@@ -127,7 +131,17 @@ export async function recordSectionEdit(tx: Tx, actor: Actor, action: string, ta
       ? { key: "scouting" as const, members: tx.courseParticipation.findMany({ where: { courseId: target.id, removedAt: null }, select: { memberId: true } }) }
       : target.resource === "study" && action === "study.update"
         ? { key: "leadership" as const, members: tx.studyParticipation.findMany({ where: { studyId: target.id, removedAt: null }, select: { memberId: true } }) }
-        : null;
+        : target.resource === "course_type" && action === "course_type.update" && renamed(meta)
+          ? {
+              key: "scouting" as const,
+              members: tx.courseParticipation.findMany({ where: { course: { typeId: target.id }, removedAt: null }, select: { memberId: true } }),
+            }
+          : target.resource === "study_type" && action === "study_type.update" && renamed(meta)
+            ? {
+                key: "leadership" as const,
+                members: tx.studyParticipation.findMany({ where: { study: { typeId: target.id }, removedAt: null }, select: { memberId: true } }),
+              }
+            : null;
   if (!shared || !meta.fields) return;
   for (const memberId of new Set((await shared.members).map((p) => p.memberId))) {
     await touchSection(tx, memberId, shared.key, actor.userId);
