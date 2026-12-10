@@ -7,7 +7,8 @@
  * configurable profile (increment 4d), member documents (increment 5a), file
  * fields and required documents (increment 5b), documents of the scouting
  * records (increment 5c), ranks by stage and the lists of courses and
- * studies with their yearly sessions (increment 4e). Server-only: client
+ * studies with their yearly sessions (increment 4e), activities and
+ * attendance (increment 7a). Server-only: client
  * components import labels from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -174,3 +175,15 @@ export {
   purgeDocument,
   getDocumentRetentionScreen,
 } from "./documents";
+export {
+  createActivity,
+  updateActivity,
+  cancelActivity,
+  recordAttendance,
+  removeAttendance,
+  addGuest,
+  removeGuest,
+  createActivityType,
+  updateActivityType,
+} from "./activities";
+export { getActivitiesScreen, getActivityScreen, getMemberAttendanceScreen, getActivityTypesScreen, type ActivitiesFilter } from "./activity-screens";

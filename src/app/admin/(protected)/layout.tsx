@@ -39,6 +39,8 @@ export default async function AdminLayout({
       links: [
         ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
         ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
+        // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
+        ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),
         ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات" }] : []),
         ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل" }] : []),
         ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف" }] : []),

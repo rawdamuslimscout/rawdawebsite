@@ -36,7 +36,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks) |
 | Documents | `documents.upload`, `documents.verify`, `documents.purge` (reading follows the class: identity documents need R, medical need H) |
 | Applications (Join page) | `applications.read`, `applications.process` |
-| Activities (later) | `activities.manage`, `attendance.record` |
+| Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
 | Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read` |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
@@ -135,10 +135,12 @@ can(user, permission, target):
 | مدير النظام (system administrator) | ORGANIZATION | `grantsAll` (all except 🔒) |
 | أمين السجل (registry officer) | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
-| قائد مجموعة (group leader) | GROUP | members G read, attendance (later) |
+| قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
-| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage` |
-| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except `records.write` (the secretariat's, 06 D45); former members, `members.former.manage` |
+| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a) |
+| أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; opens no member file |
+| أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; opens no member file |
+| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100); former members, `members.former.manage` |
 | مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
@@ -150,8 +152,12 @@ As shipped (exact lists: the migration, checked by an integration test): the sys
 administrator has "all permissions" plus `roles.grant.health`; the troop leader every
 permission except the protected ones and `records.write` (since 2026-12-08, migration
 `20261208120000_profile_sections_6_8`: the scouting records are the secretariat's, held by
-the troop secretary and the registry officer only); the troop secretary the registry officer's
-permissions plus `members.health.read`, `members.former.read` and `members.former.manage`;
+the troop secretary and the registry officer only), and since increment 7a (migration
+`20261210220000_activities_attendance`) except `activities.manage` and
+`attendance.record` too; the troop secretary the registry officer's
+permissions plus `members.health.read`, `members.former.read`, `members.former.manage`
+and `activities.manage`; the unit and group secretaries `activities.manage` and
+`attendance.record` for their unit or group, and nothing else;
 the unit leader general and personal read (emergency contacts are personal data),
 `members.health.read`, `positions.manage`, `placement.manage` and `appointments.manage`
 for their unit. Shipped roles keep their key, flags and scopes; their names and

@@ -13,6 +13,7 @@ import {
   type Target,
 } from "@/modules/access";
 import { actorGrants, allowed, authorize, type Actor } from "./access";
+import { ACTIVITY_READ_PERMISSIONS } from "./activities";
 import { assertCanManageHolder } from "./accounts";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
@@ -75,6 +76,8 @@ export async function getWorkspace(actor: Actor) {
         members: memberScopeWhere(grants, "members.read") !== null,
         /** The lists of courses and studies, with the participants the reader may see: the member list's readers. */
         courses: visible !== null,
+        /** Activities and attendance (increment 7a): whoever reads members, manages activities or records attendance. */
+        activities: grants.grants.some((g) => ACTIVITY_READ_PERMISSIONS.some((p) => roleGrants(g, p))),
         units: anyUnit,
         positions: holdsAt(grants, "members.read", ORGANIZATION),
         users: holdsAt(grants, "users.manage", ORGANIZATION),

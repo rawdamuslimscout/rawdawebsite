@@ -139,6 +139,13 @@ const FIELD_LABELS: Record<string, string> = {
   languageIds: "اللغات",
   others: "الأسماء الأخرى",
   hobbies: "الهوايات",
+  // Activities and attendance (increment 7a)
+  startTime: "وقت البدء",
+  endTime: "وقت الانتهاء",
+  day: "اليوم",
+  entries: "لائحة الحضور",
+  unitIds: "الوحدات المعنية",
+  labelAr: "الاسم",
 };
 
 function invalidMessage(fields: string[]): string {

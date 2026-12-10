@@ -13,6 +13,8 @@ reports). One troop, one deployment, same codebase, same design.
 | [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
 | [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-08 |
 | [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
+| [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D103); 7a built and rehearsed, not yet on production |
+| [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
 | [proposed-integrity-scenarios.sql](proposed-integrity-scenarios.sql) | 31 raw-SQL attacks on those rules | all pass |
@@ -237,7 +239,35 @@ backup, rollback and re-apply included: no existing row changed except the deact
 ranks and sessions' cleaned spellings. Decisions D93–D98 in
 [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Not built yet:** import (6), and the parts of the form builder named in D68.
+**Registry increment 7a, activities and the attendance sheet (built, tested and rehearsed
+2026-12-10; not yet on production):** migration `20261210220000_activities_attendance`
+(5 new tables, 2 enums, 8 CHECKs, 2 unique indexes, 4 functions, 10 activity types, 2 new
+roles; nothing dropped or deleted). Activities are held at troop, unit or group level
+and created by the secretaries: two new roles, أمين سرّ الوحدة and أمين سرّ المجموعة,
+and the troop secretary. Attendance is taken day by day by the unit's and the group's
+secretaries: حاضر، متأخّر، غائب، بعذر, with an optional note, and guests by name. The
+troop leader and the group leader now read and no longer record; the migration moves
+three permissions, audited. The database keeps an activity's place fixed, attendance to
+the days that have come, one row per member and day, each row's unit and group as they
+were that day, and nothing deleted. The new page **الأنشطة والحضور**
+(`/admin/scouting-activities`), each activity's page with its day sheet, the types list,
+and the «الحضور» tab on a member's page. Services in `src/modules/registry/activities.ts`
+and `activity-screens.ts`. Proven by 10 integration tests in
+`tests/integration/activities.int.ts` and the updated `authorization.int.ts` and
+`portal.int.ts`. Checked on a local copy of the app on sample data with seven accounts,
+and rehearsed on a local restore of the production backup, rollback and re-apply
+included. Decisions D99–D103 in [06-decisions.md](06-decisions.md); applying it is in the
+runbook (§4).
+
+**Not built yet**, in the order the user chose on 2026-12-10:
+- activities and attendance: 7a above, then the summaries (7b; design in
+  [07-activities-attendance.md](07-activities-attendance.md));
+- badges and progression (8);
+- online join applications (9);
+- reports and exports (10);
+- the import (6), last.
+
+Also the parts of the form builder named in D68.
 
 ## Decision log
 
