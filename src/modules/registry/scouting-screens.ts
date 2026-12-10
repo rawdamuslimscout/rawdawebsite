@@ -55,7 +55,7 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
         select: {
           id: true,
           rankId: true,
-          rank: { select: { labelAr: true } },
+          rank: { select: { labelAr: true, stageId: true } },
           stageId: true,
           stage: { select: { labelAr: true } },
           attainedOn: true,
@@ -84,7 +84,19 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
           completion: true,
           certificateRef: true,
           course: {
-            select: { id: true, name: true, level: true, organizerName: true, leaderName: true, location: true, startDate: true, endDate: true, notes: true },
+            select: {
+              id: true,
+              typeId: true,
+              name: true,
+              year: true,
+              level: true,
+              organizerName: true,
+              leaderName: true,
+              location: true,
+              startDate: true,
+              endDate: true,
+              notes: true,
+            },
           },
           ...extras,
         },
@@ -98,8 +110,10 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
           study: {
             select: {
               id: true,
+              typeId: true,
               name: true,
               track: true,
+              year: true,
               leaderName: true,
               trainerQualification: true,
               location: true,
@@ -120,7 +134,7 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
           awardedOn: true,
           issuingAuthority: true,
           studyParticipationId: true,
-          studyParticipation: { select: { study: { select: { name: true } } } },
+          studyParticipation: { select: { study: { select: { name: true, year: true } } } },
           ...extras,
         },
       },
@@ -208,6 +222,9 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
     [...rows].sort((a, b) => (order(a) ?? 999) - (order(b) ?? 999) || a.createdAt.getTime() - b.createdAt.getTime());
   const period = <T extends { isCurrent: boolean; startDate: Date | null; createdAt: Date }>(rows: T[]) =>
     byDateDesc(rows, (r) => r.startDate, created).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  /** Courses and studies: newest year first, then by start date. */
+  const bySession = <T extends { session: { year: number; startDate: Date | null }; createdAt: Date }>(rows: T[]) =>
+    byDateDesc(rows, (r) => r.session.startDate, created).sort((a, b) => b.session.year - a.session.year);
 
   const ranks = byDateDesc(m.rankRecords, (r) => r.attainedOn, created).map(finish);
   return {
@@ -224,8 +241,8 @@ export async function loadScoutingSections(db: Tx, memberId: string, internal: b
     },
     ranks,
     degrees: byDateDesc(m.degreeRecords, (r) => r.awardedOn, created).map(finish),
-    courses: byDateDesc(m.courseParticipations, (r) => r.course.startDate, created).map((r) => ({ ...finish(r), course: sharedNotes(r.course) })),
-    studies: byDateDesc(m.studyParticipations, (r) => r.study.startDate, created).map((r) => ({ ...finish(r), study: sharedNotes(r.study) })),
+    courses: bySession(m.courseParticipations.map((r) => ({ ...r, session: r.course }))).map(({ session: _s, ...r }) => ({ ...finish(r), course: sharedNotes(r.course) })),
+    studies: bySession(m.studyParticipations.map((r) => ({ ...r, session: r.study }))).map(({ session: _s, ...r }) => ({ ...finish(r), study: sharedNotes(r.study) })),
     woodBadges: byOrder(m.woodBadges, (r) => r.level.order).map(finish),
     leadershipMemberships: period(m.leadershipMemberships).map(finish),
     externalPositions: period(m.externalPositions).map(finish),
@@ -263,13 +280,18 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
     const sections = await loadScoutingSections(db, id, true);
     const troopLevelRecords = holdsAt(grants, "records.write", ORGANIZATION);
 
+    const ranks = writeRecords
+      ? await db.rank.findMany({ where: listWhere(sections.ranks.map((r) => r.rankId)), select: { ...OPTION, stageId: true }, orderBy: ORDER })
+      : [];
     const stages = writeRecords
       ? await db.stageDefinition.findMany({
-          where: listWhere([...sections.ranks.map((r) => r.stageId), ...sections.degrees.map((d) => d.stageId)]),
+          where: listWhere([...sections.ranks.map((r) => r.stageId), ...sections.degrees.map((d) => d.stageId), ...ranks.map((r) => r.stageId)]),
           select: OPTION,
           orderBy: ORDER,
         })
       : [];
+    const LIST = { id: true, name: true, isActive: true } as const;
+    const inUse = (ids: string[]) => ({ OR: [{ isActive: true }, ...(ids.length ? [{ id: { in: ids } }] : [])] });
     const options = {
       troops: writeG
         ? await db.troop.findMany({ where: listWhere([sections.details.previousTroopId]), select: { ...OPTION, isOther: true, isNone: true }, orderBy: ORDER })
@@ -277,7 +299,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       languages: writeG ? await db.language.findMany({ where: listWhere(sections.languages.map((l) => l.languageId)), select: OPTION, orderBy: ORDER }) : [],
       hobbies: writeG ? await db.hobby.findMany({ where: listWhere(sections.hobbies.map((h) => h.hobbyId)), select: OPTION, orderBy: ORDER }) : [],
       stages,
-      ranks: writeRecords ? await db.rank.findMany({ where: listWhere(sections.ranks.map((r) => r.rankId)), select: OPTION, orderBy: ORDER }) : [],
+      /** Each rank with its stage (the combined ranks of 4b have none). */
+      ranks,
       degreeTypes: writeRecords
         ? await db.degreeType.findMany({ where: listWhere(sections.degrees.map((d) => d.degreeTypeId)), select: OPTION, orderBy: ORDER })
         : [],
@@ -287,23 +310,34 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       leadershipBodies: writeRecords
         ? await db.leadershipBody.findMany({ where: listWhere(sections.leadershipMemberships.map((l) => l.bodyId)), select: OPTION, orderBy: ORDER })
         : [],
-      /** Existing courses and studies, to add a participant to the same one. */
+      /** The lists of courses and studies (active, and those this member's sessions use), for a new session. */
+      courseTypes: writeRecords
+        ? await db.scoutingCourseType.findMany({ where: inUse(sections.courses.map((c) => c.course.typeId)), select: LIST, orderBy: { name: "asc" } })
+        : [],
+      studyTypes: writeRecords
+        ? await db.leadershipStudyType.findMany({
+            where: inUse(sections.studies.map((s) => s.study.typeId)),
+            select: { ...LIST, track: true },
+            orderBy: { name: "asc" },
+          })
+        : [],
+      /** Existing sessions, newest year first, to add a participant to the same one. */
       courses: writeRecords
         ? await db.scoutingCourse.findMany({
-            select: { id: true, name: true, level: true, location: true, startDate: true },
-            orderBy: [{ startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
-            take: 300,
+            select: { id: true, typeId: true, name: true, year: true, level: true, location: true, startDate: true },
+            orderBy: [{ year: "desc" }, { startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
+            take: 500,
           })
         : [],
       studies: writeRecords
         ? await db.leadershipStudy.findMany({
-            select: { id: true, name: true, track: true, location: true, startDate: true },
-            orderBy: [{ startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
-            take: 300,
+            select: { id: true, typeId: true, name: true, track: true, year: true, location: true, startDate: true },
+            orderBy: [{ year: "desc" }, { startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
+            take: 500,
           })
         : [],
       /** This member's studies, for "earned through" on a wood badge. */
-      memberStudies: sections.studies.filter((s) => !s.removed).map((s) => ({ id: s.id, name: s.study.name })),
+      memberStudies: sections.studies.filter((s) => !s.removed).map((s) => ({ id: s.id, name: s.study.name, year: s.study.year })),
     };
 
     const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"]);
@@ -337,6 +371,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
         removeEntries: writeRecords && troopLevelRecords,
         /** Courses and studies are shared by their participants. */
         editShared: writeRecords && troopLevelRecords,
+        /** Adding a name to the lists of courses and studies while recording a session: troop-level records staff. */
+        addListNames: writeRecords && troopLevelRecords,
         viewProfile: readP || readR,
         viewHealth: readH,
         /** The documents page, where each record's documents are. */

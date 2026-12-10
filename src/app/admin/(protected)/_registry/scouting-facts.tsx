@@ -77,6 +77,7 @@ export function courseFacts(p: {
   certificateRef: string | null;
   notes: string;
   course: {
+    year: number;
     level: string | null;
     organizerName: string | null;
     leaderName: string | null;
@@ -88,6 +89,7 @@ export function courseFacts(p: {
 }): Fact[] {
   const c = p.course;
   return [
+    { label: "سنة الانعقاد", value: <Ltr>{c.year}</Ltr> },
     { label: "على صعيد", value: c.level ? (COURSE_LEVEL_LABELS[c.level as keyof typeof COURSE_LEVEL_LABELS] ?? ORG_LEVEL_LABELS[c.level as keyof typeof ORG_LEVEL_LABELS]) : null },
     { label: "الجهة المنظِّمة", value: c.organizerName },
     { label: "قائد الدورة", value: c.leaderName },
@@ -106,6 +108,7 @@ export function studyFacts(p: {
   notes: string;
   study: {
     track: keyof typeof STUDY_TRACK_LABELS;
+    year: number;
     leaderName: string | null;
     trainerQualification: string | null;
     location: string | null;
@@ -116,6 +119,7 @@ export function studyFacts(p: {
 }): Fact[] {
   const s = p.study;
   return [
+    { label: "سنة الانعقاد", value: <Ltr>{s.year}</Ltr> },
     { label: "المستوى", value: STUDY_TRACK_LABELS[s.track] },
     { label: "قائد الدراسة", value: s.leaderName },
     ...(s.trainerQualification || s.track === "FEDERATION" ? [{ label: "المؤهّل التدريبي", value: s.trainerQualification }] : []),
@@ -131,13 +135,13 @@ export function studyFacts(p: {
 export function woodBadgeFacts(w: {
   awardedOn: Date | null;
   issuingAuthority: string | null;
-  studyParticipation: { study: { name: string } } | null;
+  studyParticipation: { study: { name: string; year: number } } | null;
   notes: string;
 }): Fact[] {
   return [
     { label: "تاريخ النيل", value: <Ltr>{formatDay(w.awardedOn)}</Ltr> },
     { label: "الجهة المانحة", value: w.issuingAuthority },
-    { label: "الدراسة المرتبطة", value: w.studyParticipation?.study.name },
+    { label: "الدراسة المرتبطة", value: w.studyParticipation && `${w.studyParticipation.study.name} (${w.studyParticipation.study.year})` },
     ...notes(w.notes),
   ];
 }

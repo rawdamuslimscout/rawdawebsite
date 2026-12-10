@@ -182,6 +182,13 @@ secretary for both, the troop leader for appointments only; the unit administrat
 (no `records.write`) and the unit leader (no `documents.upload`) for neither. Opening and
 reviewing it need only what any document needs.
 
+The **lists of courses and studies** (increment 4e, 06 D96–D97): adding, renaming,
+annotating or withdrawing an entry, including typing a new name while adding a session,
+needs `records.write` for the whole troop (held at troop level). As shipped, that is the
+registry officer and the troop secretary. Reading the lists and each entry's page needs
+`members.read` somewhere. The participants shown are only the members the reader may
+read, filtered in the database by the same member scope as the member list.
+
 ## 7. Account lifecycle (Phase 4b)
 
 Invitation by an administrator (`users.manage`) → one-time activation link (hashed token,

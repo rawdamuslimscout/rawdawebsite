@@ -132,10 +132,13 @@ erDiagram
     StageDefinition ||--o{ MemberStageRecord : ""
     Member ||--o{ RankRecord : "official ranks"
     Rank ||--o{ RankRecord : ""
+    StageDefinition ||--o{ Rank : "one stage per rank (4e)"
     Member ||--o{ DegreeRecord : "degrees"
     DegreeType ||--o{ DegreeRecord : ""
+    ScoutingCourseType ||--o{ ScoutingCourse : "held year after year (4e)"
     ScoutingCourse ||--o{ CourseParticipation : "one course, many members"
     Member ||--o{ CourseParticipation : ""
+    LeadershipStudyType ||--o{ LeadershipStudy : "held year after year (4e)"
     LeadershipStudy ||--o{ StudyParticipation : "track: commissionate / general / federation"
     Member ||--o{ StudyParticipation : ""
     Member ||--o{ WoodBadgeQualification : "many levels"
@@ -260,11 +263,11 @@ authorised health report explicitly needs; retention per **question 10**.
 | الفوج السابق / الأصلي (14 options) | `Member.previousTroopId` → `Troop` (+ `previousTroopOther`) | G | Historical reference only: `Troop.orgNodeId` links «فوج روضة الفيحاء» to our structure, but **no unit placement is ever derived** from it. "لم أنتمِ" = `Troop.isNone`; "غير مذكور" = `isOther` + free text. *Increment 4b: as proposed (06 D47).* |
 | المرحلة الكشفية الحالية (زهرات، أشبال، مرشدات، كشافة، متقدم إناث/ذكور، دليلات، جوالة، موسيقى، قيادة، أخرى) | `MemberStageRecord` (history; one current) → `StageDefinition` | G | Configurable list with optional gender and optional link to the public stage page. Default suggestion from the unit's stage, never forced (question 4). *Increment 4b: question 4 answered "derived from the unit": no stage record is stored; the scouting page shows the unit's stage (06 D46).* |
 | المجموعة / الوحدة الحالية | `UnitMembership` + `GroupMembership` | G | The placement model of §1. |
-| الرتبة الأخيرة المكرّس بها رسميًا (6 levels) | `RankRecord` → `Rank` (+ stage, date, certification ref, document, verification) | G | Attained, not assigned; the current rank is the latest record. *Increment 4b: each rank its own record, which keeps its rank (database): the history is never overwritten; the latest by date is «الرتبة الأخيرة» (confirmed by the troop); verification with 4c, the document with increment 5 (06 D48, D52).* |
+| الرتبة الأخيرة المكرّس بها رسميًا (6 levels) | `RankRecord` → `Rank` (+ stage, date, certification ref, document, verification) | G | Attained, not assigned; the current rank is the latest record. *Increment 4b: each rank its own record, which keeps its rank (database): the history is never overwritten; the latest by date is «الرتبة الأخيرة» (confirmed by the troop); verification with 4c, the document with increment 5 (06 D48, D52). Increment 4e: each rank its own entry of one stage, 18 in all (بالو and باغيرا are the cubs'; معاون قائد and مساعد قائد exist for the scouts and for the rovers); a record takes its rank's stage (database); the six combined ranks of 4b are kept, inactive (06 D93, D94).* |
 | المهمة الكشفية القيادية الحالية (9 options) | `OfficialAssignment` with a `LEADERSHIP` `Position` | G | No separate text field. Position levels in §5 table, to confirm. |
 | مهمة إدارية (أمين سر فوج، أمين تجهيزات فرقة، أمين صندوق، …) | troop-internal: `OfficialAssignment` with an `ADMINISTRATIVE` `Position`; commissionate-level (e.g. «أمين العلاقات العامة في مجلس المفوضية»): `ExternalPosition` | G | Same lifecycle and history as leadership assignments. |
 | الدرجات الكشفية مع المرحلة وتاريخ البراءة | `DegreeRecord` → `DegreeType` (ناعم الظفر، نجم أول، نجم ثاني، المبتدئ، الثانية، الأولى، إعداد، تدريب، خدمة عامة) | G | Multiple per member; certificate ref, issuer, document, verification. *Increment 4b: `DegreeType` has no stage (the form doesn't say which degree belongs to which stage); the record has its own stage (06 D48).* |
-| الدورات (فوج / مفوضية / مفوضية عامة) | `ScoutingCourse` (reusable: one row per course run) + `CourseParticipation` | G | "Who attended the same course" is one query. *Increment 4b: as proposed, plus a certificate reference; levels فوج / مفوضية / مفوضية عامة / غير ذلك; course details edited at troop level only (06 D49).* |
+| الدورات (فوج / مفوضية / مفوضية عامة) | `ScoutingCourse` (reusable: one row per course run) + `CourseParticipation` | G | "Who attended the same course" is one query. *Increment 4b: as proposed, plus a certificate reference; levels فوج / مفوضية / مفوضية عامة / غير ذلك; course details edited at troop level only (06 D49). Increment 4e: each course is a session of a named list (`ScoutingCourseType`), held in a year; the list is kept by troop-level records staff; «الدورات والدراسات» shows every session of a course by year, with its participants (06 D95–D97).* |
 | شهادات الدراسات والدرجات (PDF) | `MemberDocument` (SCOUTING_DEGREE, LEADERSHIP_DEGREE, TRAINING_CERTIFICATE, STUDY_CERTIFICATE, OTHER_OFFICIAL), linked from the record it proves | P (CONFIDENTIAL) | Several allowed; verification per document. |
 | المهام التي كُلّفت بها | `ScoutingTask` | G | Never overwritten; later linkable to activities. |
 | هل أنت ناشط كشفيًا حاليًا؟ | `Member.activityStatus` + `ActivityStatusChange` (append-only) | G | Does not affect account access or memberships. |
@@ -275,8 +278,8 @@ authorised health report explicitly needs; retention per **question 10**.
 |---|---|---|---|
 | العضوية الحالية (multi; 6 bodies + "لا يوجد") | `LeadershipMembership` (`isCurrent = true`) → `LeadershipBody` (level, optional link to our council node) | G | "لا يوجد" stores **no row**; when needed as an explicit answer it is a `MemberFieldResponse` (§9). |
 | العضوية السابقة (multi) | `LeadershipMembership` (`isCurrent = false`) | G | Explicit flag because imported history often has no end date. |
-| الدراسات القيادية (مفوضية / مفوضية عامة) | `LeadershipStudy` (track COMMISSIONATE / GENERAL_COMMISSIONATE) + `StudyParticipation` | G | Separate from courses. |
-| دراسات اتحاد كشاف لبنان | `LeadershipStudy` track FEDERATION (+ `trainerQualification`) | G | Same shape, tracked and reported separately by track. |
+| الدراسات القيادية (مفوضية / مفوضية عامة) | `LeadershipStudy` (track COMMISSIONATE / GENERAL_COMMISSIONATE) + `StudyParticipation` | G | Separate from courses. *Increment 4e: each study is a session of a named list (`LeadershipStudyType`, track fixed with the entry), held in a year, as for courses (06 D95–D97).* |
+| دراسات اتحاد كشاف لبنان | `LeadershipStudy` track FEDERATION (+ `trainerQualification`) | G | Same shape, tracked and reported separately by track. *Increment 4e: the same list, its entries of track FEDERATION.* |
 | الشارات الخشبية (multi; 6 levels + "لا أملك") | `WoodBadgeQualification` → `WoodBadgeLevel` (+ date, issuer, related study, document, verification) | G | One row per level held; "لا أملك" = no row. |
 | مناصب سابقة في المفوضية | `ExternalPosition` (title, level, dates, appointing authority, description, document) | G | |
 
@@ -300,7 +303,7 @@ unticking keeps the row, marked removed (06 D51).
 
 Nationalities (4) · marital statuses (enum, 4) · governorates (8) · institution types (5) ·
 qualification types (6) · job titles (14) · weekdays (7) · blood types (9) · troops (14) ·
-stages (11) · ranks (6) · leadership assignment positions (8 + other) · administrative
+stages (11) · ranks (18, one per name and stage; 4e) · leadership assignment positions (8 + other) · administrative
 positions (examples, 4) · degree types (9) · leadership bodies (6) · wood badge levels (6) ·
 languages (3 + other) · hobbies (12). All editable in the admin (labels in Arabic and
 English, order, active flag); a used entry is deactivated, never deleted.

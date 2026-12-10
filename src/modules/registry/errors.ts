@@ -108,8 +108,16 @@ const MESSAGES = {
   PREVIOUS_TROOP_OTHER_REQUIRED: "اكتب اسم الفوج عند اختيار «فوج غير مذكور».",
   COURSE_NOT_FOUND: "الدورة غير موجودة.",
   STUDY_NOT_FOUND: "الدراسة غير موجودة.",
-  COURSE_REQUIRED: "اختر دورة مسجّلة، أو اكتب اسم الدورة الجديدة.",
-  STUDY_REQUIRED: "اختر دراسة مسجّلة، أو اكتب اسم الدراسة الجديدة ومستواها.",
+  COURSE_REQUIRED: "اختر دورة منعقدة مسجّلة، أو اختر الدورة من قائمة الدورات واكتب سنة انعقادها.",
+  STUDY_REQUIRED: "اختر دراسة منعقدة مسجّلة، أو اختر الدراسة من قائمة الدراسات واكتب سنة انعقادها.",
+  COURSE_TYPE_NOT_FOUND: "هذه الدورة غير موجودة في قائمة الدورات.",
+  STUDY_TYPE_NOT_FOUND: "هذه الدراسة غير موجودة في قائمة الدراسات.",
+  LIST_NAME_TAKEN: "هذا الاسم موجود في القائمة أصلًا (لا تُميَّز المسافات ولا حالة الأحرف).",
+  LIST_EDIT_NEEDS_TROOP_LEVEL: "قائمتا الدورات والدراسات يحرّرهما أمين السجلّ أو أمين سرّ الفوج.",
+  SESSION_YEAR_MISMATCH: "سنة الانعقاد هي سنة تاريخ البدء: صحّح السنة أو التاريخ.",
+  SESSION_YEAR_REQUIRED: "اكتب سنة الانعقاد (أو تاريخ البدء، فتُؤخذ السنة منه).",
+  STUDY_TRACK_REQUIRED: "اختر مستوى الدراسة الجديدة (مفوضية أو مفوضية عامة).",
+  RANK_STAGE_MISMATCH: "لكلّ رتبة مرحلتها: المرحلة تُؤخذ من الرتبة المختارة.",
   ALREADY_IN_COURSE: "مشاركة العضو في هذه الدورة مسجّلة أصلًا.",
   ALREADY_IN_STUDY: "مشاركة العضو في هذه الدراسة مسجّلة أصلًا.",
   WOOD_BADGE_ALREADY_HELD: "هذه الشارة مسجّلة للعضو أصلًا.",
@@ -277,6 +285,7 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_SECTION_DOCUMENTS_NOT_VERIFIED: "SECTION_DOCUMENTS_PENDING",
   // The application checks the record first; the database refuses a record removed meanwhile.
   RF_DOCUMENT_RECORD: "DOCUMENT_RECORD_REMOVED",
+  RF_RANK_STAGE: "RANK_STAGE_MISMATCH",
 };
 
 /**
@@ -304,6 +313,9 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "FieldDefinition", column: "key", code: "FIELD_KEY_TAKEN" },
   { model: "FieldOption", column: "key", code: "OPTION_KEY_TAKEN" },
   { model: "ProfileSchemaVersion", column: "status", code: "DRAFT_EXISTS" }, // ProfileSchemaVersion_one_draft
+  // Expression indexes on the name's key: Prisma names no column, so the model alone tells them apart.
+  { model: "ScoutingCourseType", column: "", code: "LIST_NAME_TAKEN" }, // ScoutingCourseType_name_unique
+  { model: "LeadershipStudyType", column: "", code: "LIST_NAME_TAKEN" }, // LeadershipStudyType_name_unique
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
@@ -327,6 +339,10 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   FieldDefinition_document_category: "FILE_FIELD_CATEGORY_REQUIRED",
   MemberDocument_record: "DOCUMENT_RECORD_CATEGORY",
   DocumentUpload_record: "DOCUMENT_RECORD_CATEGORY",
+  ScoutingCourse_year: "SESSION_YEAR_MISMATCH",
+  LeadershipStudy_year: "SESSION_YEAR_MISMATCH",
+  ScoutingCourseType_required: "INVALID_INPUT",
+  LeadershipStudyType_required: "INVALID_INPUT",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

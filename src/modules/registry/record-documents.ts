@@ -72,16 +72,16 @@ export async function loadMemberRecords(db: Tx, memberId: string, only?: { kind:
 
   const [ranks, degrees, courses, studies, badges, bodies, positions, tasks, assignments] = await Promise.all([
     wants("RANK")
-      ? db.rankRecord.findMany({ where: where("RANK"), select: { ...head, attainedOn: true, rank: { select: { labelAr: true } } }, orderBy: { createdAt: "asc" } })
+      ? db.rankRecord.findMany({ where: where("RANK"), select: { ...head, attainedOn: true, rank: { select: { labelAr: true } }, stage: { select: { labelAr: true } } }, orderBy: { createdAt: "asc" } })
       : [],
     wants("DEGREE")
       ? db.degreeRecord.findMany({ where: where("DEGREE"), select: { ...head, awardedOn: true, degreeType: { select: { labelAr: true } } }, orderBy: { createdAt: "asc" } })
       : [],
     wants("COURSE")
-      ? db.courseParticipation.findMany({ where: where("COURSE"), select: { ...head, course: { select: { name: true } } }, orderBy: { createdAt: "asc" } })
+      ? db.courseParticipation.findMany({ where: where("COURSE"), select: { ...head, course: { select: { name: true, year: true } } }, orderBy: { createdAt: "asc" } })
       : [],
     wants("STUDY")
-      ? db.studyParticipation.findMany({ where: where("STUDY"), select: { ...head, study: { select: { name: true } } }, orderBy: { createdAt: "asc" } })
+      ? db.studyParticipation.findMany({ where: where("STUDY"), select: { ...head, study: { select: { name: true, year: true } } }, orderBy: { createdAt: "asc" } })
       : [],
     wants("WOOD_BADGE")
       ? db.woodBadgeQualification.findMany({ where: where("WOOD_BADGE"), select: { ...head, level: { select: { labelAr: true } } }, orderBy: { createdAt: "asc" } })
@@ -123,10 +123,10 @@ export async function loadMemberRecords(db: Tx, memberId: string, only?: { kind:
   );
 
   return [
-    ...ranks.map((r) => of("RANK", r, r.rank.labelAr + day(r.attainedOn))),
+    ...ranks.map((r) => of("RANK", r, joined(r.rank.labelAr, r.stage?.labelAr) + day(r.attainedOn))),
     ...degrees.map((r) => of("DEGREE", r, r.degreeType.labelAr + day(r.awardedOn))),
-    ...courses.map((r) => of("COURSE", r, r.course.name)),
-    ...studies.map((r) => of("STUDY", r, r.study.name)),
+    ...courses.map((r) => of("COURSE", r, `${r.course.name} (${r.course.year})`)),
+    ...studies.map((r) => of("STUDY", r, `${r.study.name} (${r.study.year})`)),
     ...badges.map((r) => of("WOOD_BADGE", r, r.level.labelAr)),
     ...bodies.map((r) => of("LEADERSHIP_BODY", r, joined(r.body.labelAr, r.scopeName))),
     ...positions.map((r) => of("EXTERNAL_POSITION", r, joined(r.title, r.scopeName))),

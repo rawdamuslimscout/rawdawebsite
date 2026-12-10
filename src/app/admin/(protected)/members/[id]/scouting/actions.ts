@@ -111,8 +111,11 @@ const participationForm = (form: FormData) => ({
   notes: text(form, "notes"),
 });
 
+/** A session: its course (from the list, or a new name), its year and details. */
 const courseForm = (form: FormData, prefix = "") => ({
-  name: text(form, `${prefix}name`),
+  typeId: orNull(form, `${prefix}typeId`),
+  newName: text(form, `${prefix}newName`),
+  year: text(form, `${prefix}year`),
   level: orNull(form, `${prefix}level`) as OrgLevel | null,
   organizerName: text(form, `${prefix}organizerName`),
   leaderName: text(form, `${prefix}leaderName`),
@@ -128,7 +131,7 @@ export async function addCourseAction(memberId: string, form: FormData): Promise
     await addCourseParticipation(actor, {
       memberId,
       courseId,
-      course: !courseId && course.name.trim() ? course : undefined,
+      course: !courseId && (course.typeId || course.newName.trim()) ? course : undefined,
       ...participationForm(form),
     });
     return undefined;
@@ -150,8 +153,10 @@ export async function updateCourseAction(courseId: string, memberId: string, for
 }
 
 const studyForm = (form: FormData, prefix = "") => ({
-  name: text(form, `${prefix}name`),
-  track: text(form, `${prefix}track`) as Track,
+  typeId: orNull(form, `${prefix}typeId`),
+  newName: text(form, `${prefix}newName`),
+  newTrack: (text(form, `${prefix}newTrack`) || null) as Track | null,
+  year: text(form, `${prefix}year`),
   leaderName: text(form, `${prefix}leaderName`),
   trainerQualification: text(form, `${prefix}trainerQualification`),
   location: text(form, `${prefix}location`),
@@ -166,7 +171,7 @@ export async function addStudyAction(memberId: string, form: FormData): Promise<
     await addStudyParticipation(actor, {
       memberId,
       studyId,
-      study: !studyId && study.name.trim() ? study : undefined,
+      study: !studyId && (study.typeId || study.newName.trim()) ? study : undefined,
       ...participationForm(form),
     });
     return undefined;

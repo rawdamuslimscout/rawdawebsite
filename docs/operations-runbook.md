@@ -877,6 +877,135 @@ the 3 guard functions carry 5c's rules and keep 5b's; 87 tables, RLS on every on
 `rf_*` triggers; every `rf_*` function with a fixed `search_path`. Step 5's smoke test is
 for the system administrator to do.
 
+### Applying increment 4e: ranks by stage, lists of courses and studies
+
+One migration, `20261210180000_stage_ranks_and_course_lists`, which adds:
+
+- 2 tables (`ScoutingCourseType`, `LeadershipStudyType`, with RLS);
+- `Rank.stageId` (nullable);
+- `typeId` and `year` on `ScoutingCourse` and on `LeadershipStudy` (filled for existing
+  rows, then required);
+- 2 indexes, 2 CHECKs, and 4 functions (`rf_list_name_key`, `rf_session_copy`,
+  `rf_list_rename`, `rf_rank_record_stage`);
+- triggers that reuse `rf_shared_row_guard` and `rf_fixed_columns_guard`;
+- 18 ranks.
+
+It also deactivates the six combined ranks of 4b. Nothing is dropped or deleted.
+
+Existing courses and studies get a list entry and a year. A session spelled with other
+spaces or case takes its entry's spelling. A session with no date at all makes the
+migration **refuse** (06 D95), and nothing is applied. Production had none at the last
+read; the precheck below says so again. Nothing for the form administrator to do
+afterwards.
+
+The running release (5c) keeps working on the new schema: it still reads the sessions'
+names and tracks. Until the new release is deployed, the database refuses two things:
+
+- creating a new course or study session, because 5c sends no list entry and no year;
+- a rank record whose stage differs from its rank's.
+
+Adding a member to an existing session keeps working. Apply the migration first, then
+deploy right away, as before. No Cloudflare setting or environment variable changes.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot, into
+   `../rawda-backups/2026-12-10-before-course-lists`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261210120000_record_documents`, and no migration is
+     unfinished;
+   - every course and study has a start or end date, with a year between 1900 and 2100;
+   - the six combined ranks are present (active);
+   - none of the 18 new ids or keys is taken;
+   - the three stages `stg_cubs`, `stg_scouts`, `stg_rovers` are present;
+   - none of 4e's tables or functions exists yet.
+
+   If a session has no date, give it one through the app before going on.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration. Set **both** variables (see 5a's note).
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every existing table's contents match the backup on their existing columns, except:
+     `Rank` (6 → 24 rows; the six combined ranks now inactive), `_prisma_migrations`
+     (+1), and any session whose spelling was cleaned;
+   - 18 active ranks with a stage, 6 per stage, and 6 inactive ranks without one;
+   - one list entry per distinct session name;
+   - 89 tables, RLS on every one;
+   - 85 `rf_*` triggers;
+   - every `rf_*` function with a fixed `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed in:
+   - **الدورات والدراسات** opens from the menu;
+   - on a member's **الملف الكشفي**, the rank form offers the ranks grouped by stage, and
+     the course and study forms offer their list and a year;
+   - the public pages answer 200.
+
+If step 3 refuses (a session with no date, or anything else), nothing was applied, since
+the migration runs in one transaction. Mark it rolled back with
+`DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate resolve --rolled-back 20261210180000_stage_ranks_and_course_lists`,
+fix the cause, then run step 3 again. The 5c release keeps running meanwhile.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. 5c's code reads the sessions'
+  names and tracks, which the database keeps in step with the lists. While 5c runs, it
+  offers the 18 ranks in one flat list, and its new course or study sessions are refused,
+  as during the deploy.
+- **Database:** the steps are in the migration's header. They run in one transaction:
+  - drop the 9 triggers, the 4 new session columns and the 2 tables;
+  - reactivate the six combined ranks and delete the 18;
+  - drop `Rank.stageId` and the 4 functions;
+  - delete the `_prisma_migrations` row.
+
+  Roll the code back first. The rehearsed script refuses, with «roll forward instead»,
+  once something would be lost: a rank record using one of the 18 ranks, a session whose
+  year its dates don't give, or a list entry with no session, with notes, or withdrawn.
+  It keeps the sessions' cleaned spelling.
+
+**Rehearsal, 2026-12-10.** The copy was a local restore of the 2026-12-06 backup, brought
+to production's current state (every migration up to increment 5c). Data was inserted
+first, through 5c's database rules:
+
+- three courses: «دورة مساعد قائد» twice, in 2019 and 2022, the second spelled with
+  extra spaces; and a first-aid course with an end date only;
+- two studies of the same name, one per track;
+- four course and two study participations;
+- three rank records, one of them removed;
+- a course certificate.
+
+Applying the migration made one entry per course name and one per study name and track.
+The sessions took their years (2019, 2022, 2018 from the end date; 2020, 2021). The
+spaced name took its entry's spelling, and the rank records kept their ranks and stages.
+Every other existing table was identical on its existing columns, apart from `Rank`
+(6 → 24) and `_prisma_migrations`. The rollback, generated from the migration's header,
+returned the schema to its state before line for line (columns, constraints, indexes,
+triggers, function sources and settings, enums, RLS, migration rows). It returned the
+data too, except the cleaned spelling, which it keeps. Re-applying gave the first apply's
+result again. The new code on that copy:
+
+- listed both courses with their sessions' years and participants;
+- added a 2025 session of «دورة مساعد قائد» for a third member;
+- refused a session with no year, and a combined rank for a new record;
+- recorded the rovers' مساعد قائد with the rovers' stage;
+- showed the member's courses and studies with their years, and the certificate's
+  record as «دورة مساعد قائد (2019)»;
+- renamed a study: its session took the new name, and the participant's leadership
+  section was marked edited by whoever renamed it.
+
+A rollback attempted then was refused and changed nothing. The copy was deleted
+afterwards.
+
+Separately, the built app ran locally on sample data, signed in as the registry officer,
+the troop secretary, a unit leader, a viewer and a member without roles:
+
+- the lists and each entry's page, with a unit leader seeing only their unit's
+  participants;
+- adding entries, refused for the unit leader, and renaming one, which renamed its
+  sessions and reopened its participants' sections;
+- the member without roles sent to the no-access page;
+- duplicate names refused, ignoring spaces and case;
+- the year rules, the rank stage rules, a withdrawn entry, and the studies by track;
+- the audit log naming fields, never values.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

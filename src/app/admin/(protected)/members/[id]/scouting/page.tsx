@@ -89,8 +89,43 @@ function Add({ label, children }: { label: string; children: React.ReactNode }) 
 const List = ({ empty, children }: { empty: string; children: React.ReactNode[] }) =>
   children.length === 0 ? <Empty>{empty}</Empty> : <ul className="space-y-3">{children}</ul>;
 
-const sharedLabel = (o: { name: string; location: string | null; startDate: Date | null }, level: string | null) =>
-  [o.name, level, o.location, formatDay(o.startDate)].filter(Boolean).join(" — ");
+/** A session in a list of existing ones: its year first (the sessions are grouped under their course). */
+const sessionLabel = (o: { year: number; location: string | null; startDate: Date | null }, level: string | null) =>
+  [String(o.year), level, o.location, formatDay(o.startDate)].filter(Boolean).join(" — ");
+
+/** Existing sessions under their course or study, for the "add a participant to the same one" select. */
+function SessionOptions<S extends { id: string; typeId: string; name: string; year: number; location: string | null; startDate: Date | null }>({
+  sessions,
+  level,
+}: {
+  sessions: S[];
+  level: (s: S) => string | null;
+}) {
+  const byType = new Map<string, { name: string; rows: S[] }>();
+  for (const s of sessions) {
+    const group = byType.get(s.typeId) ?? { name: s.name, rows: [] };
+    group.rows.push(s);
+    byType.set(s.typeId, group);
+  }
+  return (
+    <>
+      {[...byType.entries()]
+        .sort(([, a], [, b]) => a.name.localeCompare(b.name, "ar"))
+        .map(([typeId, g]) => (
+          <optgroup key={typeId} label={g.name}>
+            {g.rows.map((s) => (
+              <option key={s.id} value={s.id}>
+                {sessionLabel(s, level(s))}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+    </>
+  );
+}
+
+const courseLevel = (level: string | null) =>
+  level ? (COURSE_LEVEL_LABELS[level as keyof typeof COURSE_LEVEL_LABELS] ?? ORG_LEVEL_LABELS[level as keyof typeof ORG_LEVEL_LABELS]) : null;
 
 /**
  * A member's scouting profile: sections 6–8 of the official form (scouting
@@ -179,7 +214,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
 
       <Section
         title="الرتب المكرّس بها رسميًا"
-        description="سجلّ الرتب: الرتبة المكرّس بها رسميًا، وليست المهمة المكلّف بها. كلّ رتبة بند جديد بتاريخها ولا تُكتب فوق السابقة؛ الأحدث تاريخًا هي الرتبة الأخيرة."
+        description="سجلّ الرتب: الرتبة المكرّس بها رسميًا، وليست المهمة المكلّف بها. لكلّ رتبة مرحلتها. كلّ رتبة بند جديد بتاريخها ولا تُكتب فوق السابقة؛ الأحدث تاريخًا هي الرتبة الأخيرة."
       >
         <List empty="لا توجد رتبة مسجّلة.">
           {s.ranks.map((r) => (
@@ -195,7 +230,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
                   <ActionForm action={updateRankAction.bind(null, r.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                     <RankFields r={r} options={options} />
                     <p className="text-xs leading-5 text-brand-ink/60">
-                      الرتبة نفسها لا تُغيَّر: الرتبة الجديدة تُضاف كبند جديد، والبند الخاطئ يُحذف مع ذكر السبب.
+                      الرتبة نفسها لا تُغيَّر، ولا مرحلتها: الرتبة الجديدة تُضاف كبند جديد، والبند الخاطئ يُحذف مع ذكر السبب.
                     </p>
                   </ActionForm>
                 )
@@ -244,13 +279,14 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
 
       <Section
         title="الدورات"
-        description="على صعيد فوج أو مفوضية أو مفوضية عامة. الدورة مشتركة بين كلّ المشاركين فيها: اختر دورة مسجّلة، أو أضِف دورة جديدة."
+        description="على صعيد فوج أو مفوضية أو مفوضية عامة. كلّ دورة من قائمة الدورات وتنعقد كلّ سنة؛ الدورة المنعقدة مشتركة بين كلّ المشاركين فيها."
+        actions={<ListLink href="/admin/courses" label="قائمة الدورات" />}
       >
         <List empty="لا توجد دورة مسجّلة.">
           {s.courses.map((p) => (
             <Entry
               key={p.id}
-              title={p.course.name}
+              title={`${p.course.name} (${p.course.year})`}
               badge={p.completion === "COMPLETED" ? <Badge tone="green">{COMPLETION_LABELS.COMPLETED}</Badge> : null}
               facts={courseFacts(p)}
               removed={p.removed}
@@ -262,9 +298,9 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
                       <ParticipationFields p={p} />
                     </ActionForm>
                     {can.editShared && (
-                      <Disclosure label="تعديل بيانات الدورة (لكلّ المشاركين)">
+                      <Disclosure label="تعديل بيانات الدورة المنعقدة (لكلّ المشاركين)">
                         <ActionForm action={updateCourseAction.bind(null, p.course.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                          <CourseFields c={p.course} />
+                          <CourseFields c={p.course} types={options.courseTypes} allowNew={can.addListNames} />
                           <NotesInput value={p.course.notes} />
                         </ActionForm>
                       </Disclosure>
@@ -279,17 +315,13 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         {can.editRecords && (
           <Add label="إضافة دورة">
             <ActionForm action={addCourseAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الدورة.">
-              <Field label="دورة مسجّلة" hint="أو اترك «دورة جديدة» واكتب بياناتها أدناه.">
+              <Field label="دورة منعقدة مسجّلة" hint="إن كانت الدورة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دورة منعقدة جديدة» واملأ بياناتها أدناه.">
                 <select name="courseId" defaultValue="" className={inputClass}>
-                  <option value="">دورة جديدة</option>
-                  {options.courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {sharedLabel(c, c.level ? (COURSE_LEVEL_LABELS[c.level as keyof typeof COURSE_LEVEL_LABELS] ?? ORG_LEVEL_LABELS[c.level]) : null)}
-                    </option>
-                  ))}
+                  <option value="">دورة منعقدة جديدة</option>
+                  <SessionOptions sessions={options.courses} level={(c) => courseLevel(c.level)} />
                 </select>
               </Field>
-              <CourseFields prefix="course." />
+              <CourseFields prefix="course." types={options.courseTypes.filter((t) => t.isActive)} allowNew={can.addListNames} />
               <ParticipationFields />
             </ActionForm>
           </Add>
@@ -369,6 +401,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         federation={false}
         rows={commissionStudies}
         studies={options.studies.filter((x) => x.track !== "FEDERATION")}
+        types={options.studyTypes.filter((x) => x.track !== "FEDERATION")}
         memberId={m}
         can={can}
         docs={docs}
@@ -379,6 +412,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         federation
         rows={federationStudies}
         studies={options.studies.filter((x) => x.track === "FEDERATION")}
+        types={options.studyTypes.filter((x) => x.track === "FEDERATION")}
         memberId={m}
         can={can}
         docs={docs}
@@ -532,30 +566,65 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
   );
 }
 
-type Options = { stages: Option[]; ranks: Option[]; degreeTypes: Option[] };
+type Options = { stages: Option[]; ranks: (Option & { stageId: string | null })[]; degreeTypes: Option[] };
+type ListOption = { id: string; name: string; isActive: boolean };
 
-/** A new record chooses its rank; an existing one keeps it (the history of ranks is never overwritten). */
-function RankFields({ r, options }: { r?: { stageId: string | null; attainedOn: Date | null; certificationRef: string | null; notes: string }; options: Options }) {
+function ListLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="text-sm font-semibold text-brand-turquoise-dark hover:underline">
+      {label}
+    </Link>
+  );
+}
+
+/**
+ * A new record chooses its rank, listed under its stage, which the record
+ * takes; an existing one keeps its rank and that stage (the history of ranks
+ * is never overwritten). Only a record of one of the combined ranks of 4b,
+ * which have no stage, keeps a stage of its own to choose.
+ */
+function RankFields({
+  r,
+  options,
+}: {
+  r?: { rank: { stageId: string | null }; stageId: string | null; attainedOn: Date | null; certificationRef: string | null; notes: string };
+  options: Options;
+}) {
+  const active = options.ranks.filter((o) => o.isActive);
+  const groups = options.stages
+    .map((stage) => ({ stage, ranks: active.filter((o) => o.stageId === stage.id) }))
+    .filter((g) => g.ranks.length > 0);
+  const unstaged = active.filter((o) => !o.stageId);
   return (
     <FieldGrid>
       {!r && (
-        <Field label="الرتبة">
+        <Field label="الرتبة" hint="المرحلة تُؤخذ من الرتبة.">
           <select name="rankId" required defaultValue="" className={inputClass}>
             <option value="" disabled>
               اختر الرتبة
             </option>
-            {options.ranks.map((o) => (
+            {groups.map((g) => (
+              <optgroup key={g.stage.id} label={g.stage.labelAr}>
+                {g.ranks.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.labelAr}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            {unstaged.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.labelAr}
-                {o.isActive ? "" : " (لم يعد معتمدًا)"}
               </option>
             ))}
           </select>
         </Field>
       )}
-      <Field label="المرحلة">
-        <OptionSelect name="stageId" options={options.stages} value={r?.stageId ?? null} />
-      </Field>
+      {r && !r.rank.stageId && (
+        <Field label="المرحلة">
+          <OptionSelect name="stageId" options={options.stages} value={r.stageId} />
+        </Field>
+      )}
       <DateInput name="attainedOn" label="تاريخ التكريس" value={r?.attainedOn} />
       <TextField name="certificationRef" label="مرجع التكريس (قرار، كتاب…)" value={r?.certificationRef} />
       <NotesInput value={r?.notes} />
@@ -608,16 +677,80 @@ function ParticipationFields({ p }: { p?: { completion: keyof typeof COMPLETION_
   );
 }
 
+/** The year a course or study was held: required, unless the start date gives it. */
+function YearInput({ name, value }: { name: string; value?: number | null }) {
+  return (
+    <Field label="سنة الانعقاد" hint="تُؤخذ من تاريخ البدء إن تُركت فارغة، وتساويه إن أُدخلا معًا.">
+      <input name={name} type="number" inputMode="numeric" min={1900} max={2100} step={1} defaultValue={value ?? ""} dir="ltr" className={inputClass} />
+    </Field>
+  );
+}
+
+/** The entry of a list a session is of: one of the list, or (troop-level staff) a new name, which wins when typed. */
+function ListChoice({
+  name,
+  label,
+  types,
+  value,
+  allowNew,
+  newLabel,
+}: {
+  name: string;
+  label: string;
+  types: ListOption[];
+  value?: string;
+  allowNew: boolean;
+  newLabel: string;
+}) {
+  return (
+    <>
+      <Field label={label}>
+        <select name={name} defaultValue={value ?? ""} className={inputClass}>
+          {!value && <option value="">اختر من القائمة</option>}
+          {types.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.isActive ? "" : " (لم يعد يُعرض للجديد)"}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {allowNew && (
+        <TextField
+          name={name.replace(/typeId$/, "newName")}
+          label={newLabel}
+          max={200}
+          hint="يُضاف إلى القائمة ويحلّ محلّ الاختيار أعلاه. إن كان الاسم في القائمة أصلًا يُستعمل الموجود."
+        />
+      )}
+    </>
+  );
+}
+
 function CourseFields({
   c,
   prefix = "",
+  types,
+  allowNew,
 }: {
-  c?: { name: string; level: string | null; organizerName: string | null; leaderName: string | null; location: string | null; startDate: Date | null; endDate: Date | null };
+  c?: {
+    typeId: string;
+    year: number;
+    level: string | null;
+    organizerName: string | null;
+    leaderName: string | null;
+    location: string | null;
+    startDate: Date | null;
+    endDate: Date | null;
+  };
   prefix?: string;
+  types: ListOption[];
+  allowNew: boolean;
 }) {
   return (
     <FieldGrid>
-      <TextField name={`${prefix}name`} label="اسم الدورة" value={c?.name} max={200} required={!prefix} />
+      <ListChoice name={`${prefix}typeId`} label="الدورة" types={types} value={c?.typeId} allowNew={allowNew} newLabel="أو اسم دورة غير موجودة في القائمة" />
+      <YearInput name={`${prefix}year`} value={c?.year} />
       <Field label="على صعيد">
         <EnumSelect name={`${prefix}level`} labels={COURSE_LEVEL_LABELS} value={(c?.level as keyof typeof COURSE_LEVEL_LABELS) ?? null} />
       </Field>
@@ -634,10 +767,12 @@ function StudyFields({
   st,
   prefix = "",
   federation,
+  types,
+  allowNew,
 }: {
   st?: {
-    name: string;
-    track: keyof typeof STUDY_TRACK_LABELS;
+    typeId: string;
+    year: number;
     leaderName: string | null;
     trainerQualification: string | null;
     location: string | null;
@@ -646,16 +781,28 @@ function StudyFields({
   };
   prefix?: string;
   federation: boolean;
+  types: (ListOption & { track: keyof typeof STUDY_TRACK_LABELS })[];
+  allowNew: boolean;
 }) {
   const tracks: Partial<Record<keyof typeof STUDY_TRACK_LABELS, string>> = federation
     ? { FEDERATION: STUDY_TRACK_LABELS.FEDERATION }
     : { COMMISSIONATE: STUDY_TRACK_LABELS.COMMISSIONATE, GENERAL_COMMISSIONATE: STUDY_TRACK_LABELS.GENERAL_COMMISSIONATE };
   return (
     <FieldGrid>
-      <TextField name={`${prefix}name`} label="اسم الدراسة" value={st?.name} max={200} required={!prefix} />
-      <Field label="المستوى">
-        <EnumSelect name={`${prefix}track`} labels={tracks as Record<string, string>} value={st?.track ?? (federation ? "FEDERATION" : "COMMISSIONATE")} empty={null} />
-      </Field>
+      <ListChoice
+        name={`${prefix}typeId`}
+        label="الدراسة"
+        types={types.map((t) => (federation ? t : { ...t, name: `${t.name} (${STUDY_TRACK_LABELS[t.track]})` }))}
+        value={st?.typeId}
+        allowNew={allowNew}
+        newLabel="أو اسم دراسة غير موجودة في القائمة"
+      />
+      {allowNew && (
+        <Field label="مستوى الدراسة الجديدة">
+          <EnumSelect name={`${prefix}newTrack`} labels={tracks as Record<string, string>} value={federation ? "FEDERATION" : "COMMISSIONATE"} empty={null} />
+        </Field>
+      )}
+      <YearInput name={`${prefix}year`} value={st?.year} />
       <TextField name={`${prefix}leaderName`} label="قائد الدراسة" value={st?.leaderName} />
       {federation && <TextField name={`${prefix}trainerQualification`} label="المؤهّل التدريبي" value={st?.trainerQualification} hint="مثلًا: قائد وحدة (حطبتين)." />}
       <TextField name={`${prefix}location`} label="المكان" value={st?.location} />
@@ -668,6 +815,7 @@ function StudyFields({
 type StudyRow = Awaited<ReturnType<typeof getMemberScoutingScreen>>["sections"]["studies"][number];
 type DocsOf = (kind: RecordKind, row: { id: string; removed: unknown }) => React.ReactNode;
 type StudyOption = Awaited<ReturnType<typeof getMemberScoutingScreen>>["options"]["studies"][number];
+type StudyTypeOption = Awaited<ReturnType<typeof getMemberScoutingScreen>>["options"]["studyTypes"][number];
 
 function StudySection({
   title,
@@ -675,6 +823,7 @@ function StudySection({
   federation,
   rows,
   studies,
+  types,
   memberId: m,
   can,
   docs,
@@ -684,17 +833,18 @@ function StudySection({
   federation: boolean;
   rows: StudyRow[];
   studies: StudyOption[];
+  types: StudyTypeOption[];
   memberId: string;
-  can: { editRecords: boolean; editShared: boolean; removeEntries: boolean };
+  can: { editRecords: boolean; editShared: boolean; removeEntries: boolean; addListNames: boolean };
   docs: DocsOf;
 }) {
   return (
-    <Section title={title} description={description}>
+    <Section title={title} description={description} actions={<ListLink href="/admin/courses#studies" label="قائمة الدراسات" />}>
       <List empty="لا توجد دراسة مسجّلة.">
         {rows.map((p) => (
           <Entry
             key={p.id}
-            title={p.study.name}
+            title={`${p.study.name} (${p.study.year})`}
             badge={p.completion === "COMPLETED" ? <Badge tone="green">{COMPLETION_LABELS.COMPLETED}</Badge> : null}
             facts={studyFacts(p)}
             removed={p.removed}
@@ -706,9 +856,9 @@ function StudySection({
                     <ParticipationFields p={p} />
                   </ActionForm>
                   {can.editShared && (
-                    <Disclosure label="تعديل بيانات الدراسة (لكلّ المشاركين)">
+                    <Disclosure label="تعديل بيانات الدراسة المنعقدة (لكلّ المشاركين)">
                       <ActionForm action={updateStudyAction.bind(null, p.study.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                        <StudyFields st={p.study} federation={federation} />
+                        <StudyFields st={p.study} federation={federation} types={types} allowNew={can.addListNames} />
                         <NotesInput value={p.study.notes} />
                       </ActionForm>
                     </Disclosure>
@@ -723,17 +873,13 @@ function StudySection({
       {can.editRecords && (
         <Add label="إضافة دراسة">
           <ActionForm action={addStudyAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الدراسة.">
-            <Field label="دراسة مسجّلة" hint="أو اترك «دراسة جديدة» واكتب بياناتها أدناه.">
+            <Field label="دراسة منعقدة مسجّلة" hint="إن كانت الدراسة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دراسة منعقدة جديدة» واملأ بياناتها أدناه.">
               <select name="studyId" defaultValue="" className={inputClass}>
-                <option value="">دراسة جديدة</option>
-                {studies.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {sharedLabel(x, STUDY_TRACK_LABELS[x.track])}
-                  </option>
-                ))}
+                <option value="">دراسة منعقدة جديدة</option>
+                <SessionOptions sessions={studies} level={(x) => (federation ? null : STUDY_TRACK_LABELS[x.track])} />
               </select>
             </Field>
-            <StudyFields prefix="study." federation={federation} />
+            <StudyFields prefix="study." federation={federation} types={types.filter((t) => t.isActive)} allowNew={can.addListNames} />
             <ParticipationFields />
           </ActionForm>
         </Add>
@@ -749,7 +895,7 @@ function WoodBadgeFields({
 }: {
   w?: { levelId: string; awardedOn: Date | null; issuingAuthority: string | null; studyParticipationId: string | null; notes: string };
   levels: Option[];
-  studies: { id: string; name: string }[];
+  studies: { id: string; name: string; year: number }[];
 }) {
   return (
     <FieldGrid>
@@ -769,7 +915,11 @@ function WoodBadgeFields({
       <DateInput name="awardedOn" label="تاريخ النيل" value={w?.awardedOn} />
       <TextField name="issuingAuthority" label="الجهة المانحة" value={w?.issuingAuthority} />
       <Field label="الدراسة المرتبطة" hint="من الدراسات المسجّلة لهذا العضو.">
-        <OptionSelect name="studyParticipationId" options={studies.map((x) => ({ id: x.id, labelAr: x.name, isActive: true }))} value={w?.studyParticipationId ?? null} />
+        <OptionSelect
+          name="studyParticipationId"
+          options={studies.map((x) => ({ id: x.id, labelAr: `${x.name} (${x.year})`, isActive: true }))}
+          value={w?.studyParticipationId ?? null}
+        />
       </Field>
       <NotesInput value={w?.notes} />
     </FieldGrid>

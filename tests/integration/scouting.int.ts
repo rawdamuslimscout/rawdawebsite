@@ -108,7 +108,17 @@ test("reference lists from the form: troops, ranks, degrees, wood badges, bodies
       ["other", false, true],
     ],
   );
-  assert.deepEqual(await keys("rank"), ["scout", "group_leader", "senior_patrol_leader", "assistant_moaawen", "assistant_mosaed", "unit_leader"]);
+  // Each rank its own entry, of one stage (increment 4e); the combined ranks of 4b are kept, inactive.
+  const ranks = await prisma.rank.findMany({ orderBy: { order: "asc" }, select: { key: true, labelAr: true, isActive: true, stage: { select: { key: true } } } });
+  const levels = ["scout", "group_leader", "senior_patrol_leader", "assistant_moaawen", "assistant_mosaed", "unit_leader"];
+  assert.deepEqual(ranks.filter((r) => !r.isActive).map((r) => r.key), levels);
+  const active = ranks.filter((r) => r.isActive);
+  assert.deepEqual(active.map((r) => r.key), ["cubs", "scouts", "rovers"].flatMap((stage) => levels.map((level) => `${stage}_${level}`)));
+  assert.ok(active.every((r) => r.stage && r.key.startsWith(`${r.stage.key}_`)), "each rank of its own stage");
+  assert.deepEqual(
+    active.map((r) => r.labelAr),
+    ["جرموز", "سادوس", "كا", "بالو", "باغيرا", "أكيلا", "كشاف", "عريف طليعة", "عريف أول", "معاون قائد", "مساعد قائد", "قائد", "جوال", "رائد رهط", "رائد أكبر", "معاون قائد", "مساعد قائد", "شيخ عشيرة"],
+  );
   assert.equal((await keys("degreeType")).length, 9);
   assert.equal((await keys("woodBadgeLevel")).length, 6);
   assert.equal((await keys("leadershipBody")).length, 6);
@@ -174,7 +184,7 @@ test("section 6 details: members.write on the member; «a troop not in the list�
 });
 
 test("records are the secretariat's work: troop secretary and registry officer, not the unit administrator or the troop leader", async () => {
-  const scout = await ref("rank", "scout");
+  const scout = await ref("rank", "scouts_scout");
   const scouts = await ref("stageDefinition", "scouts");
   const beginner = await ref("degreeType", "beginner");
 
@@ -205,8 +215,8 @@ test("records are the secretariat's work: troop secretary and registry officer, 
 });
 
 test("the history of ranks: each rank is its own record and keeps its rank; the latest by date is the last rank", async () => {
-  const groupLeader = await ref("rank", "group_leader");
-  const senior = await ref("rank", "senior_patrol_leader");
+  const groupLeader = await ref("rank", "scouts_group_leader");
+  const senior = await ref("rank", "scouts_senior_patrol_leader");
   const later = await addRankRecord(secretary, { memberId: mA, rankId: senior.id, attainedOn: "2020-09-01" });
   const middle = await addRankRecord(registry, { memberId: mA, rankId: groupLeader.id, attainedOn: "2018-03-01" });
 
@@ -226,6 +236,48 @@ test("the history of ranks: each rank is its own record and keeps its rank; the 
   const own = (await getMyAccount({ userId: self.id })).record!.scouting;
   assert.equal(own.latestRankId, middle.id);
   assert.ok(!own.ranks.some((r) => r.id === later.id), "the member doesn't see the removed rank");
+});
+
+test("each rank of one stage: the record takes it; another stage is refused; a combined rank of 4b keeps its own", async () => {
+  const cubs = await ref("stageDefinition", "cubs");
+  const rovers = await ref("stageDefinition", "rovers");
+  const scouts = await ref("stageDefinition", "scouts");
+  const roverMosaed = await ref("rank", "rovers_assistant_mosaed");
+  const scoutMosaed = await ref("rank", "scouts_assistant_mosaed");
+
+  // Same name, two ranks: مساعد قائد of the scouts and of the rovers.
+  assert.notEqual(roverMosaed.id, scoutMosaed.id);
+  const rec = await addRankRecord(secretary, { memberId: mB, rankId: roverMosaed.id, attainedOn: "2025-02-01" });
+  assert.equal((await prisma.rankRecord.findUniqueOrThrow({ where: { id: rec.id } })).stageId, rovers.id, "the stage comes from the rank");
+  await rejectsWith(addRankRecord(secretary, { memberId: mB, rankId: scoutMosaed.id, stageId: cubs.id }), "RANK_STAGE_MISMATCH");
+  await addRankRecord(secretary, { memberId: mB, rankId: scoutMosaed.id, stageId: scouts.id, attainedOn: "2023-02-01" });
+
+  // An update: another stage is refused, an empty one changes nothing.
+  await rejectsWith(updateRankRecord(secretary, { rankRecordId: rec.id, stageId: cubs.id }), "RANK_STAGE_MISMATCH");
+  const unchanged = await updateRankRecord(secretary, { rankRecordId: rec.id, stageId: null, certificationRef: "ق/7" });
+  assert.deepEqual(unchanged.changed, ["certificationRef"]);
+  assert.equal((await prisma.rankRecord.findUniqueOrThrow({ where: { id: rec.id } })).stageId, rovers.id);
+
+  // A combined rank of 4b (no stage), recorded before 4e: its record keeps a stage of its own.
+  const old = await prisma.rankRecord.create({ data: { memberId: mB, rankId: "rank_scout", stageId: scouts.id } });
+  await updateRankRecord(secretary, { rankRecordId: old.id, stageId: rovers.id });
+  assert.equal((await prisma.rankRecord.findUniqueOrThrow({ where: { id: old.id } })).stageId, rovers.id);
+  await rejectsWith(addRankRecord(secretary, { memberId: mB, rankId: "rank_scout" }), "OPTION_INACTIVE");
+
+  // The page offers each rank with its stage.
+  const screen = await getMemberScoutingScreen(secretary, mB);
+  assert.ok(screen.options.ranks.filter((r) => r.isActive).every((r) => r.stageId), "every active rank has its stage");
+  assert.ok(screen.options.stages.some((s) => s.id === cubs.id), "the stages of the ranks are listed");
+
+  // The database: a record's stage is its rank's, filled in when missing; a rank's stage is fixed.
+  await sqlRejects(`UPDATE "RankRecord" SET "stageId" = $2 WHERE "id" = $1`, /RF_RANK_STAGE/, rec.id, cubs.id);
+  await sqlRejects(`INSERT INTO "RankRecord" ("id", "memberId", "rankId", "stageId", "updatedAt") VALUES ($1, $2, $3, $4, now())`, /RF_RANK_STAGE/, randomUUID(), mB, roverMosaed.id, cubs.id);
+  const filled = randomUUID();
+  await prisma.$executeRawUnsafe(`INSERT INTO "RankRecord" ("id", "memberId", "rankId", "updatedAt") VALUES ($1, $2, $3, now())`, filled, mB, scoutMosaed.id);
+  assert.equal((await prisma.rankRecord.findUniqueOrThrow({ where: { id: filled } })).stageId, scouts.id);
+  await sqlRejects(`UPDATE "Rank" SET "stageId" = $2 WHERE "id" = $1`, /RF_HISTORY_IDENTITY_IMMUTABLE/, roverMosaed.id, scouts.id);
+  await sqlRejects(`UPDATE "Rank" SET "stageId" = $1 WHERE "id" = 'rank_scout'`, /RF_HISTORY_IDENTITY_IMMUTABLE/, scouts.id);
+  await removeScoutingEntry(secretary, { kind: "rank", id: filled, reason: "أُدخلت للاختبار" });
 });
 
 test("records are reached by their own id: the member comes from the stored row", async () => {
@@ -279,19 +331,31 @@ test("removing a wrong record: troop-level records staff only, with a reason; th
   assert.equal((await getMemberScoutingScreen(unitAdminA, mA)).can.removeEntries, false);
 });
 
-test("courses are shared: one row per course, one participation per member, details edited at troop level only", async () => {
+test("courses: a session of a course of the list, with its year; shared by its participants; details edited at troop level only", async () => {
   await rejectsWith(addCourseParticipation(secretary, { memberId: mA }), "COURSE_REQUIRED");
+  await rejectsWith(addCourseParticipation(secretary, { memberId: mA, course: { year: 2025 } }), "COURSE_REQUIRED");
   await rejectsWith(addCourseParticipation(secretary, { memberId: mA, courseId: "no-such-course" }), "COURSE_NOT_FOUND");
-  await rejectsWith(addCourseParticipation(unitAdminA, { memberId: mA, course: { name: "دورة" } }), "FORBIDDEN"); // the secretariat's work
+  await rejectsWith(addCourseParticipation(secretary, { memberId: mA, course: { typeId: "no-such-type", year: 2025 } }), "COURSE_TYPE_NOT_FOUND");
+  await rejectsWith(addCourseParticipation(unitAdminA, { memberId: mA, course: { newName: "دورة", year: 2025 } }), "FORBIDDEN"); // the secretariat's work
+  // A name new to the list: troop-level records staff only.
+  await rejectsWith(addCourseParticipation(unitRecordsA, { memberId: mA, course: { newName: "دورة جديدة", year: 2025 } }), "LIST_EDIT_NEEDS_TROOP_LEVEL");
   await rejectsWith(
-    addCourseParticipation(secretary, { memberId: mA, course: { name: "دورة مقلوبة", startDate: "2025-05-05", endDate: "2025-05-01" } }),
+    addCourseParticipation(secretary, { memberId: mA, course: { newName: "دورة مقلوبة", year: 2025, startDate: "2025-05-05", endDate: "2025-05-01" } }),
     "END_BEFORE_START",
   );
+  await rejectsWith(addCourseParticipation(secretary, { memberId: mA, course: { newName: "دورة معاون قائد" } }), "SESSION_YEAR_REQUIRED");
+  await rejectsWith(addCourseParticipation(secretary, { memberId: mA, course: { newName: "دورة معاون قائد", year: 2024, startDate: "2025-05-01" } }), "SESSION_YEAR_MISMATCH");
+  await rejectsWith(addCourseParticipation(secretary, { memberId: mA, course: { newName: "دورة معاون قائد", year: 1800 } }), "INVALID_INPUT");
+  assert.equal(await prisma.scoutingCourseType.count({ where: { name: { in: ["دورة", "دورة جديدة", "دورة مقلوبة", "دورة معاون قائد"] } } }), 0, "a refused session adds nothing to the list");
   const first = await addCourseParticipation(secretary, {
     memberId: mA,
-    course: { name: "دورة معاون قائد", level: "COMMISSIONATE", location: "صوفر", startDate: "2025-05-01", endDate: "2025-05-05" },
+    course: { newName: "  دورة   معاون قائد ", level: "COMMISSIONATE", location: "صوفر", startDate: "2025-05-01", endDate: "2025-05-05" },
     completion: "COMPLETED",
   });
+  const session = await prisma.scoutingCourse.findUniqueOrThrow({ where: { id: first.courseId }, include: { type: true } });
+  assert.equal(session.year, 2025, "the year from the start date");
+  assert.equal(session.type.name, "دورة معاون قائد", "the name trimmed, its spaces collapsed");
+  assert.equal(session.name, session.type.name, "the session's name is its course's");
   // A troop-level officer adds another member to the same course.
   const second = await addCourseParticipation(registry, { memberId: mB, courseId: first.courseId });
   assert.equal(second.courseId, first.courseId);
@@ -307,6 +371,7 @@ test("courses are shared: one row per course, one participation per member, deta
   await rejectsWith(updateCourse(unitRecordsA, { courseId: first.courseId, location: "عاليه" }), "SHARED_EDIT_NEEDS_TROOP_LEVEL");
   await rejectsWith(updateCourse(troopLeader, { courseId: first.courseId, location: "عاليه" }), "SHARED_EDIT_NEEDS_TROOP_LEVEL");
   await rejectsWith(updateCourse(registry, { courseId: first.courseId, endDate: "2025-04-01" }), "END_BEFORE_START");
+  await rejectsWith(updateCourse(registry, { courseId: first.courseId, year: 2026 }), "SESSION_YEAR_MISMATCH");
   const changed = await updateCourse(registry, { courseId: first.courseId, location: "عاليه", leaderName: "القائد سمير" });
   assert.deepEqual(changed.changed.sort(), ["leaderName", "location"]);
   assert.equal((await audits("course.update", first.courseId)).length, 1);
@@ -314,7 +379,7 @@ test("courses are shared: one row per course, one participation per member, deta
   // A removed participation frees its place; the course is never deleted and a participation stays on it.
   await removeScoutingEntry(registry, { kind: "course", id: first.id, reason: "مكرّر" });
   const again = await addCourseParticipation(secretary, { memberId: mA, courseId: first.courseId });
-  const other = await addCourseParticipation(secretary, { memberId: mA, course: { name: "دورة مهارات", level: "TROOP" } });
+  const other = await addCourseParticipation(secretary, { memberId: mA, course: { newName: "دورة مهارات", level: "TROOP", year: 2024 } });
   await sqlRejects(`UPDATE "CourseParticipation" SET "courseId" = $2 WHERE "id" = $1`, /RF_HISTORY_IDENTITY_IMMUTABLE/, again.id, other.courseId);
   await sqlRejects(`DELETE FROM "ScoutingCourse" WHERE "id" = $1`, /RF_HISTORY_DELETE_FORBIDDEN/, first.courseId);
   await sqlRejects(
@@ -324,19 +389,23 @@ test("courses are shared: one row per course, one participation per member, deta
     first.courseId,
     mA,
   );
-  await sqlRejects(`UPDATE "ScoutingCourse" SET "name" = ' ' WHERE "id" = $1`, /ScoutingCourse_required/, first.courseId);
+  // The session's name is its course's: the database keeps the copy.
+  await prisma.$executeRawUnsafe(`UPDATE "ScoutingCourse" SET "name" = ' ' WHERE "id" = $1`, first.courseId);
+  assert.equal((await prisma.scoutingCourse.findUniqueOrThrow({ where: { id: first.courseId } })).name, "دورة معاون قائد");
+  await sqlRejects(`UPDATE "ScoutingCourse" SET "typeId" = 'no-such-type' WHERE "id" = $1`, /ScoutingCourse_typeId_fkey/, first.courseId);
 });
 
 test("leadership studies: kept apart from courses, tracked by level, shared like courses", async () => {
   await rejectsWith(addStudyParticipation(secretary, { memberId: mA }), "STUDY_REQUIRED");
+  await rejectsWith(addStudyParticipation(secretary, { memberId: mA, study: { newName: "دراسة بلا مستوى", year: 2023 } }), "STUDY_TRACK_REQUIRED");
   const commission = await addStudyParticipation(secretary, {
     memberId: mA,
-    study: { name: "دراسة مساعد قائد", track: "COMMISSIONATE", leaderName: "القائد فادي" },
+    study: { newName: "دراسة مساعد قائد", newTrack: "COMMISSIONATE", year: 2023, leaderName: "القائد فادي" },
     completion: "COMPLETED",
   });
   const federation = await addStudyParticipation(secretary, {
     memberId: mA,
-    study: { name: "دراسة شارة خشبية - قائد وحدة", track: "FEDERATION", trainerQualification: "قائد وحدة (حطبتين)" },
+    study: { newName: "دراسة شارة خشبية - قائد وحدة", newTrack: "FEDERATION", year: 2024, trainerQualification: "قائد وحدة (حطبتين)" },
   });
   await rejectsWith(addStudyParticipation(secretary, { memberId: mA, studyId: commission.studyId }), "ALREADY_IN_STUDY");
   await rejectsWith(updateStudy(unitRecordsA, { studyId: federation.studyId, location: "بيروت" }), "SHARED_EDIT_NEEDS_TROOP_LEVEL");
@@ -354,7 +423,7 @@ test("wood badges: one row per level held; the related study must be one of the 
   const unitLevel = await ref("woodBadgeLevel", "unit_leader");
   const prep = await ref("woodBadgeLevel", "preparatory");
   const study = await prisma.studyParticipation.findFirstOrThrow({ where: { memberId: mA, removedAt: null, study: { track: "FEDERATION" } } });
-  const theirStudy = await addStudyParticipation(admin, { memberId: mB, study: { name: "دراسة تحضيري شارة", track: "COMMISSIONATE" } });
+  const theirStudy = await addStudyParticipation(admin, { memberId: mB, study: { newName: "دراسة تحضيري شارة", newTrack: "COMMISSIONATE", year: 2022 } });
 
   const badge = await addWoodBadge(secretary, { memberId: mA, levelId: unitLevel.id, awardedOn: "2024-08-01", studyParticipationId: study.id });
   await addWoodBadge(secretary, { memberId: mA, levelId: prep.id });
@@ -465,6 +534,7 @@ test("the scouting page: general data for every reader of the member; forms by p
     editRecords: false,
     removeEntries: false,
     editShared: false,
+    addListNames: false,
     viewProfile: false,
     viewHealth: false,
     // Documents of records (5c): personal data, not for a reader of general data.
@@ -485,7 +555,11 @@ test("the scouting page: general data for every reader of the member; forms by p
 
   const forSecretary = await getMemberScoutingScreen(secretary, mA);
   assert.deepEqual([forSecretary.can.editRecords, forSecretary.can.removeEntries, forSecretary.can.editShared], [true, true, true]);
-  assert.ok(forSecretary.options.courses.length >= 2, "existing courses are offered");
+  assert.ok(forSecretary.options.courses.length >= 2, "existing sessions are offered");
+  assert.ok(forSecretary.options.courseTypes.length >= 2, "and the list of courses");
+  assert.ok(forSecretary.options.studyTypes.some((t) => t.track === "FEDERATION"));
+  assert.equal(forSecretary.can.addListNames, true);
+  assert.equal((await getMemberScoutingScreen(unitRecordsA, mA)).can.addListNames, false);
   const forUnitRecords = await getMemberScoutingScreen(unitRecordsA, mA);
   assert.deepEqual([forUnitRecords.can.editRecords, forUnitRecords.can.removeEntries, forUnitRecords.can.editShared], [true, false, false]);
   assert.equal((await getMemberScoutingScreen(registry, mA)).can.editShared, true);

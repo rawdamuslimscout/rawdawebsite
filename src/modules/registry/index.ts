@@ -5,7 +5,9 @@
  * admin screens (increment 3), profile sections 1–5 (increment 4a) and 6–8
  * (increment 4b), completion and four-eyes verification (increment 4c), the
  * configurable profile (increment 4d), member documents (increment 5a), file
- * fields and required documents (increment 5b). Server-only: client
+ * fields and required documents (increment 5b), documents of the scouting
+ * records (increment 5c), ranks by stage and the lists of courses and
+ * studies with their yearly sessions (increment 4e). Server-only: client
  * components import labels from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -98,6 +100,15 @@ export {
   type ScoutingRowKind,
 } from "./scouting";
 export { getMemberScoutingScreen } from "./scouting-screens";
+export {
+  createCourseType,
+  updateCourseType,
+  createStudyType,
+  updateStudyType,
+  getCourseListsScreen,
+  getCourseTypeScreen,
+  getStudyTypeScreen,
+} from "./course-lists";
 export { submitForReview, reviewSection, setFieldResponse, clearFieldResponse, getMemberVerificationScreen } from "./verification";
 export { SECTION_KEYS, type SectionKey } from "./sections";
 export {

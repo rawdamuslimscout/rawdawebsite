@@ -160,13 +160,13 @@ export default async function MyAccountPage() {
             rows={record.scouting.ranks.map((r) => ({ id: r.id, title: r.rank.labelAr, current: r.id === record.scouting.latestRankId, facts: rankFacts(r) }))}
           />
           <ScoutingList title="الدرجات الكشفية" rows={record.scouting.degrees.map((d) => ({ id: d.id, title: d.degreeType.labelAr, current: false, facts: degreeFacts(d) }))} />
-          <ScoutingList title="الدورات" rows={record.scouting.courses.map((p) => ({ id: p.id, title: p.course.name, current: false, facts: courseFacts(p) }))} />
+          <ScoutingList title="الدورات" rows={record.scouting.courses.map((p) => ({ id: p.id, title: `${p.course.name} (${p.course.year})`, current: false, facts: courseFacts(p) }))} />
           <ScoutingList title="المهام التي كُلّفت بها" rows={record.scouting.tasks.map((t) => ({ id: t.id, title: t.title, current: false, facts: taskFacts(t) }))} />
           <ScoutingList
             title="العضوية في الهيئات القيادية"
             rows={record.scouting.leadershipMemberships.map((l) => ({ id: l.id, title: l.body.labelAr, current: l.isCurrent, facts: leadershipFacts(l) }))}
           />
-          <ScoutingList title="الدراسات القيادية" rows={record.scouting.studies.map((p) => ({ id: p.id, title: p.study.name, current: false, facts: studyFacts(p) }))} />
+          <ScoutingList title="الدراسات القيادية" rows={record.scouting.studies.map((p) => ({ id: p.id, title: `${p.study.name} (${p.study.year})`, current: false, facts: studyFacts(p) }))} />
           <ScoutingList title="الشارات الخشبية" rows={record.scouting.woodBadges.map((w) => ({ id: w.id, title: w.level.labelAr, current: false, facts: woodBadgeFacts(w) }))} />
           <ScoutingList
             title="المناصب في المفوضية وخارج الفوج"

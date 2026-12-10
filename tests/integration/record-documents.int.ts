@@ -101,7 +101,7 @@ async function member(name: string) {
   await placeInUnit(admin, { memberId: m.id, unitId: org.scoutsA.id, startDate: "2026-01-10" });
   return m.id;
 }
-const rank = async (actor: Actor, memberId: string) => (await addRankRecord(actor, { memberId, rankId: "rank_scout", attainedOn: "2026-03-01" })).id;
+const rank = async (actor: Actor, memberId: string) => (await addRankRecord(actor, { memberId, rankId: "rank_scouts_scout", attainedOn: "2026-03-01" })).id;
 
 /** A document row written straight into the database, as a buggy service might. */
 async function insertDocument(memberId: string, o: { category: string; recordKind?: string | null; recordId?: string | null; fieldKey?: string }) {
@@ -371,7 +371,7 @@ test("the pages: each record's documents for readers of their class; the documen
   // The documents page: the record's name, and the records the reader may add to, with the category proposed.
   const screen = await getMemberDocumentsScreen(registry, m);
   const shown = screen.documents.find((x) => x.id === d)!;
-  assert.deepEqual([shown.record?.kind, shown.record?.label, shown.record?.removed], ["RANK", "جرموز / كشاف / جوال (2026-03-01)", false]);
+  assert.deepEqual([shown.record?.kind, shown.record?.label, shown.record?.removed], ["RANK", "كشاف — الكشافة والمرشدات (2026-03-01)", false]);
   assert.deepEqual(
     screen.can.uploadRecords.map((x) => [x.kind, x.defaultCategory]).sort(),
     [

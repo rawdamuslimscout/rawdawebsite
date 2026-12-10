@@ -448,6 +448,7 @@ model StageDefinition {
   order              Int             @default(0)
   isActive           Boolean         @default(true)
   positionTitles     PositionTitle[]
+  ranks              Rank[]
   rankRecords        RankRecord[]
   degreeRecords      DegreeRecord[]
 }
@@ -1072,14 +1073,20 @@ model Troop {
 }
 
 /// Officially consecrated ranks (الرتبة المكرّس بها رسميًّا), not appointments.
-/// Listed as on the form; no seniority is derived from the order.
+/// Each rank is one name of one stage (increment 4e: جرموز for cubs, كشاف for
+/// scouts, جوال for rovers…; the troop's answer of 2026-12-10); the form's six
+/// combined ranks of 4b stay, inactive and without a stage, for records that
+/// use them. No seniority is derived from the order.
 model Rank {
-  id       String       @id @default(cuid())
-  key      String       @unique
+  id       String           @id @default(cuid())
+  key      String           @unique
   labelAr  String
   labelEn  String?
-  order    Int          @default(0)
-  isActive Boolean      @default(true)
+  /// The rank's stage, fixed once set (database); NULL only for 4b's combined ranks.
+  stageId  String?
+  stage    StageDefinition? @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  order    Int              @default(0)
+  isActive Boolean          @default(true)
   records  RankRecord[]
 }
 
@@ -1187,10 +1194,33 @@ model DegreeRecord {
   @@index([degreeTypeId])
 }
 
-/// A course run once. Every participant points at the same row, so "who took
-/// this course" is one query. Never deleted.
+/// The list of courses (increment 4e): a course the troop's members take, held
+/// again year after year (e.g. دورة مساعد قائد). Kept by troop-level records
+/// staff; names are unique (spaces and case ignored); never deleted, only
+/// deactivated. "Who took this course, and when" is its sessions' participants.
+model ScoutingCourseType {
+  id          String           @id @default(cuid())
+  name        String
+  isActive    Boolean          @default(true)
+  notes       String           @default("")
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedById String?
+  updatedAt   DateTime         @updatedAt
+  courses     ScoutingCourse[]
+}
+
+/// A course held once (a session: its year, level, place, leader, dates). Every
+/// participant points at the same row. Never deleted.
 model ScoutingCourse {
   id             String                @id @default(cuid())
+  /// The course it is a session of (increment 4e).
+  typeId         String
+  type           ScoutingCourseType    @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  /// The year it was held: its start date's year when it has one (database).
+  year           Int
+  /// A copy of its course's name, kept by the database (4b's column, read by
+  /// the release before 4e).
   name           String
   /// فوج / مفوضية / مفوضية عامة
   level          OrgLevel?
@@ -1209,6 +1239,7 @@ model ScoutingCourse {
   participations CourseParticipation[]
 
   @@index([name])
+  @@index([typeId, year])
 }
 
 /// A member's participation in a course. One per course and member (while not removed).
@@ -1234,10 +1265,32 @@ model CourseParticipation {
   @@index([courseId])
 }
 
-/// A leadership study run once (commissionate, general commissionate or the
-/// Lebanon Scouts Federation). Never deleted.
+/// The list of leadership studies (increment 4e), each of one track
+/// (commissionate, general commissionate or the Lebanon Scouts Federation),
+/// held again year after year. Same rules as the list of courses; a study's
+/// track is fixed (database).
+model LeadershipStudyType {
+  id          String            @id @default(cuid())
+  name        String
+  track       StudyTrack
+  isActive    Boolean           @default(true)
+  notes       String            @default("")
+  createdById String?
+  createdAt   DateTime          @default(now())
+  updatedById String?
+  updatedAt   DateTime          @updatedAt
+  studies     LeadershipStudy[]
+}
+
+/// A leadership study held once (a session). Never deleted.
 model LeadershipStudy {
   id                   String               @id @default(cuid())
+  /// The study it is a session of (increment 4e).
+  typeId               String
+  type                 LeadershipStudyType  @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  /// The year it was held: its start date's year when it has one (database).
+  year                 Int
+  /// Copies of its study's name and track, kept by the database (4b's columns).
   name                 String
   track                StudyTrack
   leaderName           String?
@@ -1254,6 +1307,7 @@ model LeadershipStudy {
   participations       StudyParticipation[]
 
   @@index([track, name])
+  @@index([typeId, year])
 }
 
 model StudyParticipation {

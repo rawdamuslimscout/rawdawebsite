@@ -18,6 +18,7 @@ import {
 } from "./common";
 import { fail } from "./errors";
 import { loadMember, memberTarget } from "./placement";
+import { courseTypeForSession, STUDY_TRACKS, studyTypeForSession } from "./course-lists";
 
 /**
  * Profile sections 6–8 (02-member-registry.md §4): the scouting record, the
@@ -31,6 +32,8 @@ import { loadMember, memberTarget } from "./placement";
  * registry officer: the troop's answer of 2026-12-08). Removing a wrong record
  * needs records.write for the whole troop; courses and studies are shared by
  * their participants, so only troop-level staff edit their details. Audit entries name the fields that changed, never their values.
+ * A rank belongs to one stage and the record takes it (increment 4e); a course
+ * or study is a yearly session of an entry of the troop's lists (course-lists.ts).
  * The current stage, unit, groups and appointments are the placement model
  * (question 4: the stage is derived from the unit), not stored here.
  */
@@ -39,7 +42,7 @@ export const ORG_LEVELS = ["GROUP", "UNIT", "TROOP", "COMMISSIONATE", "GENERAL_C
 /** The form: «الدورات التي شاركت بها على صعيد فوج - مفوضية - مفوضية عامة». */
 export const COURSE_LEVELS = ["TROOP", "COMMISSIONATE", "GENERAL_COMMISSIONATE", "OTHER"] as const;
 export const COMPLETION_STATUSES = ["COMPLETED", "IN_PROGRESS", "NOT_COMPLETED", "UNKNOWN"] as const;
-export const STUDY_TRACKS = ["COMMISSIONATE", "GENERAL_COMMISSIONATE", "FEDERATION"] as const;
+export { STUDY_TRACKS };
 
 /** Stored as the reason of a language or hobby that was unticked (the row is kept). */
 export const DESELECTED_REASON = "أُلغي الاختيار";
@@ -85,6 +88,15 @@ async function checkStage(tx: Tx, stageId: string | null | undefined, current: s
 function checkPeriod(start: Date | null | undefined, end: Date | null | undefined) {
   if (start && end && end.getTime() < start.getTime()) fail("END_BEFORE_START");
 }
+
+/** A session's year: given, or else its start date's; with a start date, the two agree (also a database rule). */
+function sessionYear(year: number | null | undefined, start: Date | null | undefined, field: string) {
+  const y = year ?? start?.getUTCFullYear() ?? null;
+  if (y === null) fail("SESSION_YEAR_REQUIRED", { fields: [field] });
+  if (start && start.getUTCFullYear() !== y) fail("SESSION_YEAR_MISMATCH", { fields: [field] });
+  return y;
+}
+const yearSchema = z.union([z.literal(""), z.coerce.number().int().min(1900).max(2100)]).nullable().optional().transform((v) => (v === "" ? null : v));
 
 async function canWrite(tx: Tx, actor: Actor, permission: "members.write" | "records.write", memberId: string) {
   await loadMember(tx, memberId);
@@ -244,6 +256,23 @@ const updateRankInput = z.object({ rankRecordId: idSchema, ...rankFields });
 const RANK_KEYS = ["rankId", "stageId", "attainedOn", "certificationRef", "notes"] as const;
 
 /**
+ * The stage of a rank record. A rank of one stage (each rank its own entry:
+ * the troop's answer of 2026-12-10) gives the record its stage: a different
+ * one is refused, none means the rank's (also a database rule). The combined
+ * ranks of 4b, without a stage, keep the stage chosen on the record.
+ */
+async function rankStage(tx: Tx, rankId: string, stageId: string | null | undefined, current: string | null) {
+  const rank = await tx.rank.findUniqueOrThrow({ where: { id: rankId }, select: { stageId: true } });
+  if (!rank.stageId) {
+    await checkStage(tx, stageId, current);
+    return stageId;
+  }
+  const chosen = blank(stageId);
+  if (chosen && chosen !== rank.stageId) fail("RANK_STAGE_MISMATCH", { fields: ["stageId"] });
+  return rank.stageId;
+}
+
+/**
  * A rank officially attained (الرتبة المكرّس بها), never an appointment. Each
  * rank is its own record, with its date: a new rank is added, never written
  * over the previous one, so the history of ranks stays complete; the latest by
@@ -254,22 +283,32 @@ export async function addRankRecord(actor: Actor, input: z.input<typeof addRankI
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "records.write", data.memberId);
     await checkRef(tx, "rank", data.rankId, null);
-    await checkStage(tx, data.stageId, null);
+    const stageId = await rankStage(tx, data.rankId, data.stageId, null);
     const row = await tx.rankRecord.create({
-      data: { ...(pick(data, RANK_KEYS) as Prisma.RankRecordUncheckedCreateInput), memberId: data.memberId, createdById: actor.userId, updatedById: actor.userId },
+      data: {
+        ...(pick({ ...data, stageId }, RANK_KEYS) as Prisma.RankRecordUncheckedCreateInput),
+        memberId: data.memberId,
+        createdById: actor.userId,
+        updatedById: actor.userId,
+      },
     });
     await auditRow(tx, actor, "rank", "add", row);
     return { id: row.id };
   });
 }
 
+/** A rank record's details. Its rank stays; with a rank of one stage, so does its stage (an empty stage changes nothing). */
 export async function updateRankRecord(actor: Actor, input: z.input<typeof updateRankInput>) {
   const { rankRecordId, ...fields } = parseInput(updateRankInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "rank", rankRecordId);
     const before = await tx.rankRecord.findUniqueOrThrow({ where: { id: head.id } });
-    await checkStage(tx, fields.stageId, before.stageId);
-    return updateRow(tx, actor, "rank", head, before, pick(fields, RANK_KEYS), [...RANK_KEYS]);
+    const data = pick(fields, RANK_KEYS);
+    if (fields.stageId !== undefined) {
+      const stageId = await rankStage(tx, before.rankId, fields.stageId, before.stageId);
+      data.stageId = blank(stageId);
+    }
+    return updateRow(tx, actor, "rank", head, before, data, [...RANK_KEYS]);
   });
 }
 
@@ -315,7 +354,11 @@ export async function updateDegreeRecord(actor: Actor, input: z.input<typeof upd
 // ============================================================ courses
 
 const courseShape = {
-  name: requiredTextSchema(200),
+  /** The course: an entry of the list, or a new name (added to the list by troop-level staff). */
+  typeId: nullableId,
+  newName: nullableText(200),
+  /** The year it was held: required, unless the start date gives it. */
+  year: yearSchema,
   level: optionalEnum(COURSE_LEVELS),
   organizerName: nullableText(150),
   leaderName: nullableText(150),
@@ -323,7 +366,8 @@ const courseShape = {
   startDate: nullableDate,
   endDate: nullableDate,
 };
-const COURSE_KEYS = ["name", "level", "organizerName", "leaderName", "location", "startDate", "endDate", "notes"] as const;
+/** The course name is not among them: the database copies it from the list entry. */
+const COURSE_KEYS = ["typeId", "year", "level", "organizerName", "leaderName", "location", "startDate", "endDate", "notes"] as const;
 const participationFields = {
   completion: z.enum(COMPLETION_STATUSES).optional(),
   certificateRef: nullableText(150),
@@ -333,41 +377,37 @@ const PARTICIPATION_KEYS = ["completion", "certificateRef", "notes"] as const;
 
 const addCourseInput = z.object({
   memberId: idSchema,
-  /** An existing course; or, without it, `course` describes a new one. */
+  /** An existing session; or, without it, `course` describes a new one (its course and year). */
   courseId: nullableId,
   course: z.object(courseShape).optional(),
   ...participationFields,
 });
 const updateCourseParticipationInput = z.object({ participationId: idSchema, ...participationFields });
-const updateCourseInput = z.object({
-  courseId: idSchema,
-  name: courseShape.name.optional(),
-  level: courseShape.level,
-  organizerName: courseShape.organizerName,
-  leaderName: courseShape.leaderName,
-  location: courseShape.location,
-  startDate: courseShape.startDate,
-  endDate: courseShape.endDate,
-  notes: notesSchema,
-});
+const updateCourseInput = z.object({ courseId: idSchema, ...courseShape, notes: notesSchema });
 
 /**
- * A member's participation in a course. The course is a shared row: choose an
- * existing one (so "who took this course" is one list) or describe a new one,
- * created in the same transaction. One participation per course and member.
+ * A member's participation in a course session. The session is a shared row:
+ * choose an existing one (so "who took this course, which year" is one list)
+ * or describe a new one (the course from the list, its year and details),
+ * created in the same transaction. One participation per session and member.
  */
 export async function addCourseParticipation(actor: Actor, input: z.input<typeof addCourseInput>) {
   const data = parseInput(addCourseInput, input);
   return inTransaction(async (tx) => {
-    await canWrite(tx, actor, "records.write", data.memberId);
+    const grants = await canWrite(tx, actor, "records.write", data.memberId);
     let courseId = blank(data.courseId);
     if (courseId) {
       if (!(await tx.scoutingCourse.findUnique({ where: { id: courseId }, select: { id: true } }))) fail("COURSE_NOT_FOUND");
     } else {
       if (!data.course) fail("COURSE_REQUIRED", { fields: ["courseId"] });
+      const type = await courseTypeForSession(tx, actor, grants, data.course, null);
+      if (!type) fail("COURSE_REQUIRED", { fields: ["course.typeId"] });
       const course = pick(data.course, COURSE_KEYS) as Prisma.ScoutingCourseUncheckedCreateInput;
       checkPeriod(course.startDate as Date | null, course.endDate as Date | null);
-      const created = await tx.scoutingCourse.create({ data: { ...course, createdById: actor.userId, updatedById: actor.userId } });
+      const year = sessionYear(data.course.year, course.startDate as Date | null, "course.year");
+      const created = await tx.scoutingCourse.create({
+        data: { ...course, typeId: type.id, name: type.name, year, createdById: actor.userId, updatedById: actor.userId },
+      });
       await auditTx(tx, actor, "course.create", { resource: "course", id: created.id });
       courseId = created.id;
     }
@@ -397,19 +437,24 @@ export async function updateCourseParticipation(actor: Actor, input: z.input<typ
   });
 }
 
-/** A course's details are shared by every participant: troop-level records staff only. */
+/**
+ * A session's details are shared by every participant: troop-level records
+ * staff only. They may also correct its course (another entry of the list, or
+ * a new name) and its year.
+ */
 export async function updateCourse(actor: Actor, input: z.input<typeof updateCourseInput>) {
-  const { courseId, ...fields } = parseInput(updateCourseInput, input);
+  const { courseId, typeId, newName, year, ...fields } = parseInput(updateCourseInput, input);
   return inTransaction(async (tx) => {
     const grants = await actorGrants(tx, actor);
     if (!holdsAt(grants, "records.write", ORGANIZATION)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
     const before = await tx.scoutingCourse.findUnique({ where: { id: courseId } });
     if (!before) fail("COURSE_NOT_FOUND");
     const data = pick(fields, COURSE_KEYS);
-    checkPeriod(
-      (data.startDate === undefined ? before.startDate : data.startDate) as Date | null,
-      (data.endDate === undefined ? before.endDate : data.endDate) as Date | null,
-    );
+    const type = await courseTypeForSession(tx, actor, grants, { typeId, newName }, before.typeId);
+    if (type) data.typeId = type.id;
+    const start = (data.startDate === undefined ? before.startDate : data.startDate) as Date | null;
+    checkPeriod(start, (data.endDate === undefined ? before.endDate : data.endDate) as Date | null);
+    data.year = sessionYear(year === undefined ? before.year : year, start, "year");
     const after = await tx.scoutingCourse.update({ where: { id: courseId }, data: { ...data, updatedById: actor.userId } });
     const changed = changedFields(before, after, [...COURSE_KEYS]);
     if (changed.length) await auditTx(tx, actor, "course.update", { resource: "course", id: courseId }, { fields: changed.join(",") });
@@ -420,47 +465,47 @@ export async function updateCourse(actor: Actor, input: z.input<typeof updateCou
 // ============================================================ leadership studies
 
 const studyShape = {
-  name: requiredTextSchema(200),
-  track: z.enum(STUDY_TRACKS),
+  /** The study: an entry of the list, or a new name with its track (added to the list by troop-level staff). */
+  typeId: nullableId,
+  newName: nullableText(200),
+  newTrack: optionalEnum(STUDY_TRACKS),
+  year: yearSchema,
   leaderName: nullableText(150),
   trainerQualification: nullableText(150),
   location: nullableText(150),
   startDate: nullableDate,
   endDate: nullableDate,
 };
-const STUDY_KEYS = ["name", "track", "leaderName", "trainerQualification", "location", "startDate", "endDate", "notes"] as const;
+/** The name and track are not among them: the database copies them from the list entry. */
+const STUDY_KEYS = ["typeId", "year", "leaderName", "trainerQualification", "location", "startDate", "endDate", "notes"] as const;
 
 const addStudyInput = z.object({ memberId: idSchema, studyId: nullableId, study: z.object(studyShape).optional(), ...participationFields });
 const updateStudyParticipationInput = z.object({ participationId: idSchema, ...participationFields });
-const updateStudyInput = z.object({
-  studyId: idSchema,
-  name: studyShape.name.optional(),
-  track: studyShape.track.optional(),
-  leaderName: studyShape.leaderName,
-  trainerQualification: studyShape.trainerQualification,
-  location: studyShape.location,
-  startDate: studyShape.startDate,
-  endDate: studyShape.endDate,
-  notes: notesSchema,
-});
+const updateStudyInput = z.object({ studyId: idSchema, ...studyShape, notes: notesSchema });
 
 /**
- * A member's participation in a leadership study (commissionate, general
- * commissionate, or the Lebanon Scouts Federation), kept apart from courses.
- * Same rules as courses: a shared study, one participation per member.
+ * A member's participation in a leadership study session (commissionate,
+ * general commissionate, or the Lebanon Scouts Federation), kept apart from
+ * courses. Same rules as courses: a shared session of an entry of the list,
+ * with its year; one participation per member.
  */
 export async function addStudyParticipation(actor: Actor, input: z.input<typeof addStudyInput>) {
   const data = parseInput(addStudyInput, input);
   return inTransaction(async (tx) => {
-    await canWrite(tx, actor, "records.write", data.memberId);
+    const grants = await canWrite(tx, actor, "records.write", data.memberId);
     let studyId = blank(data.studyId);
     if (studyId) {
       if (!(await tx.leadershipStudy.findUnique({ where: { id: studyId }, select: { id: true } }))) fail("STUDY_NOT_FOUND");
     } else {
       if (!data.study) fail("STUDY_REQUIRED", { fields: ["studyId"] });
+      const type = await studyTypeForSession(tx, actor, grants, data.study, null);
+      if (!type) fail("STUDY_REQUIRED", { fields: ["study.typeId"] });
       const study = pick(data.study, STUDY_KEYS) as Prisma.LeadershipStudyUncheckedCreateInput;
       checkPeriod(study.startDate as Date | null, study.endDate as Date | null);
-      const created = await tx.leadershipStudy.create({ data: { ...study, createdById: actor.userId, updatedById: actor.userId } });
+      const year = sessionYear(data.study.year, study.startDate as Date | null, "study.year");
+      const created = await tx.leadershipStudy.create({
+        data: { ...study, typeId: type.id, name: type.name, track: type.track, year, createdById: actor.userId, updatedById: actor.userId },
+      });
       await auditTx(tx, actor, "study.create", { resource: "study", id: created.id });
       studyId = created.id;
     }
@@ -489,19 +534,20 @@ export async function updateStudyParticipation(actor: Actor, input: z.input<type
   });
 }
 
-/** A study's details are shared by every participant: troop-level records staff only. */
+/** A session's details are shared by every participant: troop-level records staff only, who may also correct its study and year. */
 export async function updateStudy(actor: Actor, input: z.input<typeof updateStudyInput>) {
-  const { studyId, ...fields } = parseInput(updateStudyInput, input);
+  const { studyId, typeId, newName, newTrack, year, ...fields } = parseInput(updateStudyInput, input);
   return inTransaction(async (tx) => {
     const grants = await actorGrants(tx, actor);
     if (!holdsAt(grants, "records.write", ORGANIZATION)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
     const before = await tx.leadershipStudy.findUnique({ where: { id: studyId } });
     if (!before) fail("STUDY_NOT_FOUND");
     const data = pick(fields, STUDY_KEYS);
-    checkPeriod(
-      (data.startDate === undefined ? before.startDate : data.startDate) as Date | null,
-      (data.endDate === undefined ? before.endDate : data.endDate) as Date | null,
-    );
+    const type = await studyTypeForSession(tx, actor, grants, { typeId, newName, newTrack }, before.typeId);
+    if (type) data.typeId = type.id;
+    const start = (data.startDate === undefined ? before.startDate : data.startDate) as Date | null;
+    checkPeriod(start, (data.endDate === undefined ? before.endDate : data.endDate) as Date | null);
+    data.year = sessionYear(year === undefined ? before.year : year, start, "year");
     const after = await tx.leadershipStudy.update({ where: { id: studyId }, data: { ...data, updatedById: actor.userId } });
     const changed = changedFields(before, after, [...STUDY_KEYS]);
     if (changed.length) await auditTx(tx, actor, "study.update", { resource: "study", id: studyId }, { fields: changed.join(",") });

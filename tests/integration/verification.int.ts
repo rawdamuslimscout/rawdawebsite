@@ -229,7 +229,7 @@ test("the workflow: sent for review, verified section by section by someone else
 });
 
 test("a correction of a shared course reopens the scouting section of each participant", async () => {
-  const course = await addCourseParticipation(secretary, { memberId: mV, course: { name: "دورة مهارات 4c", level: "TROOP" } });
+  const course = await addCourseParticipation(secretary, { memberId: mV, course: { newName: "دورة مهارات 4c", level: "TROOP", year: 2025 } });
   await review(registry, mV, "scouting");
   assert.equal(await registryStatus(mV), "VERIFIED");
   await updateCourse(registry, { courseId: course.courseId, location: "طرابلس" });

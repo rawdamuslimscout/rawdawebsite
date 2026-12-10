@@ -124,6 +124,20 @@
 //     record may hold several documents and a newer scan keeps the link.
 //   * The free-text references (certificationRef, certificateRef,
 //     appointmentRef) stay.
+// Built in increment 4e (migration 20261210180000_stage_ranks_and_course_lists):
+// ranks by stage, and the lists of courses and studies, with these changes
+// (decisions D93-D98):
+//   * Rank: + stageId (a rank of one stage, fixed once set); 18 ranks, one
+//     per name and stage; the six combined ranks of 4b kept, inactive. A
+//     RankRecord of a staged rank takes its stage (database).
+//   * ScoutingCourseType (new): the names of the courses (name unique
+//     ignoring spaces and case, isActive, notes; never deleted).
+//   * LeadershipStudyType (new): the names of the studies, with their track
+//     (fixed; name unique per track).
+//   * ScoutingCourse and LeadershipStudy: one session of a list entry,
+//     + typeId and year (required; equal to the start date's year when there
+//     is one; 1900-2100). name (and a study's track) stay, as copies of the
+//     entry's kept by the database.
 // Everything else below is still to be built.
 //
 // Original text: PROPOSED — for review and approval (docs/platform/02-member-registry.md).
