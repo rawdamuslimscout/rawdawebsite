@@ -284,36 +284,40 @@ model Faq {
 // Only records explicitly marked as published are ever shown publicly.
 // ---------------------------------------------------------------
 model OrgNode {
-  id              String           @id @default(cuid())
-  parentId        String?
-  parent          OrgNode?         @relation("OrgTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children        OrgNode[]        @relation("OrgTree")
-  kind            String // association | governorate | troop | dean | council | unit | other
-  title           String
-  description     String           @default("") @db.Text
-  logoUrl         String           @default("")
-  stageId         String? // optional link to an existing ScoutStage (for unit nodes)
-  stage           ScoutStage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  id                String                 @id @default(cuid())
+  parentId          String?
+  parent            OrgNode?               @relation("OrgTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children          OrgNode[]              @relation("OrgTree")
+  kind              String // association | governorate | troop | dean | council | unit | other
+  title             String
+  description       String                 @default("") @db.Text
+  logoUrl           String                 @default("")
+  stageId           String? // optional link to an existing ScoutStage (for unit nodes)
+  stage             ScoutStage?            @relation(fields: [stageId], references: [id], onDelete: SetNull)
   // Units only — a unit is the single record for a troop group: its stage,
   // ages, weekly meeting and (through its assignments) its leaders.
   /// Shown after the unit name on the meeting schedule, e.g. «الأشبال (ذكور)».
-  section         String           @default("")
+  section           String                 @default("")
   /// Overrides the linked stage's age range when set.
-  ageRange        String           @default("")
-  meetingDay      String           @default("")
-  meetingTime     String           @default("")
-  meetingLocation String           @default("")
-  order           Int              @default(0)
-  isPublished     Boolean          @default(false)
-  assignments     OrgAssignment[]
+  ageRange          String                 @default("")
+  meetingDay        String                 @default("")
+  meetingTime       String                 @default("")
+  meetingLocation   String                 @default("")
+  order             Int                    @default(0)
+  isPublished       Boolean                @default(false)
+  assignments       OrgAssignment[]
   // Registry (units only; the composite foreign keys only accept kind = "unit").
-  unitProfile     UnitProfile?
-  unitMemberships UnitMembership[]
-  scoutGroups     ScoutGroup[]
-  unitPositions   Position[]
-  roleAssignments RoleAssignment[]
+  unitProfile       UnitProfile?
+  unitMemberships   UnitMembership[]
+  scoutGroups       ScoutGroup[]
+  unitPositions     Position[]
+  roleAssignments   RoleAssignment[]
   /// The form's "previous troop" entries that stand for this node (increment 4b).
-  troops          Troop[]
+  troops            Troop[]
+  // Activities and attendance (increment 7a).
+  activities        ScoutingActivity[]
+  activityUnits     ScoutingActivityUnit[]
+  attendanceRecords AttendanceRecord[]
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -555,6 +559,9 @@ model Member {
   documents       MemberDocument[]
   documentUploads DocumentUpload[]
 
+  // Attendance (increment 7a).
+  attendanceRecords AttendanceRecord[]
+
   @@index([fullName])
   @@index([registryStatus])
   @@index([membershipStatus, activityStatus])
@@ -591,18 +598,21 @@ model UnitMembership {
 }
 
 model ScoutGroup {
-  id              String            @id @default(cuid())
-  unitId          String
-  unitKind        String            @default("unit") /// CHECK = 'unit'
-  unit            OrgNode           @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
-  name            String
-  description     String            @default("")
-  isActive        Boolean           @default(true) /// archived groups keep their history
-  createdById     String?
-  createdAt       DateTime          @default(now())
-  archivedAt      DateTime?
-  memberships     GroupMembership[]
-  roleAssignments RoleAssignment[]
+  id                String             @id @default(cuid())
+  unitId            String
+  unitKind          String             @default("unit") /// CHECK = 'unit'
+  unit              OrgNode            @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  name              String
+  description       String             @default("")
+  isActive          Boolean            @default(true) /// archived groups keep their history
+  createdById       String?
+  createdAt         DateTime           @default(now())
+  archivedAt        DateTime?
+  memberships       GroupMembership[]
+  roleAssignments   RoleAssignment[]
+  // Activities and attendance (increment 7a).
+  activities        ScoutingActivity[]
+  attendanceRecords AttendanceRecord[]
 
   @@unique([id, unitId])
   @@index([unitId, isActive])
@@ -2062,4 +2072,141 @@ model RoleAssignment {
   @@index([roleId])
   @@index([unitId])
   @@index([groupId])
+}
+
+// =====================================================================
+// Activities and attendance (increment 7a; docs/platform/07-activities-attendance.md,
+// decisions D99-D102). Rules Prisma can't express (level and place, held
+// days, the unit and group of each row, cancellation, nothing deleted) are
+// in the migration 20261210220000_activities_attendance.
+// =====================================================================
+
+/// The level an activity is organised at (D99).
+enum ScoutingActivityLevel {
+  TROOP
+  UNIT
+  GROUP
+}
+
+/// A member's attendance on one day of an activity (D101).
+enum AttendanceStatus {
+  PRESENT /// حاضر
+  LATE /// متأخّر
+  ABSENT /// غائب
+  EXCUSED /// غائب بعذر
+}
+
+/// The kinds of activity (D99): a reference list; the key is fixed, entries are withdrawn, never deleted.
+model ScoutingActivityType {
+  id          String             @id @default(cuid())
+  key         String             @unique
+  labelAr     String
+  order       Int                @default(0)
+  isActive    Boolean            @default(true)
+  createdById String?
+  createdAt   DateTime           @default(now())
+  updatedById String?
+  updatedAt   DateTime           @updatedAt
+  activities  ScoutingActivity[]
+}
+
+/// One activity, held once (a weekly meeting is one activity each week). Never deleted: cancelled, with a reason.
+model ScoutingActivity {
+  id            String                 @id @default(cuid())
+  typeId        String
+  type          ScoutingActivityType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  title         String
+  /// Fixed. TROOP: no unit, no group; UNIT: a unit; GROUP: a group of that unit (database CHECK).
+  level         ScoutingActivityLevel
+  unitId        String?
+  unitKind      String                 @default("unit") /// CHECK = 'unit'
+  unit          OrgNode?               @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId       String?
+  group         ScoutGroup?            @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  startDate     DateTime               @db.Date
+  /// Several days when set (attendance is taken day by day, D101).
+  endDate       DateTime?              @db.Date
+  /// HH:MM or "".
+  startTime     String                 @default("")
+  endTime       String                 @default("")
+  location      String                 @default("")
+  description   String                 @default("")
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String                 @default("")
+  createdById   String?
+  createdAt     DateTime               @default(now())
+  updatedById   String?
+  updatedAt     DateTime               @updatedAt
+  units         ScoutingActivityUnit[]
+  attendance    AttendanceRecord[]
+  guests        ActivityGuest[]
+
+  @@index([startDate])
+  @@index([unitId, startDate])
+  @@index([groupId, startDate])
+}
+
+/// The units a troop activity concerns (none: participants are added by name).
+model ScoutingActivityUnit {
+  activityId  String
+  activity    ScoutingActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  unitId      String
+  unitKind    String           @default("unit") /// CHECK = 'unit'
+  unit        OrgNode          @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  createdById String?
+  createdAt   DateTime         @default(now())
+
+  @@id([activityId, unitId])
+  @@index([unitId])
+}
+
+/// A member's attendance on one day of an activity. One per member, activity and day among the rows not
+/// removed (partial unique index). The unit and group are the member's on that day, filled by the database.
+model AttendanceRecord {
+  id            String           @id @default(cuid())
+  activityId    String
+  activity      ScoutingActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  day           DateTime         @db.Date
+  memberId      String
+  member        Member           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  status        AttendanceStatus
+  unitId        String?
+  unitKind      String           @default("unit") /// CHECK = 'unit'
+  unit          OrgNode?         @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId       String?
+  group         ScoutGroup?      @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// Personal data (class P): never health details (D101).
+  note          String           @default("")
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedById   String?
+  updatedAt     DateTime         @updatedAt
+  removedAt     DateTime?
+  removedById   String?
+  removedReason String           @default("")
+
+  @@index([activityId, day])
+  @@index([memberId, day])
+  @@index([unitId, day])
+  @@index([groupId, day])
+}
+
+/// Someone attending before joining (D101): the name only.
+model ActivityGuest {
+  id            String           @id @default(cuid())
+  activityId    String
+  activity      ScoutingActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  day           DateTime         @db.Date
+  fullName      String
+  note          String           @default("")
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedById   String?
+  updatedAt     DateTime         @updatedAt
+  removedAt     DateTime?
+  removedById   String?
+  removedReason String           @default("")
+
+  @@index([activityId, day])
 }

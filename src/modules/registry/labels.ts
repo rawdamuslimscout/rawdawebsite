@@ -26,6 +26,10 @@ export const END_REASON_LABELS = {
 
 export const POSITION_LEVEL_LABELS = { GROUP: "المجموعة", UNIT: "الوحدة", TROOP: "الفوج" } as const;
 
+/** Activities and attendance (increment 7a, D99, D101). */
+export const ACTIVITY_LEVEL_LABELS = { TROOP: "نشاط للفوج", UNIT: "نشاط لوحدة", GROUP: "نشاط لمجموعة" } as const;
+export const ATTENDANCE_STATUS_LABELS = { PRESENT: "حاضر", LATE: "متأخّر", ABSENT: "غائب", EXCUSED: "بعذر" } as const;
+
 export const POSITION_CATEGORY_LABELS = { LEADERSHIP: "قيادية", ADMINISTRATIVE: "إدارية" } as const;
 
 export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج كلّه", UNIT: "وحدة", GROUP: "مجموعة" } as const;

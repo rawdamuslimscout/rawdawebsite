@@ -187,6 +187,24 @@ const MESSAGES = {
   DOCUMENT_RECORD_REMOVED: "أُزيل هذا السجلّ من الملف: لا تُرفع له وثيقة جديدة، وتبقى وثائقه السابقة للاطّلاع.",
   DOCUMENT_RECORD_CATEGORY: "لا تكون وثيقة السجلّ وثيقة هوية ولا وثيقة طبية، ولا تُرفع لحقل ملف وسجلّ معًا.",
   DRAFT_MISSING_CORE_FIELDS: "في الاستمارة حقول أساسية جديدة لا تحتويها هذه المسودّة: أضفها إليها من صفحة الاستمارة قبل نشرها.",
+
+  // Activities and attendance (increment 7a)
+  ACTIVITY_NOT_FOUND: "النشاط غير موجود.",
+  ACTIVITY_TYPE_NOT_FOUND: "نوع النشاط غير موجود.",
+  ATTENDANCE_NOT_FOUND: "بند الحضور غير موجود.",
+  GUEST_NOT_FOUND: "الضيف غير موجود في هذا النشاط.",
+  ACTIVITY_CANCELLED: "هذا النشاط ملغى: لا يُعدَّل ولا يُسجَّل فيه حضور.",
+  ACTIVITY_HAS_ATTENDANCE: "لا يُلغى نشاط سُجّل فيه حضور أو ضيوف. إن سُجّل خطأً، احذف بنوده أولًا.",
+  ACTIVITY_DAYS_RECORDED: "سُجّل حضور في أيام تقع خارج التواريخ الجديدة. صحّح التواريخ، أو احذف تلك البنود أولًا.",
+  ACTIVITY_UNITS_TROOP_ONLY: "تُحدَّد الوحدات المعنية لأنشطة الفوج فقط.",
+  ACTIVITY_UNIT_HAS_ATTENDANCE: "لهذه الوحدة حضور مسجّل في النشاط: لا تُزال منه.",
+  ACTIVITY_PLACE_REQUIRED: "اختر الوحدة (أو المجموعة) التي يخصّها النشاط.",
+  ATTENDANCE_DAY_OUTSIDE: "هذا اليوم ليس من أيام النشاط.",
+  ATTENDANCE_FUTURE: "لا يُسجَّل الحضور قبل يوم النشاط.",
+  ATTENDANCE_MEMBER_ENDED: "عضوية هذا الشخص منتهية: لا يُسجَّل له حضور جديد.",
+  ATTENDANCE_ALREADY_RECORDED: "سُجّل حضور هذا العضو في هذا اليوم للتوّ من قِبل شخص آخر. حدّث الصفحة.",
+  REMOVAL_REASON_REQUIRED: "اكتب سبب الحذف.",
+  CANCEL_REASON_REQUIRED: "اكتب سبب الإلغاء.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -286,6 +304,14 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   // The application checks the record first; the database refuses a record removed meanwhile.
   RF_DOCUMENT_RECORD: "DOCUMENT_RECORD_REMOVED",
   RF_RANK_STAGE: "RANK_STAGE_MISMATCH",
+  RF_ACTIVITY_CANCELLED: "ACTIVITY_CANCELLED",
+  RF_ACTIVITY_HAS_ATTENDANCE: "ACTIVITY_HAS_ATTENDANCE",
+  RF_ACTIVITY_DAYS_RECORDED: "ACTIVITY_DAYS_RECORDED",
+  RF_ACTIVITY_UNITS_TROOP_ONLY: "ACTIVITY_UNITS_TROOP_ONLY",
+  RF_ACTIVITY_UNIT_HAS_ATTENDANCE: "ACTIVITY_UNIT_HAS_ATTENDANCE",
+  RF_ATTENDANCE_DAY: "ATTENDANCE_DAY_OUTSIDE",
+  RF_ATTENDANCE_FUTURE: "ATTENDANCE_FUTURE",
+  RF_ATTENDANCE_MEMBER_ENDED: "ATTENDANCE_MEMBER_ENDED",
 };
 
 /**
@@ -316,6 +342,8 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   // Expression indexes on the name's key: Prisma names no column, so the model alone tells them apart.
   { model: "ScoutingCourseType", column: "", code: "LIST_NAME_TAKEN" }, // ScoutingCourseType_name_unique
   { model: "LeadershipStudyType", column: "", code: "LIST_NAME_TAKEN" }, // LeadershipStudyType_name_unique
+  { model: "AttendanceRecord", column: "memberId", code: "ATTENDANCE_ALREADY_RECORDED" }, // AttendanceRecord_one_per_day
+  { model: "ScoutingActivityType", column: "", code: "LIST_NAME_TAKEN" }, // ScoutingActivityType_label_unique
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
@@ -343,6 +371,13 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   LeadershipStudy_year: "SESSION_YEAR_MISMATCH",
   ScoutingCourseType_required: "INVALID_INPUT",
   LeadershipStudyType_required: "INVALID_INPUT",
+  ScoutingActivity_period: "END_BEFORE_START",
+  ScoutingActivity_times: "INVALID_INPUT",
+  ScoutingActivity_required: "INVALID_INPUT",
+  ScoutingActivity_level: "ACTIVITY_PLACE_REQUIRED",
+  AttendanceRecord_required: "REMOVAL_REASON_REQUIRED",
+  ActivityGuest_required: "INVALID_INPUT",
+  ScoutingActivityType_key_format: "INVALID_INPUT",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

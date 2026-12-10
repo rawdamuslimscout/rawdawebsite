@@ -185,13 +185,15 @@ export function MemberTabs({
   show,
 }: {
   memberId: string;
-  current: "record" | "scouting" | "profile" | "health" | "extra" | "documents" | "verification";
+  current: "record" | "scouting" | "attendance" | "profile" | "health" | "extra" | "documents" | "verification";
   show: { profile: boolean; health: boolean };
 }) {
   // The record and the scouting profile are general data: whoever opens the member reads both.
   const tabs = [
     { key: "record", label: "السجلّ", href: `/admin/members/${memberId}` },
     { key: "scouting", label: "الملف الكشفي", href: `/admin/members/${memberId}/scouting` },
+    // Attendance (increment 7a) is general data too.
+    { key: "attendance", label: "الحضور", href: `/admin/members/${memberId}/attendance` },
     ...(show.profile ? [{ key: "profile", label: "الملف الشخصي", href: `/admin/members/${memberId}/profile` }] : []),
     ...(show.health ? [{ key: "health", label: "الملف الصحي", href: `/admin/members/${memberId}/health` }] : []),
     { key: "extra", label: "معلومات إضافية", href: `/admin/members/${memberId}/extra` },

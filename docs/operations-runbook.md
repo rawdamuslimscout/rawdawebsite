@@ -1031,6 +1031,158 @@ The precheck passed and steps 3–4 passed, then `main` was deployed. Results:
 
 Step 6's smoke test is for the system administrator to do.
 
+### Applying increment 7a: activities and the attendance sheet
+
+One migration, `20261210220000_activities_attendance`, which adds:
+
+- 5 tables (`ScoutingActivityType`, `ScoutingActivity`, `ScoutingActivityUnit`,
+  `AttendanceRecord`, `ActivityGuest`, with RLS) and 2 enums;
+- 8 CHECKs, 2 unique indexes (one partial, one on the type's name), and 4 functions
+  (`rf_activity_guard`, `rf_activity_unit_guard`, `rf_attendance_row`,
+  `rf_activity_row_guard`);
+- 10 triggers, some reusing `rf_profile_row_guard`, `rf_fixed_columns_guard`,
+  `rf_shared_row_guard` and `rf_reference_key_guard`;
+- the 10 types of activity;
+- two shipped roles, أمين سرّ الوحدة (`unit_secretary`, UNIT) and أمين سرّ المجموعة
+  (`group_secretary`, GROUP), each with `activities.manage` and `attendance.record`.
+
+It also moves three permissions, with 8 audit entries (06 D100): the troop secretary
+gains `activities.manage`; the troop leader loses `activities.manage` and
+`attendance.record`; the group leader loses `attendance.record`. The three roles'
+descriptions are updated where they still read as shipped. Nothing is dropped or deleted.
+
+The running release (4e) keeps working on the new schema: it uses none of the new tables,
+and none of its screens uses the three permissions moved. Apply the migration first, then
+deploy right away, as before. No Cloudflare setting or environment variable changes.
+
+Only the system administrator can grant the two new roles, because of the no-escalation
+rule (04 §5).
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot, into
+   `../rawda-backups/2026-12-11-before-activities`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261210180000_stage_ranks_and_course_lists`, and no
+     migration is unfinished;
+   - none of 7a's tables, functions, enums or roles exists yet;
+   - the troop leader holds `activities.manage` and `attendance.record`, the group leader
+     `attendance.record`, the troop secretary neither (what the migration moves);
+   - the functions it relies on are present (`gen_random_uuid`, `rf_list_name_key` and
+     the four guards).
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration. Set **both** variables (see 5a's note).
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every existing table's contents match the backup on their existing columns, except:
+     `Role` (+2; the three descriptions), `RolePermission` (+5, −3), `AuditLog` (+8) and
+     `_prisma_migrations` (+1);
+   - 10 types; the two new roles with their scopes; the activity permissions as above;
+   - 8 CHECKs and 2 unique indexes of 7a, 10 triggers on its tables;
+   - 94 tables, RLS on every one;
+   - 95 `rf_*` triggers;
+   - every `rf_*` function with a fixed `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed in as the system administrator:
+   - **الأنشطة والحضور** opens from the menu;
+   - give an account the unit secretary role for one unit (**الحسابات**);
+   - signed in as that account, create the unit's weekly meeting for a day that has come,
+     and mark attendance on its page;
+   - the member's «الحضور» tab shows the day;
+   - the public pages answer 200.
+
+If step 3 refuses, nothing was applied, since the migration runs in one transaction. Mark
+it rolled back with
+`DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate resolve --rolled-back 20261210220000_activities_attendance`,
+fix the cause, then run step 3 again. The 4e release keeps running meanwhile.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. 4e's code ignores the new
+  tables; the three permissions stay moved, and nothing in 4e uses them.
+- **Database:** the steps are in the migration's header. They run in one transaction:
+  - drop the 5 tables, the 4 functions and the 2 enums;
+  - give back the permissions the migration's audit entries say it removed, and take away
+    those they say it added;
+  - delete the two new roles, with `rf_role_guard` disabled for that one statement;
+  - put back the three descriptions;
+  - delete the `_prisma_migrations` row.
+
+  The audit entries stay: the log is append-only. Roll the code back first. The
+  rehearsed script refuses, with «roll forward instead», once something would be lost: an
+  activity (even a cancelled one), a grant of a new role (even a revoked one), or a type
+  added or changed.
+
+**Rehearsal, 2026-12-10.** The copy was a local restore of the 2026-12-06 backup, brought
+to production's current state (every migration up to 4e). Through 4e's services, it then
+got a unit with a group, three members, and grants of the three roles the migration
+changes (troop leader, troop secretary, group leader).
+
+Applying the migration added the 10 types and the two roles, and moved the three
+permissions with 8 audit entries. Every other existing table was identical, apart from
+`Role` (10 → 12), `RolePermission` (105 → 107) and `AuditLog` (+8). It gave 94 tables,
+all with RLS, and the 4 functions pinned.
+
+The rollback returned the schema to its state before, line for line (columns,
+constraints, indexes, triggers, function sources and settings, enums, RLS, migration
+rows). It returned the data too, except the 8 audit entries, which stay, and it left
+`rf_role_guard` enabled. Re-applying gave the first apply's schema again.
+
+The new code on that copy:
+- the troop leader could no longer grant the unit secretary role, and the system
+  administrator could;
+- the troop leader could no longer create an activity, nor the group leader mark
+  attendance; both still read;
+- the troop secretary created a troop activity;
+- the unit secretary created the weekly meeting and marked its three members, each row
+  stored with the unit;
+- the group secretary corrected a member of their group;
+- the group leader read only their group's lines.
+
+A rollback attempted after a new role was granted was refused, as was one once
+activities existed. Each changed nothing. The copy was deleted afterwards.
+
+Separately, the built app ran locally on sample data, signed in as two unit secretaries,
+a group secretary, the troop secretary, a unit leader, a viewer and a member without
+roles:
+
+- the menu, the list and «نشاط جديد», offering each user only their places;
+- the weekly meeting taking the unit's meeting place and the type's name;
+- the sheet, «الكلّ حاضر» and corrections, each secretary marking only their members;
+- the unit leader reading the notes and the viewer not;
+- another unit's secretary, and the member without roles, sent to the no-access page;
+- the troop outing's members listed apart, guests, and a removed row shown with its
+  reason;
+- a camp's days, with tomorrow refused;
+- cancelling refused once attendance existed, and final otherwise;
+- the member's «الحضور» tab;
+- the types, with duplicates refused and a withdrawn type no longer offered;
+- the audit log naming no guest and no note.
+
+**Done on production, 2026-12-11.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-11-before-activities` (89 tables). The
+precheck passed:
+- the last migration was 4e's, none unfinished, and nothing of 7a present;
+- the troop leader held `activities.manage` and `attendance.record`, the group leader
+  `attendance.record`, the troop secretary neither;
+- the three descriptions were as shipped;
+- one active troop leader grant.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot on their existing columns,
+  apart from `AuditLog` (+8), `Role` (10 → 12; the three descriptions), `RolePermission`
+  (105 → 107: +5, −3) and `_prisma_migrations` (+1);
+- 10 types, no activity yet;
+- the two new roles; `activities.manage` held by the three secretaries and
+  `attendance.record` by the unit and group secretaries only;
+- 8 CHECKs, 2 unique indexes and 10 triggers of 7a;
+- 94 tables, RLS on every one;
+- 95 `rf_*` triggers;
+- every `rf_*` function with a fixed `search_path`.
+
+Step 6's smoke test is for the system administrator to do: only they can grant the new
+roles.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
