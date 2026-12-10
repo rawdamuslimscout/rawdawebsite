@@ -1006,6 +1006,31 @@ the troop secretary, a unit leader, a viewer and a member without roles:
 - the year rules, the rank stage rules, a withdrawn entry, and the studies by track;
 - the audit log naming fields, never values.
 
+**Done on production, 2026-12-10.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-10-before-course-lists`. Production then
+held:
+
+- no course and no study;
+- one rank record, of the combined rank «كا / عريف أول / رائد أكبر», with no stage and no
+  document;
+- the six combined ranks, all active.
+
+The precheck passed and steps 3–4 passed, then `main` was deployed. Results:
+
+- no drift;
+- every existing table's contents identical to the snapshot on their existing columns,
+  apart from `Rank` (6 → 24; the six earlier rows changed only in `isActive`, now false)
+  and `_prisma_migrations` (+1);
+- the rank record unchanged, its rank now inactive (06 D94);
+- 18 active ranks with a stage (6 per stage), and the lists empty;
+- the 5 columns (`Rank.stageId` nullable; `typeId` and `year` required), the CHECKs, the
+  indexes and the triggers in place;
+- 89 tables, RLS on every one;
+- 85 `rf_*` triggers;
+- every `rf_*` function with a fixed `search_path`.
+
+Step 6's smoke test is for the system administrator to do.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

@@ -217,8 +217,8 @@ the app against the stand-in S3 server; rehearsed on a local restore of the prod
 backup, rollback and re-apply included: every existing row unchanged. Decisions D85–D92
 in [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
 
-**Registry increment 4e, ranks by stage and the lists of courses and studies (built; not
-yet on production):** migration `20261210180000_stage_ranks_and_course_lists` (2 new
+**Registry increment 4e, ranks by stage and the lists of courses and studies (built;
+live on production since 2026-12-10):** migration `20261210180000_stage_ranks_and_course_lists` (2 new
 tables, 5 new columns, 2 indexes, 2 CHECKs, 4 functions, 18 new ranks, the six combined
 ranks of 4b deactivated; nothing dropped or deleted). Each rank is its own entry of one
 stage (the cubs' جرموز to أكيلا, the scouts' كشاف to قائد, the rovers' جوال to شيخ عشيرة),
