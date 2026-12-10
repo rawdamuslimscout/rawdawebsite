@@ -21,6 +21,7 @@ type StartInput = {
   expiresOn: string;
   replacesId: string | null;
   fieldKey: string | null;
+  record: { kind: string; id: string } | null;
   fileName: string;
   mimeType: string;
   sizeBytes: number;

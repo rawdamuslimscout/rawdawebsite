@@ -791,6 +791,82 @@ configuration still version 1, published, no draft open. Step 5's smoke test and
 (the draft that brings the identity PDF into force) are for the system administrator to
 do.
 
+### Applying increment 5c: documents of the scouting records and of appointments
+
+One migration, `20261210120000_record_documents`: 1 enum (`DocumentRecordKind`), 2
+nullable columns on `MemberDocument` and 2 on `DocumentUpload` (`recordKind`,
+`recordId`), 1 index, 2 CHECKs, 2 helper functions (`rf_record_section`,
+`rf_document_record_open`), and 3 guard functions (`rf_member_document_guard`,
+`rf_document_upload_guard`, `rf_section_review_guard`) replaced by the same functions
+with added rules. **No row changes**, nothing is deleted; existing documents link no
+record. Nothing for the form administrator to do afterwards: a record's documents are
+required for nothing (06 D89).
+
+The running release (5b) keeps working on the new schema: it never reads the new
+columns and never sends a record. **The new release reads them**, so **apply the
+migration first, then deploy right away**, as before. If the old release replaces a
+record's document in between (only possible once the new one has uploaded one), the
+database refuses it and the uploader tries again. No Cloudflare setting or environment
+variable changes.
+
+1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot.
+2. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`
+   applies only this migration. **Both** variables (see 5a's note).
+3. Check: `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+   prints nothing and exits 0; no document and no upload links a record; the three
+   guard functions call `rf_document_record_open`; RLS still on every table; every
+   `rf_*` function with a fixed `search_path`; every existing table's contents identical
+   to the backup on their existing columns.
+4. Merge to `main` (Vercel deploys it).
+5. Smoke test, signed in: a member's page, **الملف الكشفي** and **الوثائق** open; on a
+   member with a record or an appointment, its «إرفاق وثيقة» link opens الوثائق on it,
+   with the upload form open. The public pages answer 200.
+
+Rollback:
+
+- **Code only:** Vercel → promote the previous deployment. 5b's code ignores the new
+  columns: a record's documents show as ordinary documents of their category, and the
+  database keeps 5c's rules (replacing one keeps its record; a section still waits for
+  its records' pending documents, which 5b's code shows as its usual refusal).
+- **Database:** the steps are in the migration's header (in one transaction: the 3
+  guard functions as `20261209210100` left them, re-pinned; the 4 columns, with their
+  CHECKs and index; the 2 helpers and the type; the `_prisma_migrations` row). Roll the
+  code back first. The rehearsed script refuses once a document or an upload links a
+  record («record documents exist: roll forward instead»): from then on, fix forward.
+
+Rehearsal, 2026-12-10, on a local restore of the 2026-12-06 backup brought to
+production's current state (every migration up to increment 5b), with, inserted first
+through 5b's database rules, 5b's rehearsal data (three members, six documents, three
+uploads), one record of each of the eight scouting kinds and a removed rank, and an
+appointment. Applying the migration gave no drift; every existing table identical on its
+existing columns, apart from `_prisma_migrations`; the schema changed by exactly the
+columns, CHECKs, index, functions and type above. The rollback, generated from the
+migration's header, returned the copy exactly to its state before: every table
+identical, and the schema (columns, constraints, indexes, triggers, function sources and
+settings, enums, RLS, migration rows) identical line for line. Re-applying gave the
+first apply's result again: 87 tables, RLS on every one, 76 `rf_*` triggers, every
+`rf_*` function with a fixed `search_path`. Through the new code on that copy, with an
+in-memory stand-in for R2, and a registry officer and a troop secretary created by the
+existing administrator: the documents page showed the existing documents with no record
+and offered the eight open records and the appointment (not the removed rank); a rank
+certificate and an appointment letter were uploaded and linked; the removed rank, an
+identity bundle for a record and another member's record were refused; a certificate
+inserted as 5b's code would linked nothing, and replacing the rank's certificate that
+way was refused by the database; الملف الكشفي and the member page showed both states;
+the secretary's verification of the scouting section was refused while the rank's
+certificate awaited review and accepted once it was verified (the appointment letter,
+still pending, blocked nothing); the audit log named records and sections, never a file
+name. A rollback attempted then was refused and changed nothing. The copy was deleted
+afterwards. Separately, the built app ran locally on sample data against the stand-in S3
+server: each record's state and link on الملف الكشفي and the member page (none for a
+reader of general data only, the link without upload for the unit administrator, who
+writes no record), the documents page opened from a rank with the form open on it,
+uploads for a rank, a wood badge and an appointment, refusals (the unit administrator,
+an identity bundle, another member's record, a replacement naming another record, a
+removed record), the verification gate on both sections, a removed record's document
+still shown and withdrawn, and the audit log naming records and sections, never a file
+name.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

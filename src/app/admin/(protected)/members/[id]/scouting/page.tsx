@@ -13,6 +13,8 @@ import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { Check, DateInput, Entry, EnumSelect, NotesInput, OptionSelect, TextField, type Option } from "../../../_registry/profile-fields";
 import { CustomFieldsBlock } from "../../../_registry/custom-fields-block";
+import { RecordDocuments } from "../../../_registry/record-documents";
+import type { RecordKind } from "@/modules/registry/document-rules";
 import {
   courseFacts,
   degreeFacts,
@@ -96,13 +98,20 @@ const sharedLabel = (o: { name: string; location: string | null; startDate: Date
  * whoever opens the member reads it; the forms appear only to those who may
  * change it (dates, previous troop, languages and hobbies: members.write; the
  * records: records.write). The current unit, stage and appointments are shown
- * from the record page, where they are managed.
+ * from the record page, where they are managed. Each record shows the state of
+ * its documents to readers of their class (increment 5c), with the way to
+ * them on the documents page.
  */
 export default async function MemberScoutingPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, placement, sections: s, options, can, custom } = await load(() => getMemberScoutingScreen(actor, id));
+  const { member, placement, sections: s, options, can, custom, documents } = await load(() => getMemberScoutingScreen(actor, id));
   const m = member.id;
+  /** A record's documents, for readers of their class; a removed record takes no new one. */
+  const docs: DocsOf = (kind, r) =>
+    can.viewDocuments ? (
+      <RecordDocuments memberId={m} kind={kind} id={r.id} documents={documents[`${kind}:${r.id}`]} canUpload={can.uploadRecordDocuments && !r.removed} />
+    ) : null;
   const leadershipAppointments = placement.appointments.filter((a) => a.category === "LEADERSHIP");
   const adminAppointments = placement.appointments.filter((a) => a.category === "ADMINISTRATIVE");
   const commissionStudies = s.studies.filter((x) => x.study.track !== "FEDERATION");
@@ -180,6 +189,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               badge={r.id === s.latestRankId ? <Badge tone="green">الرتبة الأخيرة</Badge> : null}
               facts={rankFacts(r)}
               removed={r.removed}
+              documents={docs("RANK", r)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateRankAction.bind(null, r.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -211,6 +221,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               title={d.degreeType.labelAr}
               facts={degreeFacts(d)}
               removed={d.removed}
+              documents={docs("DEGREE", d)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateDegreeAction.bind(null, d.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -243,6 +254,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               badge={p.completion === "COMPLETED" ? <Badge tone="green">{COMPLETION_LABELS.COMPLETED}</Badge> : null}
               facts={courseFacts(p)}
               removed={p.removed}
+              documents={docs("COURSE", p)}
               edit={
                 can.editRecords && (
                   <div className="space-y-4">
@@ -292,6 +304,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               title={t.title}
               facts={taskFacts(t)}
               removed={t.removed}
+              documents={docs("TASK", t)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateTaskAction.bind(null, t.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -329,6 +342,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               badge={l.isCurrent ? <Badge tone="green">حالية</Badge> : <Badge tone="gray">سابقة</Badge>}
               facts={leadershipFacts(l)}
               removed={l.removed}
+              documents={docs("LEADERSHIP_BODY", l)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateLeadershipAction.bind(null, l.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -357,6 +371,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         studies={options.studies.filter((x) => x.track !== "FEDERATION")}
         memberId={m}
         can={can}
+        docs={docs}
       />
       <StudySection
         title="دراسات اتحاد كشاف لبنان"
@@ -366,6 +381,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         studies={options.studies.filter((x) => x.track === "FEDERATION")}
         memberId={m}
         can={can}
+        docs={docs}
       />
 
       <Section title="الشارات الخشبية" description="بند لكلّ شارة يحملها العضو. «لا أملك» يعني ألّا يُسجَّل شيء.">
@@ -376,6 +392,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               title={w.level.labelAr}
               facts={woodBadgeFacts(w)}
               removed={w.removed}
+              documents={docs("WOOD_BADGE", w)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateWoodBadgeAction.bind(null, w.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -408,6 +425,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
               facts={externalPositionFacts(e)}
               removed={e.removed}
+              documents={docs("EXTERNAL_POSITION", e)}
               edit={
                 can.editRecords && (
                   <ActionForm action={updateExternalPositionAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -584,7 +602,7 @@ function ParticipationFields({ p }: { p?: { completion: keyof typeof COMPLETION_
       <Field label="الإنجاز">
         <EnumSelect name="completion" labels={COMPLETION_LABELS} value={p?.completion ?? "UNKNOWN"} empty={null} />
       </Field>
-      <TextField name="certificateRef" label="رقم الشهادة / مرجعها" value={p?.certificateRef} hint="صورة الشهادة تُرفع مع المستندات لاحقًا." />
+      <TextField name="certificateRef" label="رقم الشهادة / مرجعها" value={p?.certificateRef} hint="صورة الشهادة تُرفع من صفحة الوثائق، مربوطة بهذا البند." />
       <NotesInput value={p?.notes} />
     </FieldGrid>
   );
@@ -648,6 +666,7 @@ function StudyFields({
 }
 
 type StudyRow = Awaited<ReturnType<typeof getMemberScoutingScreen>>["sections"]["studies"][number];
+type DocsOf = (kind: RecordKind, row: { id: string; removed: unknown }) => React.ReactNode;
 type StudyOption = Awaited<ReturnType<typeof getMemberScoutingScreen>>["options"]["studies"][number];
 
 function StudySection({
@@ -658,6 +677,7 @@ function StudySection({
   studies,
   memberId: m,
   can,
+  docs,
 }: {
   title: string;
   description: string;
@@ -666,6 +686,7 @@ function StudySection({
   studies: StudyOption[];
   memberId: string;
   can: { editRecords: boolean; editShared: boolean; removeEntries: boolean };
+  docs: DocsOf;
 }) {
   return (
     <Section title={title} description={description}>
@@ -677,6 +698,7 @@ function StudySection({
             badge={p.completion === "COMPLETED" ? <Badge tone="green">{COMPLETION_LABELS.COMPLETED}</Badge> : null}
             facts={studyFacts(p)}
             removed={p.removed}
+            documents={docs("STUDY", p)}
             edit={
               can.editRecords && (
                 <div className="space-y-4">

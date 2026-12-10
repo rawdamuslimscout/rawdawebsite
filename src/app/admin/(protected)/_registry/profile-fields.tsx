@@ -85,6 +85,7 @@ export function Entry({
   badge,
   facts,
   removed,
+  documents,
   edit,
   remove,
 }: {
@@ -92,6 +93,8 @@ export function Entry({
   badge?: React.ReactNode;
   facts: { label: string; value: React.ReactNode }[];
   removed: { at: Date; by: string | null; reason: string } | null;
+  /** The entry's documents (increment 5c), when the reader may see them; also on a removed entry. */
+  documents?: React.ReactNode;
   edit?: React.ReactNode;
   remove?: React.ReactNode;
 }) {
@@ -102,6 +105,7 @@ export function Entry({
         {badge}
       </div>
       <Facts items={facts} />
+      {documents && <div className="mt-3">{documents}</div>}
       {removed && <RemovedNote removed={removed} />}
       {!removed && (edit || remove) && (
         <div className="mt-4 flex flex-wrap items-start gap-3">

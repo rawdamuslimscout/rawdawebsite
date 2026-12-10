@@ -15,14 +15,21 @@ import {
   HEALTH_RETENTION_YEARS,
   IDENTITY_FIELD_KEY,
   MAX_DOCUMENT_BYTES,
+  RECORD_DEFAULT_CATEGORY,
+  RECORD_DOCUMENT_CATEGORIES,
+  RECORD_KINDS,
+  RECORD_SECTION,
   classesOf,
   isDocumentMimeType,
+  recordRef,
   type DocumentClass,
   type DocumentMimeType,
+  type RecordKind,
 } from "./document-rules";
 import { documentStore, ObjectTooLargeError } from "./document-store";
 import { fail, RegistryError } from "./errors";
 import { memberTarget } from "./placement";
+import { changeableRecords, findMemberRecord, loadMemberRecords, mayChangeRecord } from "./record-documents";
 
 /**
  * Member documents (increment 5a; 02 §7, questions 10 and 16). The bytes are
@@ -44,6 +51,14 @@ import { memberTarget } from "./placement";
  * rules apply to it as well (they only narrow), and uploading or
  * withdrawing it is an edit of the field's section. The link to the field
  * never changes, and a newer scan keeps it (database, 20261209210100).
+ *
+ * Increment 5c: a document may instead support a record of the member (a
+ * rank, degree, course, study, wood badge, leadership body membership,
+ * external position, task, or an appointment; record-documents.ts). Changing
+ * it then also needs the record's own write permission, a removed record
+ * takes no new document, and uploading or withdrawing it is an edit of the
+ * record's section (appointments: none). The link never changes, and a newer
+ * scan keeps it (database, 20261210120000).
  */
 
 const RANK: Record<Sensitivity, number> = { GENERAL: 0, PERSONAL: 1, RESTRICTED: 2, HEALTH: 3 };
@@ -68,6 +83,8 @@ const startSchema = z.object({
   replacesId: idSchema.nullable().optional(),
   /** The file field it is for (its key), when uploaded for one. */
   fieldKey: z.string().trim().max(80).nullable().optional(),
+  /** The record it supports, when uploaded for one (a newer scan keeps its predecessor's). */
+  record: z.object({ kind: z.enum(RECORD_KINDS), id: idSchema }).nullable().optional(),
   fileName: z.string().max(1000),
   mimeType: z.string().max(100),
   sizeBytes: z.number().int(),
@@ -147,6 +164,20 @@ async function fieldOf(db: Tx, fieldId: string | null) {
   return { field: f?.key, section: f?.section.key };
 }
 
+/** The record's kind, id and section, for the audit entry (the section's last editor follows from it; appointments have none). */
+function recordMeta(kind: string | null, id: string | null) {
+  if (!kind || !id) return {};
+  return { record: kind, entry: id, section: RECORD_SECTION[kind as RecordKind] ?? undefined };
+}
+
+/** A document's record, checked for a change of its documents: it must be the member's, and the reader must be allowed to change it. */
+async function recordForChange(db: Tx, grants: Grants, memberId: string, kind: string, id: string | null) {
+  const record = id ? await findMemberRecord(db, memberId, kind as RecordKind, id) : null;
+  if (!record) fail("DOCUMENT_RECORD_NOT_FOUND");
+  if (!(await mayChangeRecord(db, grants, record))) fail("FORBIDDEN");
+  return record;
+}
+
 /** The latest end of the membership, when the member's membership is ENDED. */
 async function membershipEndedOn(db: Tx, memberId: string, status: string): Promise<Date | null> {
   if (status !== "ENDED") return null;
@@ -191,6 +222,15 @@ export async function startDocumentUpload(actor: Actor, input: unknown) {
     if (prev && (!(await permits(tx, grants, data.memberId, CLASS_READ[prev.sensitivity])) || !gate.view(prev.fieldId))) fail("DOCUMENT_NOT_FOUND");
     if (prev && prev.category !== data.category) fail("DOCUMENT_REPLACE_INVALID");
 
+    // Its record: the one chosen, or the replaced document's (a newer scan keeps it).
+    if (prev && data.record && (prev.recordKind !== data.record.kind || prev.recordId !== data.record.id)) fail("DOCUMENT_REPLACE_INVALID");
+    const recordKey = data.record ?? (prev?.recordKind ? { kind: prev.recordKind, id: prev.recordId } : null);
+    if (recordKey && (data.fieldKey || !RECORD_DOCUMENT_CATEGORIES.includes(data.category as (typeof RECORD_DOCUMENT_CATEGORIES)[number]))) {
+      fail("DOCUMENT_RECORD_CATEGORY");
+    }
+    const record = recordKey ? await recordForChange(tx, grants, data.memberId, recordKey.kind, recordKey.id) : null;
+    if (record?.removed) fail("DOCUMENT_RECORD_REMOVED");
+
     // Its file field: the one chosen, the replaced document's, or the identity PDF for an identity bundle.
     const where = data.fieldKey
       ? { key: data.fieldKey }
@@ -233,6 +273,8 @@ export async function startDocumentUpload(actor: Actor, input: unknown) {
         expiresOn,
         replacesId: data.replacesId ?? null,
         fieldId: definition?.id ?? null,
+        recordKind: record?.kind ?? null,
+        recordId: record?.id ?? null,
         originalName: safeDocumentName(data.fileName),
         mimeType: data.mimeType,
         sizeBytes: data.sizeBytes,
@@ -261,6 +303,7 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
     if (u.expiresAt.getTime() < Date.now()) fail("UPLOAD_EXPIRED");
     const grants = await requireAll(db, actor, memberId, "documents.upload", CLASS_WRITE[u.sensitivity]);
     if (u.fieldId && !(await documentFieldGate(db, grants, memberId)).edit(u.fieldId)) fail("FORBIDDEN");
+    if (u.recordKind && (await recordForChange(db, grants, memberId, u.recordKind, u.recordId)).removed) fail("DOCUMENT_RECORD_REMOVED");
     return u;
   });
   const store = documentStore();
@@ -302,6 +345,8 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
     const doc = await inTransaction(async (tx) => {
       const grants = await requireAll(tx, actor, memberId, "documents.upload", CLASS_WRITE[upload.sensitivity]);
       if (upload.fieldId && !(await documentFieldGate(tx, grants, memberId)).edit(upload.fieldId)) fail("FORBIDDEN");
+      // The database refuses a removed record too (a removal may happen while the file travels).
+      if (upload.recordKind && (await recordForChange(tx, grants, memberId, upload.recordKind, upload.recordId)).removed) fail("DOCUMENT_RECORD_REMOVED");
       const created = await tx.memberDocument.create({
         data: {
           memberId,
@@ -318,12 +363,14 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
           uploadedById: actor.userId,
           replacesId: upload.replacesId,
           fieldId: upload.fieldId,
+          recordKind: upload.recordKind,
+          recordId: upload.recordId,
         },
-        select: { id: true, category: true, sensitivity: true, replacesId: true, fieldId: true },
+        select: { id: true, category: true, sensitivity: true, replacesId: true, fieldId: true, recordKind: true, recordId: true },
       });
       const used = await tx.documentUpload.updateMany({ where: { id: upload.id, documentId: null }, data: { documentId: created.id } });
       if (used.count !== 1) fail("UPLOAD_USED");
-      // For a file field: an edit of its section (its last editor; a verified section reopens).
+      // For a file field or a record: an edit of its section (its last editor; a verified section reopens).
       await auditTx(tx, actor, "member.document.upload", { resource: "member", id: memberId }, {
         document: created.id,
         category: created.category,
@@ -331,6 +378,7 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
         replaces: created.replacesId ?? undefined,
         sizeBytes: upload.sizeBytes,
         ...(await fieldOf(tx, created.fieldId)),
+        ...recordMeta(created.recordKind, created.recordId),
       });
       return created;
     });
@@ -416,6 +464,10 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
     const userIds = [...new Set(rows.flatMap((r) => [r.uploadedById, r.reviewedById, r.withdrawnById, r.purgedById].filter((u): u is string => !!u)))];
     const names = new Map((await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
     const today = isoDay(new Date());
+    // The member's records (removed ones too: their documents still need a name), and those whose documents the reader may change.
+    const records = await loadMemberRecords(tx, id);
+    const recordByRef = new Map(records.map((r) => [r.ref, r]));
+    const changeable = upload ? await changeableRecords(tx, grants, records) : new Set<string>();
 
     const documents = rows.map((r) => {
       const state = r.purgedAt
@@ -425,13 +477,16 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
         : liveReplacements.has(r.id)
           ? ("replaced" as const)
           : ("current" as const);
-      const canWrite = upload && writes[r.sensitivity as DocumentClass] && gate.edit(r.fieldId);
+      const record = r.recordKind && r.recordId ? (recordByRef.get(recordRef(r.recordKind, r.recordId)) ?? null) : null;
+      const canWrite = upload && writes[r.sensitivity as DocumentClass] && gate.edit(r.fieldId) && (!record || changeable.has(record.ref));
       const field = gate.field(r.fieldId);
       return {
         id: r.id,
         category: r.category,
         /** The file field it was uploaded for, as the configuration in force names it, and the least class of a newer scan. */
         field: field ? { key: field.key, label: field.labelAr, least: highest(CATEGORY_FLOOR[r.category], field.sensitivity) as DocumentClass } : null,
+        /** The record it supports (a removed record takes no newer scan). */
+        record: record ? { ref: record.ref, kind: record.kind, label: record.label, removed: record.removed, ended: record.ended } : null,
         sensitivity: r.sensitivity as DocumentClass,
         title: r.title,
         originalName: r.originalName,
@@ -456,7 +511,7 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
           open: !r.purgedAt,
           review: verify && !r.purgedAt && r.reviewStatus === "PENDING" && r.uploadedById !== actor.userId,
           reviewBlocked: verify && !r.purgedAt && r.reviewStatus === "PENDING" && r.uploadedById === actor.userId ? ("FOUR_EYES" as const) : null,
-          replace: canWrite && state === "current",
+          replace: canWrite && state === "current" && !record?.removed,
           withdraw: canWrite && !r.purgedAt && r.reviewStatus !== "VERIFIED",
         },
       };
@@ -479,13 +534,22 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
     const uploadCategories = DOCUMENT_CATEGORIES.filter(
       (cat) => !(identityInForce && cat === "IDENTITY_BUNDLE") && classesOf(cat).some((c) => uploadClasses.includes(c)),
     );
+    // The records the reader may add a document to (not removed), with the category the form proposes.
+    const uploadRecords = uploadClasses.length
+      ? records
+          .filter((r) => !r.removed && changeable.has(r.ref))
+          .map((r) => ({ ref: r.ref, kind: r.kind, label: r.label, ended: r.ended, defaultCategory: RECORD_DEFAULT_CATEGORY[r.kind] }))
+      : [];
     return {
       member: head,
       documents,
       can: {
-        upload: uploadCategories.length > 0 || uploadFields.length > 0,
+        upload: uploadCategories.length > 0 || uploadFields.length > 0 || uploadRecords.length > 0,
         uploadCategories,
         uploadFields,
+        uploadRecords,
+        /** The categories a record's document may have (never identity nor medical). */
+        recordCategories: RECORD_DOCUMENT_CATEGORIES.filter((cat) => classesOf(cat).some((c) => uploadClasses.includes(c))),
         uploadClasses,
         viewProfile: readP || readR,
         viewHealth: readH,
@@ -544,6 +608,8 @@ export async function withdrawDocument(actor: Actor, input: unknown) {
     const gate = doc.fieldId ? await documentFieldGate(tx, grants, data.memberId) : null;
     if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity])) || (gate && !gate.view(doc.fieldId))) fail("DOCUMENT_NOT_FOUND");
     if (!(await permits(tx, grants, data.memberId, "documents.upload", CLASS_WRITE[doc.sensitivity])) || (gate && !gate.edit(doc.fieldId))) fail("FORBIDDEN");
+    // A removed record's documents may still be withdrawn.
+    if (doc.recordKind) await recordForChange(tx, grants, data.memberId, doc.recordKind, doc.recordId);
     if (doc.purgedAt) fail("DOCUMENT_PURGED");
     if (doc.reviewStatus === "VERIFIED") fail("DOCUMENT_VERIFIED_KEPT");
     const now = new Date();
@@ -563,6 +629,7 @@ export async function withdrawDocument(actor: Actor, input: unknown) {
       category: doc.category,
       sensitivity: doc.sensitivity,
       ...(await fieldOf(tx, doc.fieldId)),
+      ...recordMeta(doc.recordKind, doc.recordId),
     });
     await documentStore().remove(doc.storageKey);
   });

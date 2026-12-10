@@ -9,11 +9,14 @@ import {
   CATEGORY_FLOOR,
   DOCUMENT_TYPES,
   MAX_DOCUMENT_BYTES,
+  RECORD_KIND_LABEL,
   classRank,
   classesOf,
   isDocumentMimeType,
+  parseRecordRef,
   type DocumentCategoryKey,
   type DocumentClass,
+  type RecordKind,
 } from "@/modules/registry/document-rules";
 import type { ActionResult } from "./types";
 import { buttonClass } from "./buttons";
@@ -33,6 +36,7 @@ export type StartUpload = (input: {
   expiresOn: string;
   replacesId: string | null;
   fieldKey: string | null;
+  record: { kind: RecordKind; id: string } | null;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
@@ -40,6 +44,8 @@ export type StartUpload = (input: {
 
 /** A file field of the form the reader may upload to (increment 5b), with the least class of its documents. */
 export type UploadField = { key: string; label: string; section: string; category: DocumentCategoryKey; least: DocumentClass };
+/** A record of the member the reader may add a document to (increment 5c), with the category proposed for it. */
+export type UploadRecord = { ref: string; kind: RecordKind; label: string; ended: boolean; defaultCategory: DocumentCategoryKey };
 export type FinishUpload = (uploadId: string) => Promise<ActionResult<{ documentId: string }>>;
 
 /** Sends the file straight to storage with the signed URL (XHR, for the progress bar). */
@@ -63,8 +69,10 @@ function putFile(url: string, headers: Record<string, string>, file: File, onPro
  * returns a 5-minute signed URL; the browser sends the file straight to the
  * private bucket (never through the site, never public); the server then
  * checks the bytes and records the document. Every check here is repeated on
- * the server. A document is either for a file field of the form (its
- * category and least class come from the field) or of another category.
+ * the server. A document is for a file field of the form (its category and
+ * least class come from the field), for a record of the member (a rank, a
+ * course, an appointment…, with a category the uploader picks), or of another
+ * category.
  */
 export function DocumentUploadForm({
   start,
@@ -72,6 +80,9 @@ export function DocumentUploadForm({
   categories,
   fields = [],
   initialField,
+  records = [],
+  recordCategories = [],
+  initialRecord,
   classes,
   replaces,
 }: {
@@ -81,25 +92,45 @@ export function DocumentUploadForm({
   fields?: UploadField[];
   /** The field chosen when the page was opened from it (?field=). */
   initialField?: string | null;
+  records?: UploadRecord[];
+  /** The categories a record's document may have. */
+  recordCategories?: DocumentCategoryKey[];
+  /** The record chosen when the page was opened from it (?record=KIND:id). */
+  initialRecord?: string | null;
   classes: DocumentClass[];
-  /** Replacing a document: its category and field are kept, its class can only go up. */
-  replaces?: { id: string; category: DocumentCategoryKey; sensitivity: DocumentClass; fieldLabel: string | null };
+  /** Replacing a document: its category, field and record are kept, its class can only go up. */
+  replaces?: { id: string; category: DocumentCategoryKey; sensitivity: DocumentClass; fieldLabel: string | null; recordLabel?: string | null };
 }) {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  // "field:<key>" or "category:<category>".
+  // "field:<key>", "record:<KIND:id>" or "category:<category>".
   const [choice, setChoice] = useState<string>(() =>
     replaces
       ? `category:${replaces.category}`
-      : initialField && fields.some((f) => f.key === initialField)
-        ? `field:${initialField}`
-        : fields[0]
-          ? `field:${fields[0].key}`
-          : `category:${categories[0]}`,
+      : initialRecord && records.some((r) => r.ref === initialRecord)
+        ? `record:${initialRecord}`
+        : initialField && fields.some((f) => f.key === initialField)
+          ? `field:${initialField}`
+          : fields[0]
+            ? `field:${fields[0].key}`
+            : categories[0]
+              ? `category:${categories[0]}`
+              : `record:${records[0]?.ref}`,
   );
   const field = choice.startsWith("field:") ? (fields.find((f) => `field:${f.key}` === choice) ?? null) : null;
-  const category: DocumentCategoryKey = replaces?.category ?? field?.category ?? (choice.slice("category:".length) as DocumentCategoryKey);
+  const record = choice.startsWith("record:") ? (records.find((r) => `record:${r.ref}` === choice) ?? null) : null;
+  // A record's document: the category proposed for its kind unless the uploader picks another.
+  const [recordCategory, setRecordCategory] = useState<DocumentCategoryKey | "">("");
+  const recordDefault = record && recordCategories.includes(record.defaultCategory) ? record.defaultCategory : recordCategories[0];
+  const category: DocumentCategoryKey =
+    replaces?.category ??
+    field?.category ??
+    (record
+      ? recordCategory && recordCategories.includes(recordCategory)
+        ? recordCategory
+        : recordDefault
+      : (choice.slice("category:".length) as DocumentCategoryKey));
   const least = replaces?.sensitivity ?? field?.least ?? null;
   const allowedClasses = classesOf(category).filter((c) => classes.includes(c) && (!least || classRank(c) >= classRank(least)));
   const [sensitivity, setSensitivity] = useState<DocumentClass | "">("");
@@ -129,6 +160,7 @@ export function DocumentUploadForm({
           expiresOn: text("expiresOn"),
           replacesId: replaces?.id ?? null,
           fieldKey: field?.key ?? null,
+          record: record ? parseRecordRef(record.ref) : null,
           fileName: file.name,
           mimeType: file.type,
           sizeBytes: file.size,
@@ -170,7 +202,7 @@ export function DocumentUploadForm({
           <label className="block text-sm">
             <span className="mb-1 block font-semibold text-gray-800">الوثيقة</span>
             {replaces ? (
-              <span className="block py-2 text-gray-700">{replaces.fieldLabel ?? DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
+              <span className="block py-2 text-gray-700">{replaces.fieldLabel ?? replaces.recordLabel ?? DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
             ) : (
               <select
                 className={inputClass}
@@ -178,6 +210,7 @@ export function DocumentUploadForm({
                 onChange={(e) => {
                   setChoice(e.target.value);
                   setSensitivity("");
+                  setRecordCategory("");
                 }}
               >
                 {fields.length > 0 && (
@@ -190,8 +223,18 @@ export function DocumentUploadForm({
                     ))}
                   </optgroup>
                 )}
+                {records.length > 0 && recordCategories.length > 0 && (
+                  <optgroup label="وثيقة لسجلّ (الملف الكشفي، التكاليف)">
+                    {records.map((r) => (
+                      <option key={r.ref} value={`record:${r.ref}`}>
+                        {RECORD_KIND_LABEL[r.kind]}: {r.label}
+                        {r.ended ? " (منتهٍ)" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 {categories.length > 0 && (
-                  <optgroup label={fields.length > 0 ? "وثائق أخرى" : "نوع الوثيقة"}>
+                  <optgroup label={fields.length > 0 || records.length > 0 ? "وثائق أخرى" : "نوع الوثيقة"}>
                     {categories.map((c) => (
                       <option key={c} value={`category:${c}`}>
                         {DOCUMENT_CATEGORY_LABELS[c]}
@@ -202,6 +245,25 @@ export function DocumentUploadForm({
               </select>
             )}
           </label>
+          {record && !replaces && (
+            <label className="block text-sm">
+              <span className="mb-1 block font-semibold text-gray-800">نوع الوثيقة</span>
+              <select
+                className={inputClass}
+                value={category}
+                onChange={(e) => {
+                  setRecordCategory(e.target.value as DocumentCategoryKey);
+                  setSensitivity("");
+                }}
+              >
+                {recordCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {DOCUMENT_CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="block text-sm">
             <span className="mb-1 block font-semibold text-gray-800">من يطّلع عليها</span>
             <select className={inputClass} value={chosenClass} onChange={(e) => setSensitivity(e.target.value as DocumentClass)}>

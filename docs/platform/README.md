@@ -197,8 +197,27 @@ the middleware; tests in `tests/hosts.test.ts` and `tests/middleware.test.ts`. D
 D84 in [06-decisions.md](06-decisions.md); the Vercel, DNS and R2 steps, in order, are in
 the runbook (§7).
 
-**Not built yet:** documents linked from the scouting records (5c), import (6), and the
-parts of the form builder named in D68.
+**Registry increment 5c, documents of the scouting records and of appointments (built;
+rehearsed, not yet on production):** migration `20261210120000_record_documents` (1 enum,
+4 nullable columns, 1 index, 2 CHECKs, 2 helper functions, 3 guard functions with added
+rules; no row changes, nothing deleted). A document may be uploaded for one record of
+the member: a rank, degree, course, study, wood badge, leadership body membership,
+position outside the troop, task or appointment, linked for good (a newer scan keeps
+the link), never an identity or medical document. Changing a record's documents also
+needs the record's permission (`records.write`, or `appointments.manage` in the
+appointment's scope); a removed record takes no new document. Uploading or withdrawing
+one is an edit of the record's section, and a section is verified only once its records'
+documents are reviewed. **الملف الكشفي** and the member page show each record's state and
+link to its documents on **الوثائق**, which names each document's record. The free-text
+certificate references stay. The database keeps the link, its record and the
+verification rule. Services in `src/modules/registry/record-documents.ts`, `documents.ts`,
+`verification.ts`, `scouting-screens.ts` and `screens.ts`. Proven by 5 integration tests
+and 5 unit tests (plus 3 cases in `tests/sections.test.ts`); checked on a local copy of
+the app against the stand-in S3 server; rehearsed on a local restore of the production
+backup, rollback and re-apply included: every existing row unchanged. Decisions D85–D92
+in [06-decisions.md](06-decisions.md); applying it is in the runbook (§4).
+
+**Not built yet:** import (6), and the parts of the form builder named in D68.
 
 ## Decision log
 

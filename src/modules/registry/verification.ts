@@ -9,6 +9,7 @@ import { fail } from "./errors";
 import { shownFields } from "./field-values";
 import { currentFieldDocuments, fieldStateOf, sectionDocumentsState } from "./file-fields";
 import { loadMember, memberTarget } from "./placement";
+import { currentRecordDocuments, loadMemberRecords, sectionRecordPending } from "./record-documents";
 import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } from "./sections";
 
 /**
@@ -23,6 +24,8 @@ import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } 
  * (none of its file fields' current documents pending, every required file
  * field with a verified one; also a database rule), so a verified file has
  * its required documents verified (02 §9).
+ * Increment 5c: nor while a current document of one of its records (not
+ * removed) awaits review (D89; also a database rule).
  */
 
 /** What reading (and so verifying) each official section requires, beyond members.read. */
@@ -71,10 +74,20 @@ function sectionRead(config: ProfileConfig, key: SectionKey): Permission[] {
 }
 const readsSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
   a.G && sectionRead(config, key).every((p) => (p === "members.personal.read" ? a.P : p === "members.restricted.read" ? a.R : a.H));
-/** The member's file-field documents and the fields shown by their conditions, for the documents rule of each section. */
+/**
+ * The member's file-field documents and the fields shown by their conditions,
+ * and the current documents of their records (with the records not removed),
+ * for the documents rule of each section.
+ */
 async function documentsContext(db: Tx, memberId: string, config: ProfileConfig) {
-  const [documents, { answers }] = await Promise.all([currentFieldDocuments(db, memberId), loadAnswers(db, memberId, config)]);
-  return { documents, shown: shownFields(liveFields(config), answers) };
+  const [documents, { answers }, recordDocuments, records] = await Promise.all([
+    currentFieldDocuments(db, memberId),
+    loadAnswers(db, memberId, config),
+    currentRecordDocuments(db, memberId),
+    loadMemberRecords(db, memberId),
+  ]);
+  const openRecords = new Set(records.filter((r) => !r.removed).map((r) => r.ref));
+  return { documents, shown: shownFields(liveFields(config), answers), recordDocuments, openRecords };
 }
 
 /** A section is shown when its main class is readable (the personal section's restricted part only with R). */
@@ -137,8 +150,9 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
       const items = await loadCompletion(tx, data.memberId, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config);
       if (items.some((i) => i.section === data.sectionKey && i.state === "missing")) fail("SECTION_INCOMPLETE");
       // Whatever the reviewer may see of them: the database refuses it too.
-      const { documents, shown } = await documentsContext(tx, data.memberId, config);
+      const { documents, shown, recordDocuments, openRecords } = await documentsContext(tx, data.memberId, config);
       if (!sectionDocumentsState(config, data.sectionKey, documents, shown).ready) fail("SECTION_DOCUMENTS_PENDING");
+      if (sectionRecordPending(recordDocuments, openRecords, data.sectionKey).length) fail("SECTION_DOCUMENTS_PENDING");
     }
     await tx.sectionReview.create({
       data: {
@@ -263,6 +277,9 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
       const items = completion.filter((i) => i.section === key);
       const missing = items.filter((i) => i.state === "missing");
       const docState = sectionDocumentsState(config, key, docs.documents, docs.shown);
+      // The documents of the section's records still awaiting review; the reader is told how many of those they may see.
+      const recordPending = sectionRecordPending(docs.recordDocuments, docs.openRecords, key);
+      const documentsReady = docState.ready && recordPending.length === 0;
       // The file fields the reader may see: their documents' state (the documents themselves are on the documents page).
       const files = docState.fields
         .filter((f) => !!target && fieldAccess(grants, target, f, "VIEW") && evaluate(grants, CLASS_READ[f.sensitivity], target))
@@ -285,6 +302,8 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
         required: items.map((i) => ({ key: i.key, label: i.label, state: i.state, originalValue: i.originalValue, responses: i.responses, canRespond: canRespond(i) })),
         missingCount: missing.length,
         files,
+        /** Documents of the section's records awaiting review, among those the reader may see. */
+        recordDocumentsPending: recordPending.filter((d) => !!target && evaluate(grants, CLASS_READ[d.sensitivity], target)).length,
         /** Only the restricted part of the personal section is hidden from readers without members.restricted.read. */
         partial: key === "personal" && !a.R,
         history: reviews
@@ -293,9 +312,9 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
           .map((r) => ({ id: r.id, decision: r.decision, note: r.note, at: r.reviewedAt, by: names.get(r.reviewerId) ?? null })),
         can: {
           review: mayReview && blocked === null,
-          verify: mayReview && blocked === null && missing.length === 0 && docState.ready,
+          verify: mayReview && blocked === null && missing.length === 0 && documentsReady,
           /** Why "verified" isn't offered to a reviewer who may review: missing fields, or documents not yet reviewed. */
-          verifyBlocked: !mayReview || blocked !== null ? null : missing.length ? ("MISSING" as const) : !docState.ready ? ("DOCUMENTS" as const) : null,
+          verifyBlocked: !mayReview || blocked !== null ? null : missing.length ? ("MISSING" as const) : !documentsReady ? ("DOCUMENTS" as const) : null,
           blocked,
         },
       };

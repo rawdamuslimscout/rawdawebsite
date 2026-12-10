@@ -12,6 +12,7 @@ import {
 } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
 import { ActionForm, Disclosure } from "../../_registry/forms";
+import { RecordDocuments } from "../../_registry/record-documents";
 import { Badge, Empty, Facts, Field, FieldGrid, MemberTabs, PageHeader, Section, Table, inputClass, todayInBeirut } from "../../_registry/ui";
 import {
   appointAction,
@@ -61,12 +62,13 @@ const statusTone = (s: string) => (s === "ACTIVE" ? "green" : s === "SUSPENDED" 
 /**
  * A member's page: identity, statuses, placement, appointments and the full
  * history. Each action is offered only when the reader's roles allow it, and
- * the service checks again when it is submitted.
+ * the service checks again when it is submitted. Appointments show the state
+ * of their documents to readers of their class (increment 5c).
  */
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { record, can, options, account } = await load(() => getMemberScreen(actor, id));
+  const { record, can, options, account, appointmentDocuments } = await load(() => getMemberScreen(actor, id));
   const { member, current, history } = record;
   const today = todayInBeirut();
   const ended = member.membershipStatus === "ENDED";
@@ -387,6 +389,17 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                   </span>
                   {a.appointingAuthority && <span className="text-xs text-brand-ink/50">— {a.appointingAuthority}</span>}
                 </div>
+                {can.viewDocuments && (
+                  <div className="mt-2">
+                    <RecordDocuments
+                      memberId={member.id}
+                      kind="APPOINTMENT"
+                      id={a.id}
+                      documents={appointmentDocuments[a.id]}
+                      canUpload={can.uploadAppointmentDocumentIds.includes(a.id)}
+                    />
+                  </div>
+                )}
                 {can.endAssignmentIds.includes(a.id) && (
                   <div className="mt-2">
                     <Disclosure label="إنهاء التكليف" variant="danger">
@@ -497,6 +510,18 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <td className="px-2 py-2">
                   {a.title}
                   {a.groupName ? ` (${a.groupName})` : ""}
+                  {/* An ended appointment's documents (current ones are listed above). */}
+                  {can.viewDocuments && !a.current && (
+                    <div className="mt-1">
+                      <RecordDocuments
+                        memberId={member.id}
+                        kind="APPOINTMENT"
+                        id={a.id}
+                        documents={appointmentDocuments[a.id]}
+                        canUpload={can.uploadAppointmentDocumentIds.includes(a.id)}
+                      />
+                    </div>
+                  )}
                 </td>
                 <td className="px-2 py-2" dir="ltr">
                   {formatDay(a.startDate)}
