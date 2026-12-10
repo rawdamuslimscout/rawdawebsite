@@ -1059,7 +1059,7 @@ Only the system administrator can grant the two new roles, because of the no-esc
 rule (04 §5).
 
 1. Back up: `pnpm backup:production` (section 1), or the read-only JSON snapshot, into
-   `../rawda-backups/2026-12-10-before-activities`.
+   `../rawda-backups/2026-12-11-before-activities`.
 2. Read-only precheck, counts only. Expect:
    - the last migration is `20261210180000_stage_ranks_and_course_lists`, and no
      migration is unfinished;
@@ -1157,6 +1157,31 @@ roles:
 - the member's «الحضور» tab;
 - the types, with duplicates refused and a withdrawn type no longer offered;
 - the audit log naming no guest and no note.
+
+**Done on production, 2026-12-11.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-11-before-activities` (89 tables). The
+precheck passed:
+- the last migration was 4e's, none unfinished, and nothing of 7a present;
+- the troop leader held `activities.manage` and `attendance.record`, the group leader
+  `attendance.record`, the troop secretary neither;
+- the three descriptions were as shipped;
+- one active troop leader grant.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot on their existing columns,
+  apart from `AuditLog` (+8), `Role` (10 → 12; the three descriptions), `RolePermission`
+  (105 → 107: +5, −3) and `_prisma_migrations` (+1);
+- 10 types, no activity yet;
+- the two new roles; `activities.manage` held by the three secretaries and
+  `attendance.record` by the unit and group secretaries only;
+- 8 CHECKs, 2 unique indexes and 10 triggers of 7a;
+- 94 tables, RLS on every one;
+- 95 `rf_*` triggers;
+- every `rf_*` function with a fixed `search_path`.
+
+Step 6's smoke test is for the system administrator to do: only they can grant the new
+roles.
 
 ### Future schema changes
 

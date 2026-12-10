@@ -1,7 +1,7 @@
 # 07 — Activities and attendance: design
 
-**Status: answered 2026-12-10; increment 7a built, tested and rehearsed on 2026-12-10,
-not yet on production (06 D103).** This is the first of the four
+**Status: answered 2026-12-10; increment 7a live on production since 2026-12-11
+(06 D103).** This is the first of the four
 parts the user chose to build before the import (06, increments 7–10). The user answered
 the 18 questions of **[questions-activities-ar.md](questions-activities-ar.md)** on
 2026-12-10, and clarified 4 and 5 the same day. The decisions are D99–D102 in

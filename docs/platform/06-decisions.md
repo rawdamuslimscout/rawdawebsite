@@ -397,7 +397,7 @@ answer that left room. Design: [07-activities-attendance.md](07-activities-atten
    finished before the members are entered.
 7. **Activities and attendance** (design answered 2026-12-10, D99–D102:
    [07-activities-attendance.md](07-activities-attendance.md)): 7a the activities and the
-   attendance sheet (built, tested and rehearsed 2026-12-10, D103; not yet on production:
+   attendance sheet (built, D103; live on production since 2026-12-11:
    migration `20261210220000_activities_attendance`, 5 tables, 2 enums, 8 CHECKs, 2
    unique indexes, 4 functions, 10 types, 2 roles; tests in
    `tests/integration/activities.int.ts`), 7b the summaries.
