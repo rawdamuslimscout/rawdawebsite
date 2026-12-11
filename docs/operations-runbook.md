@@ -1312,6 +1312,11 @@ Checked before merging, 2026-12-11:
   - the home page's «غياب متكرّر» card for unit A's readers only;
   - the public pages answering 200.
 
+**Done on production, 2026-12-11.** Merged as `2c24c98`; the new build was live about
+three minutes after the push. Signed-out visitors to the summary, «حسابي» and the home
+page were sent to the sign-in page, and the public pages answered 200. Step 3 is for
+the troop, once attendance has been taken.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

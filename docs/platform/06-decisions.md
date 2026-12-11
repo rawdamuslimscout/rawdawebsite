@@ -405,9 +405,13 @@ answer that left room. Design: [07-activities-attendance.md](07-activities-atten
    `tests/integration/activities.int.ts`); then the secretaries' reading of their
    members' files (D104; live on production since 2026-12-11: migration
    `20261211120000_secretaries_read_members`, 6 role permissions, configuration only);
-   7b the summaries (built 2026-12-11, D105: no migration; tests in
+   7b the summaries (built, D105; live on production since 2026-12-11: no migration; tests in
    `tests/attendance-stats.test.ts` and `tests/integration/attendance-summary.int.ts`).
 8. **Badges and progression**: each stage's requirements and every member's progress.
+   Design proposed 2026-12-12 from the Arab Scout Region's four hobby-badge guides
+   ([08-badges-progression.md](08-badges-progression.md), questions
+   [questions-badges-ar.md](questions-badges-ar.md), catalogue in [badges/](badges/)):
+   8a the catalogue, 8b members' progress. Waiting for the troop's answers.
 9. **Online join applications**: the join page sends an application, reviewed by the
    troop; an accepted one becomes a member (test 11).
 10. **Reports and exports**: lists and statistics, exported with each field's export

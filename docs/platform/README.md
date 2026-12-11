@@ -13,8 +13,11 @@ reports). One troop, one deployment, same codebase, same design.
 | [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
 | [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-08 |
 | [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
-| [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D105); 7a live since 2026-12-11; 7b built 2026-12-11 |
+| [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D105); 7a and 7b live since 2026-12-11 |
 | [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
+| [08-badges-progression.md](08-badges-progression.md) | Hobby badges and each member's progress: the Arab Scout Region's four guides, model, database rules, permissions, screens, reminders | **proposed** 2026-12-12, waiting for the troop's answers |
+| [questions-badges-ar.md](questions-badges-ar.md) | The troop's rules for badges and progression (Arabic, 20 questions) | sent 2026-12-12 |
+| [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
 | [proposed-integrity-scenarios.sql](proposed-integrity-scenarios.sql) | 31 raw-SQL attacks on those rules | all pass |
@@ -269,7 +272,7 @@ Tests in `tests/integration/activities.int.ts` and `authorization.int.ts`; rehea
 local restore of the production backup, rollback included. Decision D104; applying it is
 in the runbook (§4).
 
-**Registry increment 7b, the attendance summaries (built 2026-12-11; not yet deployed):**
+**Registry increment 7b, the attendance summaries (built; live on production since 2026-12-11):**
 no migration. «ملخّص الحضور» (`/admin/scouting-activities/summary`): each unit's two rates
 over a period (question 14: present ÷ (present + absent), and present ÷ every recorded
 day; «متأخّر» counts as present), then a unit's table of members and who missed its last
