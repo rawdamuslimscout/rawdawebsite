@@ -1254,6 +1254,27 @@ and a group secretary:
 - each health page opened was logged;
 - the activities and the public pages answered as before.
 
+**Done on production, 2026-12-11.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-11-before-secretaries-read` (94 tables). The
+precheck passed:
+- the last migration was 7a's, none unfinished, and this one not recorded;
+- the two secretary roles held exactly `activities.manage` and `attendance.record`, with
+  7a's descriptions;
+- no `audit_7a2_` entry, and no secretary grant yet.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every table's contents identical to the snapshot, apart from `AuditLog` (390 → 396),
+  `Role` (the two descriptions), `RolePermission` (107 → 113) and `_prisma_migrations`
+  (+1);
+- the 6 audit entries, one per permission added;
+- `members.health.read` held by the health officer, the troop secretary, the unit leader
+  and the two secretaries;
+- 94 tables, RLS on every one; 95 `rf_*` triggers.
+
+Step 6's smoke test is for the system administrator to do: only they can grant the
+roles.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

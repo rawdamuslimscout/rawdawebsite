@@ -259,7 +259,7 @@ and rehearsed on a local restore of the production backup, rollback and re-apply
 included. Decisions D99–D103 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
 
-**The secretaries read their members' files (built 2026-12-11; not yet applied):**
+**The secretaries read their members' files (built; live on production since 2026-12-11):**
 migration `20261211120000_secretaries_read_members`, configuration only. On the user's
 answer of 2026-12-11, the unit and group secretaries gain `members.read`,
 `members.personal.read` and `members.health.read` for their unit or group: the member's

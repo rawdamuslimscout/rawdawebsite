@@ -402,7 +402,7 @@ answer that left room. Design: [07-activities-attendance.md](07-activities-atten
    migration `20261210220000_activities_attendance`, 5 tables, 2 enums, 8 CHECKs, 2
    unique indexes, 4 functions, 10 types, 2 roles; tests in
    `tests/integration/activities.int.ts`); then the secretaries' reading of their
-   members' files (D104, built 2026-12-11: migration
+   members' files (D104; live on production since 2026-12-11: migration
    `20261211120000_secretaries_read_members`, 6 role permissions, configuration only);
    7b the summaries.
 8. **Badges and progression**: each stage's requirements and every member's progress.
