@@ -405,7 +405,7 @@ answer that left room. Design: [07-activities-attendance.md](07-activities-atten
    `tests/integration/activities.int.ts`); then the secretaries' reading of their
    members' files (D104; live on production since 2026-12-11: migration
    `20261211120000_secretaries_read_members`, 6 role permissions, configuration only);
-   7b the summaries (built 2026-12-11, D105: no migration; tests in
+   7b the summaries (built, D105; live on production since 2026-12-11: no migration; tests in
    `tests/attendance-stats.test.ts` and `tests/integration/attendance-summary.int.ts`).
 8. **Badges and progression**: each stage's requirements and every member's progress.
 9. **Online join applications**: the join page sends an application, reviewed by the
