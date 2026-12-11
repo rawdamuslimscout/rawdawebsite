@@ -56,6 +56,9 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
         title="الأنشطة والحضور"
         subtitle="أنشطة الفوج ووحداته ومجموعاته. افتح نشاطًا لتسجيل الحضور يومًا بيوم. لا تظهر إلا الأنشطة والأعضاء الذين يشملهم دورك."
       >
+        <Link href="/admin/scouting-activities/summary" className={buttonClass("secondary")}>
+          ملخّص الحضور
+        </Link>
         {can.manageTypes && (
           <Link href="/admin/scouting-activities/types" className={buttonClass("secondary")}>
             أنواع الأنشطة

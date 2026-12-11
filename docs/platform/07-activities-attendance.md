@@ -1,7 +1,7 @@
 # 07 — Activities and attendance: design
 
 **Status: answered 2026-12-10; increment 7a live on production since 2026-12-11
-(06 D103).** This is the first of the four
+(06 D103); 7b, the summaries, built on 2026-12-11 (06 D105).** This is the first of the four
 parts the user chose to build before the import (06, increments 7–10). The user answered
 the 18 questions of **[questions-activities-ar.md](questions-activities-ar.md)** on
 2026-12-10, and clarified 4 and 5 the same day. The decisions are D99–D102 in
@@ -185,18 +185,38 @@ attendance during the meeting.
 - **The member's attendance**: the «الحضور» tab on the member's page
   (`/admin/members/<id>/attendance`), listing their days and statuses, for the member's
   readers.
-- **7b:** each member's rates, the unit's attendance table, repeated absences, and حسابي.
+- **7b (built 2026-12-11, D105):**
+  - **«ملخّص الحضور»** (`/admin/scouting-activities/summary`, linked from the list): each
+    unit's counts and two rates over a period, with how many of its members missed its
+    last 3 meetings; then a unit's table of members (those with rows recorded under it
+    in the period, and its current members the reader may see, recorded or not; a
+    member who moved away is kept, marked, with the unit's own rows only), and its
+    repeated absences;
+  - the member's «الحضور» tab: the period, the two rates and the counts above the rows;
+  - **«حضوري»** in «حسابي»: the member's own days and statuses over a period, with the
+    two rates, without notes or units (question 16);
+  - the home page: a «الأنشطة والحضور» card, and a «غياب متكرّر» card with the number of
+    members, for those who have any to see.
 
 ## 7. Statistics (7b)
 
-Computed from the stored rows, never stored themselves:
+Computed from the stored rows, never stored themselves (built in 7b,
+`src/modules/registry/attendance-stats.ts` and `attendance-summary.ts`). Every figure
+counts only the rows the reader may see (§5), so a group's leader or secretary counts
+their group's rows; removed rows never count:
 
 - a member's **two rates** over a period (question 14: both): one leaves excused absences
   out, the other counts them as absences. «متأخّر» counts as present, and each day of an
   activity counts once **(to confirm)**;
 - a **unit's rates**: the same over the rows recorded under that unit;
 - **repeated absence** (question 15): members absent without excuse from their unit's
-  last 3 held weekly meetings. This is shown to the unit's readers; no message is sent;
+  last 3 held weekly meetings. This is shown to the unit's readers; no message is sent.
+  As built: the last 3 weekly meetings of the unit **whose attendance was taken** (a
+  meeting with no row saved says nothing about anyone) **(to confirm)**; a member is
+  listed if every row of theirs at each of the three is «غائب» (no row at one of them,
+  or present, late or excused there: not listed), and only while still in the unit;
+- rows recorded under no unit (members with no unit, at troop activities) count in the
+  member's own rates, not in any unit's;
 - **no scouting year** (question 13): any period may be chosen; the default is the last
   12 months **(to confirm)**.
 
@@ -223,8 +243,8 @@ Computed from the stored rows, never stored themselves:
   - integration tests for every rule of §3 and the scopes of §5;
   - a smoke test, and a rehearsal on a local restore of the production backup, rollback
     included.
-- **7b, summaries**: rates, the unit's table, repeated absences and حسابي. Probably no
-  migration.
+- **7b, summaries** (built 2026-12-11, D105): rates, the unit's table, repeated
+  absences and حسابي. No migration: the indexes of 7a serve the queries.
 
 Then increment 8 (badges and progression), 9 (online join applications), 10 (reports and
 exports), and 6 (the import) last, as the user decided on 2026-12-10.

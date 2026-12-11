@@ -14,6 +14,7 @@ import {
   resolvedMembers,
   visibleActivityWhere,
 } from "./activities";
+import { attendanceRates, countStatuses, summaryPeriod } from "./attendance-stats";
 import { isoDay, read, type Tx } from "./common";
 import { fail } from "./errors";
 import { memberTarget } from "./placement";
@@ -305,15 +306,20 @@ export async function getActivityScreen(actor: Actor, activityId: string, dayPar
   });
 }
 
-/** A member's attendance: the rows of their file, newest first (the member's readers; notes as for the sheet). */
-export async function getMemberAttendanceScreen(actor: Actor, memberId: string) {
+/**
+ * A member's attendance over a period (by default the last 12 months, 7b):
+ * the rows of their file, newest first, and the two rates of question 14
+ * over the rows not removed (the member's readers; notes as for the sheet).
+ */
+export async function getMemberAttendanceScreen(actor: Actor, memberId: string, filter: { from?: string; to?: string } = {}) {
   return read(async (db) => {
     const grants = await authorize(db, actor, "members.read", memberTarget(memberId));
     const scopes = await activityScopes(db, grants);
     const member = (await resolvedMembers(db, [memberId])).get(memberId);
     if (!member) fail("MEMBER_NOT_FOUND");
+    const period = summaryPeriod(filter, beirutToday());
     const rows = await db.attendanceRecord.findMany({
-      where: { memberId },
+      where: { memberId, day: { gte: period.from, lte: period.to } },
       orderBy: [{ day: "desc" }, { createdAt: "desc" }],
       take: 500,
       select: {
@@ -329,11 +335,12 @@ export async function getMemberAttendanceScreen(actor: Actor, memberId: string) 
         activity: { select: { id: true, title: true, level: true, unitId: true, groupId: true, type: { select: { labelAr: true } } } },
       },
     });
-    const counts = { PRESENT: 0, LATE: 0, ABSENT: 0, EXCUSED: 0 } as Record<AttendanceStatus, number>;
-    for (const r of rows) if (!r.removedAt) counts[r.status]++;
+    const counts = countStatuses(rows.filter((r) => !r.removedAt));
     return {
       member: { id: member.id, fullName: member.fullName, memberCode: member.memberCode },
+      period,
       counts,
+      rates: attendanceRates(counts),
       rows: rows.map((r) => ({
         id: r.id,
         day: r.day,

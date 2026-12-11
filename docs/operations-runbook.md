@@ -1275,6 +1275,43 @@ Steps 3–4 passed, then `main` was deployed. Results:
 Step 6's smoke test is for the system administrator to do: only they can grant the
 roles.
 
+### Deploying increment 7b: the attendance summaries
+
+No migration: the screens read the tables of 7a, through its indexes. Deploying is
+merging to `main`; nothing to apply to the database, no setting or variable to change.
+
+What it adds (06 D105): «ملخّص الحضور» (`/admin/scouting-activities/summary`), the period
+and the two rates on a member's «الحضور» tab, «حضوري» in «حسابي», and the home page's
+«الأنشطة والحضور» and «غياب متكرّر» cards.
+
+1. Merge to `main` (Vercel deploys it).
+2. Check that signed-out visitors to `/admin/scouting-activities/summary` are sent to
+   the sign-in page, and that the public pages answer 200.
+3. Smoke test, once attendance has been taken: signed in as a secretary or leader,
+   **ملخّص الحضور** opens from «الأنشطة والحضور» and lists only their units; a unit's
+   table shows its members with their rates; a member's account shows «حضوري».
+
+Rollback: Vercel → promote the previous deployment. Nothing was written, so nothing to
+undo.
+
+Checked before merging, 2026-12-11:
+- 158 unit tests (3 new: the rates, the period, repeated absence) and 146 integration
+  tests (4 new: a member's rates over a period with a removed row; each reader's units
+  and rows; a unit's table with a member who moved and one never recorded; repeated
+  absence skipping an outing, a meeting without attendance and a cancelled one; the
+  home page's count; «حضوري» without notes); typecheck, lint, the production build.
+- The built app ran locally on sample data with three new weekly meetings, signed in as
+  both unit secretaries, a group secretary and a member without roles:
+  - the summary showed each secretary their own unit only, with the expected rates
+    (56% and 53% for the sample unit);
+  - a unit's table, with only the group's members for the group secretary;
+  - the repeated absence listing the one member absent at all three meetings;
+  - another unit's table, and the summary for the member, sent to the no-access page;
+  - the member's tab with its rates and period, the note shown to the secretary;
+  - «حضوري» without the note;
+  - the home page's «غياب متكرّر» card for unit A's readers only;
+  - the public pages answering 200.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

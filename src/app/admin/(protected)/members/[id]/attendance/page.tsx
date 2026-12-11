@@ -2,25 +2,31 @@ import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getMemberAttendanceScreen } from "@/modules/registry";
 import { ACTIVITY_LEVEL_LABELS, ATTENDANCE_STATUS_LABELS, formatDay } from "@/modules/registry/labels";
+import { PeriodForm, RatePair, RATES_NOTE, StatusCountBadges, STATUS_TONE as TONE } from "../../../_registry/attendance-ui";
 import { load } from "../../../_registry/load";
 import { Badge, Empty, MemberTabs, PageHeader, Section, Table } from "../../../_registry/ui";
 
 export const dynamic = "force-dynamic";
 
-type Status = keyof typeof ATTENDANCE_STATUS_LABELS;
-const STATUSES = Object.keys(ATTENDANCE_STATUS_LABELS) as Status[];
-const TONE: Record<Status, "green" | "amber" | "red" | "gray"> = { PRESENT: "green", LATE: "amber", ABSENT: "red", EXCUSED: "gray" };
-
 /**
- * A member's attendance (increment 7a): every row of their file, newest
- * first, with the unit and group it was recorded under. General data, like
- * the record; a note shows only to those who may record the row or read the
- * member's personal data. Removed rows stay listed, struck through.
+ * A member's attendance (increments 7a, 7b): over a period (by default the
+ * last 12 months), the two rates and every row of their file, newest first,
+ * with the unit and group it was recorded under. General data, like the
+ * record; a note shows only to those who may record the row or read the
+ * member's personal data. Removed rows stay listed, struck through, and
+ * never count.
  */
-export default async function MemberAttendancePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MemberAttendancePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, counts, rows, can } = await load(() => getMemberAttendanceScreen(actor, id));
+  const sp = await searchParams;
+  const { member, period, counts, rates, rows, can } = await load(() => getMemberAttendanceScreen(actor, id, { from: sp.from, to: sp.to }));
 
   return (
     <div>
@@ -35,16 +41,17 @@ export default async function MemberAttendancePage({ params }: { params: Promise
       />
       <MemberTabs memberId={member.id} current="attendance" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
-      <Section title="الحضور" description="كلّ يوم نشاط سُجّلت فيه حالة العضو، والوحدة والمجموعة اللتان سُجّل تحتهما.">
-        <div className="mb-4 flex flex-wrap gap-2">
-          {STATUSES.map((s) => (
-            <Badge key={s} tone={TONE[s]}>
-              {ATTENDANCE_STATUS_LABELS[s]}: {counts[s]}
-            </Badge>
-          ))}
+      <Section title="الحضور" description="كلّ يوم نشاط سُجّلت فيه حالة العضو في الفترة، والوحدة والمجموعة اللتان سُجّل تحتهما. الفترة الافتراضية آخر 12 شهرًا.">
+        <PeriodForm period={period} />
+        <div className="mb-3">
+          <RatePair rates={rates} />
         </div>
+        <div className="mb-2">
+          <StatusCountBadges counts={counts} />
+        </div>
+        <p className="mb-4 text-xs leading-5 text-brand-ink/55">{RATES_NOTE}</p>
         {rows.length === 0 ? (
-          <Empty>لم يُسجَّل للعضو حضور بعد.</Empty>
+          <Empty>لم يُسجَّل للعضو حضور في هذه الفترة.</Empty>
         ) : (
           <Table head={["اليوم", "النشاط", "سُجّل تحت", "الحالة", "ملاحظة"]}>
             {rows.map((r) => (

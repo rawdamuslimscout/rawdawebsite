@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Building2, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Building2, CalendarCheck, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { getWorkspace } from "@/modules/registry";
+import { countRepeatedAbsences, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,10 +50,23 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts] = await Promise.all([load(() => getWorkspace(actor)), getContentCounts()]);
+  const [workspace, contentCounts, repeatedAbsences] = await Promise.all([
+    load(() => getWorkspace(actor)),
+    getContentCounts(),
+    load(() => countRepeatedAbsences(actor)),
+  ]);
   const can = workspace.sections;
   const registryCards = [
     can.members && { href: "/admin/members", icon: Users, title: "الأعضاء", description: "البحث في السجلّ، الملفّات، الانتساب والتكليفات", count: workspace.currentMembers },
+    can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
+    can.activities &&
+      !!repeatedAbsences && {
+        href: "/admin/scouting-activities/summary",
+        icon: CalendarCheck,
+        title: "غياب متكرّر",
+        description: "أعضاء غابوا دون عذر عن آخر 3 اجتماعات لوحدتهم",
+        count: repeatedAbsences,
+      },
     can.units && { href: "/admin/units", icon: Building2, title: "الوحدات والمجموعات", description: "مجموعات كلّ وحدة، مهامّها الخاصة ومن يشغلها" },
     can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },
