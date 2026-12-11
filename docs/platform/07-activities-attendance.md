@@ -45,7 +45,7 @@ Contents: [1 Scope](#1-scope) · [2 Domain model](#2-domain-model) · [3 Databas
 
 An activity is **held** once its start date has come and it isn't cancelled. A weekly
 meeting of a unit created without a place takes the unit's published meeting place
-(`OrgNode.meetingLocation`) **(to confirm)**. It doesn't take the published meeting time:
+(`OrgNode.meetingLocation`), confirmed by the user on 2026-12-11. It doesn't take the published meeting time:
 that is free text (such as «كلّ سبت من 4 إلى 6»), not a time, so the form asks for one.
 An activity created without a title takes its type's name.
 
@@ -122,8 +122,8 @@ only (04 §3) **(to confirm)**.
 
 | Role | Scope | Change |
 |---|---|---|
-| أمين سرّ وحدة (unit secretary), **new** | UNIT | `activities.manage`, `attendance.record` |
-| أمين سرّ مجموعة (group secretary), **new** | GROUP | `activities.manage`, `attendance.record` |
+| أمين سرّ وحدة (unit secretary), **new** | UNIT | `activities.manage`, `attendance.record`; since 2026-12-11 also `members.read`, `members.personal.read`, `members.health.read` 🔒 (06 D104) |
+| أمين سرّ مجموعة (group secretary), **new** | GROUP | `activities.manage`, `attendance.record`; since 2026-12-11 also `members.read`, `members.personal.read`, `members.health.read` 🔒 (06 D104) |
 | أمين سرّ الفوج (troop secretary) | ORGANIZATION | + `activities.manage` (troop activities) |
 | عميد الفوج (troop leader) | ORGANIZATION | − `activities.manage`, − `attendance.record` |
 | قائد مجموعة (group leader) | GROUP | − `attendance.record` |
@@ -134,9 +134,12 @@ Consequences:
 - **Only the system administrator can grant the two new roles.** The no-escalation rule
   (04 §5) needs the granter to hold every permission of the role at troop level, and the
   troop leader no longer does, as for the registry officer since 4b **(to confirm)**.
-- **The new roles open no member profile**: a secretary sees the sheet's names, member
-  codes and groups only. A secretary who should read profiles also needs a role that
-  reads them **(to confirm)**.
+  Since 2026-12-11 the roles also hold `members.health.read`, so only a holder of
+  `roles.grant.health` (the system administrator) may grant, revoke or edit them.
+- **The secretaries open their members' files** (the user, 2026-12-11, 06 D104; 7a
+  shipped them without): general, personal (emergency contacts included) and health
+  data, read only, for their unit or group, with the member's documents of those classes
+  and the «الحضور» tab. Migration `20261211120000_secretaries_read_members`.
 - The roles are software permissions, not scouting positions (04 §1). The troop can add
   «أمين سرّ» positions in «المهامّ» to record the appointments; the migration adds none
   **(to confirm)**.
@@ -156,7 +159,7 @@ Consequences:
 **Writing** (built 2026-12-10): attendance is marked, corrected and removed only on an
 activity the user can see. A unit's secretary therefore doesn't record their member's
 visit to another unit's activity; the visit is recorded when the activity is the troop's,
-or by the system administrator **(to confirm)**. Guests are added and removed by whoever
+or by the system administrator (confirmed by the user on 2026-12-11). Guests are added and removed by whoever
 manages the activity, or records attendance for its unit or group (for a troop activity,
 for one of its units).
 

@@ -13,7 +13,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [05-storage-r2.md](05-storage-r2.md) | Cloudflare R2 setup, migration of existing files, backups | live since 2026-12-07 |
 | [06-decisions.md](06-decisions.md) | The troop's answers, member code format, email options, implementation decisions, increments | 2026-12-08 |
 | [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
-| [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D103); 7a live since 2026-12-11 |
+| [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D104); 7a live since 2026-12-11 |
 | [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -258,6 +258,16 @@ and `activity-screens.ts`. Proven by 10 integration tests in
 and rehearsed on a local restore of the production backup, rollback and re-apply
 included. Decisions D99–D103 in [06-decisions.md](06-decisions.md); applying it is in the
 runbook (§4).
+
+**The secretaries read their members' files (built 2026-12-11; not yet applied):**
+migration `20261211120000_secretaries_read_members`, configuration only. On the user's
+answer of 2026-12-11, the unit and group secretaries gain `members.read`,
+`members.personal.read` and `members.health.read` for their unit or group: the member's
+page, profile with the emergency contacts, health page (each opening logged), documents
+and attendance tab, read only. Only the system administrator may grant these roles now.
+Tests in `tests/integration/activities.int.ts` and `authorization.int.ts`; rehearsed on a
+local restore of the production backup, rollback included. Decision D104; applying it is
+in the runbook (§4).
 
 **Not built yet**, in the order the user chose on 2026-12-10:
 - activities and attendance: 7a above, then the summaries (7b; design in

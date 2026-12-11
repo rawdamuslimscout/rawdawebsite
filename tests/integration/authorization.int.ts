@@ -493,7 +493,15 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   }
   const get = (key: string) => roles.get(key)!;
   const withProtected = [...roles.values()].filter((r) => r.permissions.some(isProtected)).map((r) => r.key).sort();
-  assert.deepEqual(withProtected, ["health_officer", "system_admin", "troop_secretary", "unit_leader"]);
+  // The unit and group secretaries read their members' health data too (the user, 2026-12-11; D104).
+  assert.deepEqual(withProtected, [
+    "group_secretary",
+    "health_officer",
+    "system_admin",
+    "troop_secretary",
+    "unit_leader",
+    "unit_secretary",
+  ]);
   assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
   // Everything except the protected permissions and what is the secretariat's: the scouting records
   // (2026-12-08), the activities and the attendance (increment 7a, D100).
@@ -508,8 +516,16 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("attendance.record")).map((r) => r.key).sort(),
     ["group_secretary", "unit_secretary"],
   );
-  assert.deepEqual([...get("unit_secretary").permissions].sort(), ["activities.manage", "attendance.record"]);
-  assert.deepEqual([...get("group_secretary").permissions].sort(), ["activities.manage", "attendance.record"]);
+  // ...and they open their members' files: general, personal (emergency contacts included) and health (D104).
+  const secretaryOfUnitOrGroup = [
+    "activities.manage",
+    "attendance.record",
+    "members.health.read",
+    "members.personal.read",
+    "members.read",
+  ];
+  assert.deepEqual([...get("unit_secretary").permissions].sort(), secretaryOfUnitOrGroup);
+  assert.deepEqual([...get("group_secretary").permissions].sort(), secretaryOfUnitOrGroup);
   assert.deepEqual(get("unit_secretary").scopeTypes, ["UNIT"]);
   assert.deepEqual(get("group_secretary").scopeTypes, ["GROUP"]);
   assert.deepEqual(

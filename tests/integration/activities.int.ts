@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import {
+  addEmergencyContact,
   addGuest,
   cancelActivity,
   changeMembershipStatus,
@@ -15,6 +16,9 @@ import {
   getActivityScreen,
   getActivityTypesScreen,
   getMemberAttendanceScreen,
+  getMemberHealthScreen,
+  getMemberProfileScreen,
+  getMemberScreen,
   getWorkspace,
   grantRole,
   joinGroup,
@@ -25,6 +29,8 @@ import {
   transferToUnit,
   updateActivity,
   updateActivityType,
+  updateHealthProfile,
+  updateMemberBasics,
   type Actor,
 } from "@/modules/registry";
 import { beirutToday } from "@/modules/registry/activities";
@@ -387,10 +393,13 @@ test("notes are read by those who may record the row or read the member's person
   // The group leader of A1 does not read a2 (no group) at all.
   assert.equal((await getActivityScreen(groupLeaderA1, act.id)).lines.find((l) => l.memberId === a2), undefined);
 
-  // The member's own page: their readers; the secretaries open no member files (D100).
+  // The member's own page: their readers, the unit's secretary among them (D104); not another unit's.
   const page = await getMemberAttendanceScreen(unitLeaderA, a2);
   assert.ok(page.rows.some((r) => r.activity.id === act.id && r.status === "EXCUSED" && r.note === "سفر عائلي 7a"));
-  await rejectsWith(getMemberAttendanceScreen(unitSecA, a2), "FORBIDDEN");
+  const bySecretary = await getMemberAttendanceScreen(unitSecA, a2);
+  assert.equal(bySecretary.rows.find((r) => r.activity.id === act.id)?.note, "سفر عائلي 7a");
+  await rejectsWith(getMemberAttendanceScreen(unitSecB, a2), "FORBIDDEN");
+  await rejectsWith(getMemberAttendanceScreen(groupSecA1, a2), "FORBIDDEN");
   await rejectsWith(getMemberAttendanceScreen(unitLeaderA, b1), "FORBIDDEN");
   const viewer = (await userWith("vw7a", { role: "viewer", unitId: org.scoutsA.id })).actor;
   const viewed = await getMemberAttendanceScreen(viewer, a2);
@@ -490,15 +499,63 @@ test("who sees which activities: troop activities for all readers, then their un
   assert.equal((await getActivitiesScreen(troopSecretary)).can.create?.troop, true);
 });
 
-test("the secretary roles: only granted by whoever holds activities and attendance troop-wide, at their own level", async () => {
+test("the unit and group secretaries open their members' files: general, personal and health data, read only, within their unit or group (D104)", async () => {
+  // A member of group A1 (a1 has moved to unit B by now), and a2: unit A, no group.
+  const g1 = await member("غسان 7a", org.scoutsA.id, gA1.id);
+  await addEmergencyContact(admin, { memberId: g1, fullName: "والد أحمد 7a", relationship: "أب", phone: "+96170000071" });
+  const healthOfficer = (await userWith("ho7a", { role: "health_officer", org: true })).actor;
+  await updateHealthProfile(healthOfficer, { memberId: g1, bloodType: "O_POS" });
+
+  // The unit secretary: the unit's members, groups or none.
+  for (const memberId of [g1, a2]) {
+    const page = await getMemberScreen(unitSecA, memberId);
+    assert.equal(page.record.access.personal, true);
+    assert.equal(page.can.viewHealth, true);
+  }
+  const profile = await getMemberProfileScreen(unitSecA, g1);
+  assert.ok(profile.personal?.emergencyContacts.some((c) => c.fullName === "والد أحمد 7a"), "emergency contacts (personal data)");
+  assert.equal(profile.restricted, null, "no restricted data");
+  assert.equal(profile.can.editPersonal, false);
+  const health = await getMemberHealthScreen(unitSecA, g1);
+  assert.equal(health.health?.bloodType, "O_POS");
+  assert.equal(health.can.edit, false);
+  assert.equal((await audits("member.health.read", g1)).length >= 1, true, "opening the health page is logged");
+  // The group secretary: the group's members only.
+  assert.equal((await getMemberScreen(groupSecA1, g1)).record.access.personal, true);
+  assert.equal((await getMemberHealthScreen(groupSecA1, g1)).health?.bloodType, "O_POS");
+  await rejectsWith(getMemberScreen(groupSecA1, a2), "FORBIDDEN");
+  await rejectsWith(getMemberHealthScreen(groupSecA1, a2), "FORBIDDEN");
+  // Not another unit's members.
+  await rejectsWith(getMemberScreen(unitSecA, b1), "FORBIDDEN");
+  await rejectsWith(getMemberHealthScreen(unitSecA, b1), "FORBIDDEN");
+  await rejectsWith(getMemberHealthScreen(unitSecB, g1), "FORBIDDEN");
+  // Reading only: no change to any class.
+  await rejectsWith(updateMemberBasics(unitSecA, { memberId: a2, fullName: "اسم آخر 7a" }), "FORBIDDEN");
+  await rejectsWith(addEmergencyContact(unitSecA, { memberId: a2, fullName: "جهة 7a", relationship: "أم", phone: "+96170000072" }), "FORBIDDEN");
+  await rejectsWith(updateHealthProfile(unitSecA, { memberId: g1, bloodType: "A_POS" }), "FORBIDDEN");
+  await rejectsWith(updateHealthProfile(groupSecA1, { memberId: g1, bloodType: "A_POS" }), "FORBIDDEN");
+  // The members' list is theirs now.
+  assert.equal((await getWorkspace(unitSecA)).sections.members, true);
+  assert.equal((await getWorkspace(groupSecA1)).sections.members, true);
+});
+
+test("the secretary roles: granted only by whoever may grant health roles (the system administrator), at their own level", async () => {
   const roleId = async (key: string) => (await prisma.role.findUniqueOrThrow({ where: { key } })).id;
   const target = (await userWith("target7a")).id;
-  // The troop leader holds neither permission now (D100): the no-escalation rule refuses.
+  // The roles hold members.health.read (D104), protected: the troop leader may not grant them.
   const leaderWithUsers = (await userWith("tlg7a", { role: "troop_leader", org: true })).actor;
-  await rejectsWith(grantRole(leaderWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "PRIVILEGE_ESCALATION");
+  await rejectsWith(grantRole(leaderWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(grantRole(leaderWithUsers, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id }), "HEALTH_GRANT_REQUIRED");
   await rejectsWith(grantRole(admin, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "ORGANIZATION" }), "ROLE_SCOPE_NOT_ALLOWED");
   await rejectsWith(grantRole(admin, { userId: target, roleId: await roleId("group_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "ROLE_SCOPE_NOT_ALLOWED");
   await grantRole(admin, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsB.id });
   const migrated = await prisma.auditLog.count({ where: { id: { startsWith: "audit_7a_" }, action: "role.permissions" } });
   assert.ok(migrated >= 1, "the migration logged its role changes");
+  const followUp = await prisma.auditLog.findMany({ where: { id: { startsWith: "audit_7a2_" }, action: "role.permissions" }, select: { meta: true } });
+  assert.equal(followUp.length, 6, "the follow-up migration logged its 6 additions");
+  const added = followUp.map((a) => JSON.parse(a.meta ?? "{}") as { key: string; added: string });
+  assert.deepEqual(
+    added.map((a) => `${a.key}:${a.added}`).sort(),
+    ["group_secretary", "unit_secretary"].flatMap((k) => ["members.health.read", "members.personal.read", "members.read"].map((p) => `${k}:${p}`)).sort(),
+  );
 });

@@ -109,7 +109,8 @@ can(user, permission, target):
 
 * `members.health.read/write`, `members.export.health` and `roles.grant.health` are
   **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
-  health *read* (the troop's answer to question 9); the grant of those roles is itself
+  health *read* (the troop's answer to question 9), and since 2026-12-11 the unit and group
+  secretaries for their unit or group (06 D104); the grant of those roles is itself
   audited, and the rules below still apply. A system administrator can grant them (to others or
   to themselves), and that grant is a visible, audited act.
 * They can't be added to a role by `roles.manage` alone: changing which roles contain a
@@ -138,8 +139,8 @@ can(user, permission, target):
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
 | أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a) |
-| أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; opens no member file |
-| أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; opens no member file |
+| أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; no writing to member files |
+| أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
 | عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100); former members, `members.former.manage` |
 | مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
@@ -157,7 +158,10 @@ the troop secretary and the registry officer only), and since increment 7a (migr
 `attendance.record` too; the troop secretary the registry officer's
 permissions plus `members.health.read`, `members.former.read`, `members.former.manage`
 and `activities.manage`; the unit and group secretaries `activities.manage` and
-`attendance.record` for their unit or group, and nothing else;
+`attendance.record` for their unit or group, and since 2026-12-11 (migration
+`20261211120000_secretaries_read_members`, 06 D104) `members.read`,
+`members.personal.read` and `members.health.read` there too, and nothing else (so, like
+the unit leader's, their roles are granted only by a holder of `roles.grant.health`);
 the unit leader general and personal read (emergency contacts are personal data),
 `members.health.read`, `positions.manage`, `placement.manage` and `appointments.manage`
 for their unit. Shipped roles keep their key, flags and scopes; their names and
