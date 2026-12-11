@@ -1183,6 +1183,98 @@ Steps 3–4 passed, then `main` was deployed. Results:
 Step 6's smoke test is for the system administrator to do: only they can grant the new
 roles.
 
+### Applying the secretaries' reading of their members' files (after 7a)
+
+One migration, `20261211120000_secretaries_read_members` (06 D104): the user's answer of
+2026-12-11. It is configuration only (no table, column, constraint, function or
+trigger):
+
+- the unit and group secretaries gain `members.read`, `members.personal.read` and
+  `members.health.read`, for their unit or group: 6 rows of `RolePermission`, each with an
+  audit entry (`role.permissions`, id starting `audit_7a2_`);
+- the two roles' descriptions, where they still read as 7a wrote them.
+
+Since the roles now hold a protected permission, only a holder of `roles.grant.health`
+(the system administrator) may grant, revoke or edit them (04 §5). The running release
+already reads these permissions as it reads the unit leader's, so no code depends on the
+order: apply the migration, then merge (the merge carries the tests and the docs).
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/2026-12-11-before-secretaries-read`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261210220000_activities_attendance`, none unfinished;
+   - the two secretary roles hold exactly `activities.manage` and `attendance.record`,
+     with 7a's descriptions;
+   - no `audit_7a2_` entry yet.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every table's contents match the snapshot, except `RolePermission` (+6), `Role`
+     (the two descriptions), `AuditLog` (+6) and `_prisma_migrations` (+1);
+   - `members.health.read` held by the health officer, the troop secretary, the unit
+     leader and the two secretaries.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed in as the system administrator: give an account the unit
+   secretary role; signed in as that account, the members' list shows the unit's members
+   only, and a member's page, profile and health page open; another unit's member goes to
+   the no-access page.
+
+Rollback (rehearsed; nothing is lost, it only takes reading away), in one transaction:
+delete the permissions this migration's audit entries say it added
+(`DELETE FROM "RolePermission" rp USING "AuditLog" a WHERE a.id LIKE 'audit\_7a2\_%' AND a.action = 'role.permissions' AND rp."roleId" = a."targetId" AND rp.permission = a.meta::json ->> 'added'`),
+put back the two descriptions where they still read as it wrote them, and delete its
+`_prisma_migrations` row. The audit entries stay. No code rollback is needed.
+
+**Rehearsal, 2026-12-11.** On a local restore of the 2026-12-06 backup, brought to
+production's state (every migration up to 7a), 7a's services added a unit's group, four
+members (one in another unit), an emergency contact, a health profile, grants of both
+secretary roles and a weekly meeting with three rows.
+
+- Before the migration, the secretaries were refused every member page, profile, health
+  page and attendance tab; their sheet worked; the troop leader's grant of the unit
+  secretary role was refused (`PRIVILEGE_ESCALATION`).
+- Applying it changed only `RolePermission` (107 → 113), the two descriptions and
+  `AuditLog` (+6); the schema was identical apart from the migration row.
+- The rollback gave back the schema and every table, apart from the 6 audit entries,
+  which stay. Re-applying gave the first apply's state again (`AuditLog` +6).
+- After it, the unit secretary opened their members' page, profile with the emergency
+  contact, health page and attendance tab, in a group or not; the group secretary their
+  group's members only. Neither opened another unit's member, nor wrote anything (basic
+  data, emergency contact, health). The troop leader's grant of the role was refused
+  (`HEALTH_GRANT_REQUIRED`); the system administrator's went through.
+- Rolled back with those grants and reads present, every check returned to the "before"
+  answers; the grants and the attendance stayed. The copy was deleted afterwards.
+
+Separately, the built app ran locally on sample data, signed in as both unit secretaries
+and a group secretary:
+- the members' list showed each their own members only;
+- the member's page, profile, health page, attendance tab and documents opened;
+- another unit's or group's member went to the no-access page;
+- each health page opened was logged;
+- the activities and the public pages answered as before.
+
+**Done on production, 2026-12-11.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-11-before-secretaries-read` (94 tables). The
+precheck passed:
+- the last migration was 7a's, none unfinished, and this one not recorded;
+- the two secretary roles held exactly `activities.manage` and `attendance.record`, with
+  7a's descriptions;
+- no `audit_7a2_` entry, and no secretary grant yet.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every table's contents identical to the snapshot, apart from `AuditLog` (390 → 396),
+  `Role` (the two descriptions), `RolePermission` (107 → 113) and `_prisma_migrations`
+  (+1);
+- the 6 audit entries, one per permission added;
+- `members.health.read` held by the health officer, the troop secretary, the unit leader
+  and the two secretaries;
+- 94 tables, RLS on every one; 95 `rf_*` triggers.
+
+Step 6's smoke test is for the system administrator to do: only they can grant the
+roles.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

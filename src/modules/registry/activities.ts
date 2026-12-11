@@ -228,7 +228,7 @@ export async function createActivity(actor: Actor, input: z.input<typeof createA
     if (data.endDate && data.endDate < data.startDate) fail("END_BEFORE_START", { fields: ["endDate"] });
     const type = await typeFor(tx, data.typeId, null);
     let location = data.location ?? "";
-    // A unit's weekly meeting takes the unit's published meeting place when none is given (D99, to confirm).
+    // A unit's weekly meeting takes the unit's published meeting place when none is given (D99, confirmed 2026-12-11).
     if (!location && type.key === "weekly_meeting" && place.unitId) {
       location = (await tx.orgNode.findUnique({ where: { id: place.unitId }, select: { meetingLocation: true } }))?.meetingLocation.trim() ?? "";
     }
