@@ -1,12 +1,15 @@
 import { requireActor } from "@/lib/session";
-import { getMyAccount } from "@/modules/registry";
+import { getMyAccount, getMyAttendance } from "@/modules/registry";
 import {
+  ACTIVITY_LEVEL_LABELS,
   ACTIVITY_STATUS_LABELS,
+  ATTENDANCE_STATUS_LABELS,
   GENDER_LABELS,
   MEMBERSHIP_STATUS_LABELS,
   formatDateTime,
   formatDay,
 } from "@/modules/registry/labels";
+import { PeriodForm, RatePair, RATES_NOTE, StatusCountBadges, STATUS_TONE } from "../_registry/attendance-ui";
 import { load } from "../_registry/load";
 import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../_registry/profile-facts";
 import {
@@ -28,12 +31,17 @@ export const dynamic = "force-dynamic";
 
 /**
  * The signed-in user's own page. For a member: their own record, read-only
- * (changes go through the troop's registry officer for now). For everyone:
- * the account, its roles, and the password.
+ * (changes go through the troop's registry officer for now), and their own
+ * attendance over a period (7b, question 16: activity, day and status, no
+ * notes). For everyone: the account, its roles, and the password.
  */
-export default async function MyAccountPage() {
+export default async function MyAccountPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireActor();
-  const { account, roles, record } = await load(() => getMyAccount(actor));
+  const sp = await searchParams;
+  const [{ account, roles, record }, attendance] = await Promise.all([
+    load(() => getMyAccount(actor)),
+    load(() => getMyAttendance(actor, { from: sp.from, to: sp.to })),
+  ]);
 
   return (
     <div>
@@ -173,6 +181,41 @@ export default async function MyAccountPage() {
             rows={record.scouting.externalPositions.map((e) => ({ id: e.id, title: e.title, current: e.isCurrent, facts: externalPositionFacts(e) }))}
           />
         </>
+      )}
+
+      {attendance && (
+        <Section title="حضوري" description="حضورك في أنشطة الفوج كما سُجّل، في الفترة المختارة (افتراضيًّا آخر 12 شهرًا). إن وجدت خطأ، أبلغ أمين سرّ وحدتك.">
+          <PeriodForm period={attendance.period} />
+          <div className="mb-3">
+            <RatePair rates={attendance.rates} />
+          </div>
+          <div className="mb-2">
+            <StatusCountBadges counts={attendance.counts} />
+          </div>
+          <p className="mb-4 text-xs leading-5 text-brand-ink/55">{RATES_NOTE}</p>
+          {attendance.rows.length === 0 ? (
+            <Empty>لم يُسجَّل لك حضور في هذه الفترة.</Empty>
+          ) : (
+            <Table head={["اليوم", "النشاط", "الحالة"]}>
+              {attendance.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap px-2 py-2.5" dir="ltr">
+                    {formatDay(r.day)}
+                  </td>
+                  <td className="px-2 py-2.5">
+                    <span className="font-semibold text-brand-ink">{r.activity.title}</span>
+                    <span className="ms-2 text-xs text-brand-ink/55">
+                      {r.activity.typeLabel} · {ACTIVITY_LEVEL_LABELS[r.activity.level]}
+                    </span>
+                  </td>
+                  <td className="px-2 py-2.5">
+                    <Badge tone={STATUS_TONE[r.status]}>{ATTENDANCE_STATUS_LABELS[r.status]}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Section>
       )}
 
       <Section title="الحساب">
