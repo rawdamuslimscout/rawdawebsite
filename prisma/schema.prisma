@@ -455,17 +455,22 @@ model StageDefinition {
   ranks              Rank[]
   rankRecords        RankRecord[]
   degreeRecords      DegreeRecord[]
+  /// The badge guide this stage's units use unless set otherwise (increment 8a).
+  badgeGuide         BadgeGuide?
 }
 
 /// Registry settings of a unit (1:1 with a unit OrgNode).
 model UnitProfile {
-  unitId      String   @id
-  unitKind    String   @default("unit") /// CHECK = 'unit'
-  unit        OrgNode  @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Cascade, onUpdate: Restrict)
+  unitId       String      @id
+  unitKind     String      @default("unit") /// CHECK = 'unit'
+  unit         OrgNode     @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Cascade, onUpdate: Restrict)
   /// Members' gender in this unit; a mismatch is a warning, never a block. NULL = mixed / not set.
-  gender      Gender?
-  updatedById String?
-  updatedAt   DateTime @updatedAt
+  gender       Gender?
+  /// The badge guide the unit uses; NULL: its stage's (increment 8a, D106).
+  badgeGuideId String?
+  badgeGuide   BadgeGuide? @relation(fields: [badgeGuideId], references: [id], onDelete: Restrict)
+  updatedById  String?
+  updatedAt    DateTime    @updatedAt
 
   @@unique([unitId, unitKind])
 }
@@ -2209,4 +2214,133 @@ model ActivityGuest {
   removedReason String           @default("")
 
   @@index([activityId, day])
+}
+
+// =====================================================================
+// Badges and progression (increment 8, 08-badges-progression.md, D106).
+// 8a: the catalogue, seeded from docs/platform/badges/catalogue.json.
+// Reference data: never deleted, withdrawn (isActive = false); keys fixed.
+// =====================================================================
+
+/// Who published a badge: the Arab Scout Region's guide, or the troop itself (D106).
+enum BadgeOrigin {
+  REGION /// دليل الإقليم الكشفي العربي
+  TROOP /// شارة خاصّة بالفوج
+}
+
+/// A hobby-badge guide (دليل الشارات): the Region's four, 2020 editions.
+model BadgeGuide {
+  id            String           @id @default(cuid())
+  key           String           @unique /// cubs | scouts | advanced | rovers
+  titleAr       String
+  issuerAr      String
+  edition       Int?
+  /// The guide's own notice on its use, as printed.
+  noticeAr      String           @default("")
+  /// The Region's stage the guide is for (الأشبال، الفتيان، الكشاف المتقدم، الجوالة).
+  regionStageAr String           @default("")
+  /// The member as the guide names them in its rules (الشبل، الكشاف، الجوال…).
+  subjectAr     String           @default("")
+  /// The stage whose units use this guide unless a unit is set otherwise; none for the advanced guide.
+  stageId       String?          @unique
+  stage         StageDefinition? @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  /// After this many days without earning a chosen badge, the leader steps in (60 or 75: two months, or two and a half).
+  reminderDays  Int
+  /// Whether the guide awards a medal for a number of badges of one group (the scouts' guide).
+  hasMedals     Boolean          @default(false)
+  order         Int              @default(0)
+  isActive      Boolean          @default(true)
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedById   String?
+  updatedAt     DateTime         @updatedAt
+  groups        BadgeGroup[]
+  badges        Badge[]
+  units         UnitProfile[]
+}
+
+/// A group of badges within a guide (الشارات الرياضية، البيئية…), with its medal where the guide has one.
+model BadgeGroup {
+  id              String     @id @default(cuid())
+  guideId         String
+  guide           BadgeGuide @relation(fields: [guideId], references: [id], onDelete: Restrict)
+  key             String
+  labelAr         String
+  order           Int        @default(0)
+  isActive        Boolean    @default(true)
+  /// The medal (وسام) of the group, if the guide has medals: its name, picture, page, and how many badges of the group earn it.
+  medalNameAr     String?
+  medalPicture    String?
+  medalPage       Int?
+  medalBadgeCount Int?
+  createdById     String?
+  createdAt       DateTime   @default(now())
+  updatedById     String?
+  updatedAt       DateTime   @updatedAt
+  badges          Badge[]
+
+  @@unique([guideId, key])
+  @@unique([id, guideId])
+}
+
+/// A badge (شارة هواية): named as printed; one per guide (a badge of the same name in two guides is two badges).
+model Badge {
+  id           String             @id @default(cuid())
+  /// <guide>.<slug>, e.g. scouts.cyclist; a troop badge's slug starts with t_.
+  key          String             @unique
+  guideId      String
+  guide        BadgeGuide         @relation(fields: [guideId], references: [id], onDelete: Restrict)
+  /// The group, always of the same guide (composite foreign key).
+  groupId      String?
+  group        BadgeGroup?        @relation(fields: [groupId, guideId], references: [id, guideId], onDelete: Restrict, onUpdate: Restrict)
+  origin       BadgeOrigin        @default(REGION)
+  nameAr       String
+  /// The sentence that opens the badge's page («لكي يتحصل الكشاف على شارة … عليه أن يجتاز …»).
+  introAr      String             @default("")
+  /// The page's own notes («تطبق هذه الشارة بمشاركة أولياء الأمور»).
+  notesAr      String             @default("")
+  /// How many requirements earn the badge; NULL: all of them.
+  passCount    Int?
+  /// The guide's page; none for a troop badge.
+  page         Int?
+  /// The picture, under /images/badges/ (e.g. scouts/cyclist.webp).
+  picture      String?
+  order        Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdById  String?
+  createdAt    DateTime           @default(now())
+  updatedById  String?
+  updatedAt    DateTime           @updatedAt
+  requirements BadgeRequirement[] @relation("BadgeRequirements")
+  requiredBy   BadgeRequirement[] @relation("RequiredBadge")
+
+  @@index([guideId, order])
+}
+
+/// One requirement of a badge, as printed. Withdrawn, never deleted.
+model BadgeRequirement {
+  id              String   @id @default(cuid())
+  badgeId         String
+  badge           Badge    @relation("BadgeRequirements", fields: [badgeId], references: [id], onDelete: Restrict)
+  /// Its place in the badge (1, 2, …); fixed.
+  number          Int
+  /// The number as the guide prints it ("" when it prints none).
+  printed         String   @default("")
+  textAr          String
+  /// Its sub-points, in order.
+  items           String[] @default([])
+  /// Among those the rule names («على أن يكون من ضمنها رقم …»).
+  isCompulsory    Boolean  @default(false)
+  /// The badge it asks for («يحصل على شارة سباح»): shown, and ticked by hand like any other (D106).
+  requiresBadgeId String?
+  requiresBadge   Badge?   @relation("RequiredBadge", fields: [requiresBadgeId], references: [id], onDelete: Restrict)
+  isActive        Boolean  @default(true)
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedById     String?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([badgeId, number])
+  @@unique([id, badgeId])
+  @@index([requiresBadgeId])
 }

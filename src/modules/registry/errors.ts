@@ -205,6 +205,18 @@ const MESSAGES = {
   ATTENDANCE_ALREADY_RECORDED: "سُجّل حضور هذا العضو في هذا اليوم للتوّ من قِبل شخص آخر. حدّث الصفحة.",
   REMOVAL_REASON_REQUIRED: "اكتب سبب الحذف.",
   CANCEL_REASON_REQUIRED: "اكتب سبب الإلغاء.",
+
+  // The badge catalogue (increment 8a)
+  BADGE_GUIDE_NOT_FOUND: "دليل الشارات غير موجود.",
+  BADGE_GUIDE_WITHDRAWN: "هذا الدليل لم يعد مستعملًا.",
+  BADGE_NOT_FOUND: "الشارة غير موجودة.",
+  BADGE_REQUIREMENT_NOT_FOUND: "المتطلب غير موجود.",
+  BADGE_GROUP_MISMATCH: "هذه المجموعة ليست من دليل الشارة.",
+  BADGE_NAME_TAKEN: "في الدليل شارة بهذا الاسم (لا تُميَّز المسافات ولا حالة الأحرف)، وقد تكون مخفيّة: أعِد إظهارها بدل إضافة غيرها.",
+  BADGE_REQUIRES_ITSELF: "لا يشترط متطلبٌ الشارةَ التي هو منها.",
+  BADGE_RULE_TOO_FEW: "العدد المطلوب من المتطلبات أكبر من عدد متطلبات الشارة غير المخفيّة: خفّض العدد أو اختر «كلّ المتطلبات» أوّلًا.",
+  BADGE_RULE_COMPULSORY: "المتطلبات الإلزامية أكثر من العدد المطلوب للحصول على الشارة: ارفع العدد، أو ألغِ صفة الإلزام عن أحدها.",
+  BADGE_RULE_IMPOSSIBLE: "لا يمكن الحصول على الشارة بهذه القاعدة: تحقّق من عدد المتطلبات المطلوب ومن المتطلبات الإلزامية.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -312,6 +324,7 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_ATTENDANCE_DAY: "ATTENDANCE_DAY_OUTSIDE",
   RF_ATTENDANCE_FUTURE: "ATTENDANCE_FUTURE",
   RF_ATTENDANCE_MEMBER_ENDED: "ATTENDANCE_MEMBER_ENDED",
+  RF_BADGE_RULE: "BADGE_RULE_IMPOSSIBLE",
 };
 
 /**
@@ -344,6 +357,7 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "LeadershipStudyType", column: "", code: "LIST_NAME_TAKEN" }, // LeadershipStudyType_name_unique
   { model: "AttendanceRecord", column: "memberId", code: "ATTENDANCE_ALREADY_RECORDED" }, // AttendanceRecord_one_per_day
   { model: "ScoutingActivityType", column: "", code: "LIST_NAME_TAKEN" }, // ScoutingActivityType_label_unique
+  { model: "Badge", column: "", code: "BADGE_NAME_TAKEN" }, // Badge_name_unique (its key is generated)
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
@@ -378,6 +392,10 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   AttendanceRecord_required: "REMOVAL_REASON_REQUIRED",
   ActivityGuest_required: "INVALID_INPUT",
   ScoutingActivityType_key_format: "INVALID_INPUT",
+  Badge_required: "INVALID_INPUT",
+  Badge_pass_count: "INVALID_INPUT",
+  BadgeRequirement_required: "INVALID_INPUT",
+  BadgeRequirement_not_itself: "BADGE_REQUIRES_ITSELF",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

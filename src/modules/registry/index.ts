@@ -8,7 +8,7 @@
  * fields and required documents (increment 5b), documents of the scouting
  * records (increment 5c), ranks by stage and the lists of courses and
  * studies with their yearly sessions (increment 4e), activities and
- * attendance (increment 7a). Server-only: client
+ * attendance (increment 7a), the badge catalogue (increment 8a). Server-only: client
  * components import labels from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -188,3 +188,13 @@ export {
 } from "./activities";
 export { getActivitiesScreen, getActivityScreen, getMemberAttendanceScreen, getActivityTypesScreen, type ActivitiesFilter } from "./activity-screens";
 export { getAttendanceSummaryScreen, countRepeatedAbsences, getMyAttendance, type SummaryFilter } from "./attendance-summary";
+export {
+  getBadgeGuidesScreen,
+  getBadgeGuideScreen,
+  getBadgeScreen,
+  createTroopBadge,
+  updateBadge,
+  addBadgeRequirement,
+  updateBadgeRequirement,
+  setUnitBadgeGuide,
+} from "./badges";

@@ -15,6 +15,7 @@ import {
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { ACTIVITY_READ_PERMISSIONS } from "./activities";
 import { assertCanManageHolder } from "./accounts";
+import { listBadgeGuides, unitBadgeGuide } from "./badges";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
 import { loadMemberRecord } from "./history";
@@ -86,6 +87,8 @@ export async function getWorkspace(actor: Actor) {
         profileConfig: holdsAt(grants, "profile-config.edit", ORGANIZATION) || holdsAt(grants, "profile-config.publish", ORGANIZATION),
         // Purging retained medical documents (each row is checked on its member).
         documentRetention: grants.grants.some((g) => roleGrants(g, "documents.purge")),
+        /** The badge catalogue (increment 8a): every account reads it (08 §5). */
+        badges: true,
       },
     };
   });
@@ -474,7 +477,7 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
   return read(async (db) => {
     const unit = await loadUnit(db, id);
     const grants = await authorize(db, actor, "members.read", unitTarget(unit.id));
-    const [groups, ownPositions, stages, appointments] = await Promise.all([
+    const [groups, ownPositions, stages, appointments, badgeGuide, badgeGuides] = await Promise.all([
       db.scoutGroup.findMany({
         where: { unitId: unit.id },
         orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -507,9 +510,14 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
           groupMembership: { select: { group: { select: { name: true } } } },
         },
       }),
+      unitBadgeGuide(db, unit.id),
+      canAt(grants, "reference-data.manage", unitTarget(unit.id)) ? listBadgeGuides(db) : [],
     ]);
     return {
       unit: { id: unit.id, title: unit.title, gender: unit.gender, stage: unit.stage?.labelAr ?? null, term: unitTerm(unit), groupTerm: unit.stage?.groupTermAr ?? null },
+      /** The badge guide the unit uses (D106): its own, or its stage's. */
+      badgeGuide,
+      badgeGuides,
       groups: groups.map(({ _count, ...g }) => ({ ...g, members: _count.memberships })),
       positions: ownPositions.map(({ _count, ...p }) => ({ ...p, displayTitle: positionTitle(p, unit.stage?.id), used: _count.assignments > 0 })),
       appointments: appointments.map((a) => ({
@@ -524,6 +532,7 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
         manageGroups: canAt(grants, "groups.manage", unitTarget(unit.id)),
         managePositions: canAt(grants, "positions.manage", unitTarget(unit.id)),
         setGender: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
+        setBadgeGuide: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
       },
     };
   });

@@ -39,7 +39,7 @@ const FIELD_LABELS: Record<string, string> = {
   password: "كلمة المرور",
   roleId: "الدور",
   scopeType: "النطاق",
-  nameAr: "اسم الدور",
+  nameAr: "الاسم",
   scopeTypes: "النطاقات",
   note: "الملاحظة",
   notes: "الملاحظات",
@@ -146,6 +146,12 @@ const FIELD_LABELS: Record<string, string> = {
   entries: "لائحة الحضور",
   unitIds: "الوحدات المعنية",
   labelAr: "الاسم",
+  // The badge catalogue (increment 8a)
+  introAr: "المقدّمة",
+  notesAr: "الملاحظات",
+  passCount: "عدد المتطلبات المطلوب",
+  textAr: "نصّ المتطلب",
+  items: "البنود",
 };
 
 function invalidMessage(fields: string[]): string {

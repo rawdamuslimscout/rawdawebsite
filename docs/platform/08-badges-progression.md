@@ -1,9 +1,11 @@
 # 08 — Badges and progression: design
 
-**Status: proposed 2026-12-12, waiting for the troop's answers to
-[questions-badges-ar.md](questions-badges-ar.md).** No code and no migration until the
-answers are approved, as for increment 7. This is the second of the four parts the user
-chose to build before the import (06, increments 7–10).
+**Status: the essential questions of [questions-badges-ar.md](questions-badges-ar.md)
+were answered on 2026-12-12 (06 D106); the other questions keep their proposals until
+answered. 8a, the catalogue, is live on production since 2026-12-14 (06 D107); 8b, the
+members' progress, is next.**
+This is the second of the four parts the user chose to build before the import (06,
+increments 7–10).
 
 The user sent the Arab Scout Region's four hobby-badge guides on 2026-12-11 and asked for
 every badge's name, picture and requirements. The catalogue built from them is in
@@ -21,7 +23,8 @@ Contents: [1 Scope](#1-scope) · [2 The guides](#2-the-guides) · [3 Domain mode
 
 **In (proposed):**
 - the catalogue of hobby badges (شارات الهواية) of the four guides: their groups (مجموعات),
-  badges, requirements, pass rules, prerequisites, medals (أوسمة) and pictures;
+  badges, requirements, pass rules, prerequisites, medals (أوسمة) and pictures, with the
+  troop's own badges added and those it doesn't use withdrawn (D106);
 - each member's progress, as the guides describe it: the badge the member chose and when,
   each requirement passed (when, and who tested it), the badge earned, and the day it and
   its certificate were presented;
@@ -55,8 +58,10 @@ stage to stage (راكب الدراجة, السباح, المسعف…) with dif
 are their own (الإعلامي, الإغاثي, المبرمج, المواطنة…).
 
 **The troop has three stages and the Region four.** The troop's «الكشافة والمرشدات»
-(11–16) spans the Region's الفتيان and الكشاف المتقدم. Which guide applies to whom is
-question 2; the model allows a stage to use more than one guide.
+(11–16) spans the Region's الفتيان and الكشاف المتقدم, and the troop has advanced scouts
+(its «فرقة المتقدم»). So **each unit uses one guide** (D106, question 2): by default its
+stage's (the cubs' for الأشبال والزهرات, the scouts' for الكشافة والمرشدات, the rovers' for
+الجوالة والدليلات), and a unit of advanced scouts is set to the advanced guide.
 
 **Rules common to the four guides** (scouts guide pp. 4–8, and the same pages of the
 others):
@@ -92,6 +97,8 @@ others):
 the cubs', scouts' and advanced guides as a requirement of the badge: «يحصل على شارة
 سباح». 17 such requirements: الغواص needs السباح (and المنقذ, for the scouts and the
 advanced scouts), قائد شراع needs المجدف, and the navigators need المجدف and قائد شراع.
+They are ticked by hand like any other requirement (D106, question 12 (ج)); the screen
+shows whether the member holds the badge named.
 
 **Discrepancies in the guides** are listed in [badges/README.md](badges/README.md), and
 those that change a rule are put to the troop (question 13).
@@ -103,10 +110,11 @@ rarely; the progress is the member's history, never rewritten.
 
 | Entity | Holds | Notes |
 |---|---|---|
-| `BadgeGuide` | key, title, issuer, edition (2020), the Region's stage name, the troop's stage (`StageDefinition`), the reminder delay (2 or 2.5 months), whether it has medals, order, active | One row per guide. A stage may use several guides (question 2) |
+| `BadgeGuide` | key, title, issuer, edition (2020), the Region's stage name, the troop's stage whose units use it by default (`StageDefinition`; none for the advanced guide), the reminder delay (2 or 2.5 months), whether it has medals, order, active | One row per guide; at most one default guide per stage |
+| `UnitProfile.badgeGuideId` | the guide a unit uses, when it isn't its stage's default | Set in the unit's settings, with `reference-data.manage` for that unit, like the unit's gender (D106) |
 | `BadgeGroup` | guide, key, Arabic label, order, the medal's name and picture (scouts only), the number of badges a medal needs (4) | The rovers' guide has no groups: its badges have none |
-| `Badge` | guide, group, key, Arabic name, picture, **pass rule** (`passCount`: a number, or none for «all»), the guide's page, order, active | Named as printed. A badge of the same name in two guides is two badges (their requirements differ) |
-| `BadgeRequirement` | badge, number, the number as printed, text, sub-points (ordered list), **compulsory** (the «من ضمنها رقم …» of the rule), and the **badge it asks for**, if any («يحصل على شارة سباح») | The text as printed, the guide's own mistakes included (§9). A requirement that asks for a badge is met when the member earns that badge, not ticked by hand (question 12) |
+| `Badge` | guide, group, key, Arabic name, picture, **pass rule** (`passCount`: a number, or none for «all»), the guide's page, **origin** (the Region's guide or the troop), order, active | Named as printed. A badge of the same name in two guides is two badges (their requirements differ). A troop badge has no page and may have no picture (D106) |
+| `BadgeRequirement` | badge, number, the number as printed, text, sub-points (ordered list), **compulsory** (the «من ضمنها رقم …» of the rule), and the **badge it asks for**, if any («يحصل على شارة سباح») | The text as printed, the guide's own mistakes included (§9). A requirement that asks for a badge is ticked by hand like any other (D106, question 12 (ج)) |
 | `MemberBadge` | member, badge, **chosen on**, status (`IN_PROGRESS` / `EARNED` / `STOPPED`), earned on, **presented on** and at what occasion, certificate reference, a note, who recorded each step and when, removal (when, by whom, why) | The member's unit and group on the day chosen and the day earned are filled by the database, as for attendance (07 §3.6), so a later transfer keeps the history |
 | `MemberBadgeRequirement` | the member's badge, the requirement, **passed on**, examiner (a name: often someone outside the troop, question 6), **simplified** and how (question 9), who recorded it, removal | Composite key with the member's badge, so a requirement of another badge can't be attached |
 | `MemberMedal` | member, group, earned on (the day of the fourth badge), presented on, removal | Created by the database when the fourth badge of a group is earned (question 11) |
@@ -124,35 +132,40 @@ integration test proves each:
    requirement of the badge the member chose (composite foreign key).
 3. **Earning follows the rule.** A badge becomes `EARNED` only if the passed, not removed,
    requirements number at least `passCount` (or all the active ones when there is none),
-   with every compulsory one among them. A requirement that asks for a badge counts as
-   passed only while the member holds that badge, earned (question 12 may turn this into a
-   warning).
+   with every compulsory one among them. A requirement that asks for a badge is one like
+   the others (D106).
 4. **Dates in order, none in the future**: chosen ≤ each passed ≤ earned ≤ presented ≤
    today (Beirut).
 5. **One open choice per member and badge**: a badge in progress or earned can't be chosen
    again; a stopped one can.
 6. **An earned badge is frozen.** Its requirement rows can't be removed or changed unless
    the earning itself is undone, with a reason.
-7. **The stage** (to confirm, question 2): a badge is chosen only from a guide of the
-   member's stage on that day. Badges stay with the member after moving up.
+7. **The unit's guide** (D106): a badge is chosen only from the guide of the member's
+   unit on that day. Badges stay with the member after a transfer or moving up.
 8. **Nothing is deleted**: choices are stopped or removed with a reason, requirement rows
    removed with a reason (kept, as for the scouting records, 06 D53). Every table has RLS.
 
 ## 5. Permissions
 
-To be decided by the troop (questions 3–5). The proposal:
+As the troop decided (D106, questions 3 and 4):
 
 | Permission | Allows | Checked against |
 |---|---|---|
-| `progress.record` (new) | choosing a badge for a member, recording a requirement passed, simplifying one, marking the badge earned, stopping it, recording the presentation | the member's current unit or group, or the unit the badge was chosen under |
-| `progress.catalogue` (new), or `reference-data.manage` | correcting the catalogue's text before use, withdrawing a badge, adding the troop's own (question 17) | troop level |
+| `badges.record` (new, 8b) | choosing a badge for a member, recording a requirement passed, simplifying one (question 9's proposal), stopping a badge, recording the presentation | the unit the badge was chosen under |
+| `badges.award` (new, 8b) | marking a badge earned (the database checks the rule), or undoing it with a reason | the unit the badge was chosen under |
+| `reference-data.manage` (existing) | correcting the catalogue's text before use, withdrawing and restoring a badge, adding the troop's own (question 17); setting a unit's guide | troop level; the unit, for its guide |
 
-| Role | Change (proposal) |
+| Role | Change |
 |---|---|
-| قائد وحدة (unit leader) | + `progress.record`: the guides give the record to the unit leader |
-| أمين سرّ وحدة (unit secretary) | + `progress.record` if the troop wants the secretaries to enter it, as for attendance (question 3) |
-| قائد مجموعة، أمين سرّ مجموعة | + `progress.record` for their group, if the troop wants it (question 3) |
+| أمين سرّ وحدة (unit secretary) | + `badges.record` (question 3) |
+| قائد وحدة (unit leader) | + `badges.award` (question 4 (ب)); reads, records nothing else **(to confirm)** |
+| أمين سرّ مجموعة، قادة المجموعات، قائد الفوج، أمين سرّ الفوج | nothing new: they read **(to confirm)** |
 | مدير النظام | all permissions, as now |
+
+Both roles already hold a protected permission (`members.health.read`), so only the system
+administrator grants them (04 §5); adding these permissions changes nothing there.
+`reference-data.manage` is held by the system administrator, the registry officer, the
+troop secretary and the troop leader (question 17 proposed the first two; to confirm).
 
 **Reading:** a member's badges are visible to those who read the member's general data
 (`members.read`). They aren't personal or health data. The catalogue (names, pictures,
@@ -161,16 +174,19 @@ requirements) is visible to every account. The member sees their own badges in �
 
 ## 6. Screens
 
-- **«دليل الشارات»** (`/admin/badges`): the guides, each with its groups; a badge's page
-  with its picture, rule, requirements and prerequisites; who earned it (for those who may
-  read the members).
+- **«دليل الشارات»** (`/admin/badges`): the guides, each with its groups and the units
+  that use it; a badge's page with its picture, rule, requirements and prerequisites; who
+  earned it (8b, for those who may read the members). Those who manage reference data
+  correct the text, withdraw and restore badges, and add the troop's own.
+- **The unit's settings**: the guide the unit uses (by default its stage's).
 - **The member's «الشارات» tab**: badges in progress (requirements ticked, with dates and
   examiners), earned (date, presented or not), stopped; medals.
 - **The unit's «سجل التقدم الشخصي»**: one line per member: badges in progress and since
   when, earned, waiting to be presented. Printable.
-- **Recording**: choose a badge (from the member's guide), tick requirements (one or
-  several on the same day and with the same examiner), mark earned (the system checks the
-  rule), record the presentation for several members at once (one occasion, one date).
+- **Recording** (the unit secretary): choose a badge (from the guide of the member's
+  unit), tick requirements (one or several on the same day and with the same examiner),
+  record the presentation for several members at once (one occasion, one date).
+  **Awarding** (the unit leader): mark earned, once the system finds the rule met.
 - **«حسابي» → «شاراتي»**: the member's own badges and progress, without notes.
 
 ## 7. Reminders and figures
@@ -199,7 +215,8 @@ requirements) is visible to every account. The member sees their own badges in �
   compulsory requirements, page, picture), requirements and sub-points, the scouts'
   medals, and the prerequisites found. The migration of 8a will seed from it;
 - `pictures/<guide>/<key>.webp`: each badge's picture (256 px, transparent background),
-  and the scouts' medals;
+  and the scouts' medals. The application serves the same files from
+  `public/images/badges/<guide>/<key>.webp`;
 - `<guide>-ar.md`: one review page per guide, in Arabic, with each badge's picture, rule
   and requirements, for the troop to check;
 - `README.md`: how the catalogue was made, and the discrepancies found in the guides.
@@ -212,9 +229,13 @@ transparent.
 
 ## 10. Increments
 
-- **8a, the catalogue**: one migration with the tables of §3 for the catalogue, seeded
-  from `catalogue.json`; the pictures; «دليل الشارات»; editing the catalogue as question
-  17 decides. Integration tests for rules 1 and 8.
+- **8a, the catalogue** (live on production since 2026-12-14, 06 D107): migration `20261214120000_badge_catalogue`
+  with the tables of §3 for the catalogue and the unit's guide, seeded from
+  `catalogue.json` by `scripts/badge-catalogue-sql.mjs`; the pictures; «دليل الشارات»;
+  editing the catalogue (D106); the unit's guide on its page. Tests in
+  `tests/integration/badges.int.ts` (rules 1 and 8, the rule that can be met, who reads
+  and who keeps) and `tests/badge-catalogue.test.ts` (the seed is the catalogue, every
+  picture served).
 - **8b, progress**: the tables for members' badges, requirements and medals; the rules of
   §4; the permissions and roles of §5; the member's tab, the unit's record, recording,
   reminders and «شاراتي». Integration tests for every rule and scope; a smoke test and a
