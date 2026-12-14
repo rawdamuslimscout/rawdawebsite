@@ -157,12 +157,25 @@ export async function resolveTarget(db: Db, target: Target): Promise<ResolvedTar
     },
   });
   if (!member) return null;
+  return memberTargetOf({ ...member, unitMemberships: member.unitMemberships.map((um) => ({ ...um, formerUnitMayView: true })) });
+}
+
+/**
+ * A member's target from rows already read (a list of members, one query):
+ * the same answer as resolveTarget. Placements: every one, or at least the
+ * current one and those ended with formerUnitMayView; groups: the current ones.
+ */
+export function memberTargetOf(member: {
+  membershipStatus: string;
+  unitMemberships: readonly { unitId: string; endDate: Date | null; formerUnitMayView: boolean }[];
+  groupMemberships: readonly { groupId: string }[];
+}): ResolvedTarget {
   return {
     kind: "member",
     ended: member.membershipStatus === "ENDED",
     unitId: member.unitMemberships.find((um) => um.endDate === null)?.unitId ?? null,
     groupIds: member.groupMemberships.map((gm) => gm.groupId),
-    formerUnitIds: member.unitMemberships.filter((um) => um.endDate !== null).map((um) => um.unitId),
+    formerUnitIds: member.unitMemberships.filter((um) => um.endDate !== null && um.formerUnitMayView).map((um) => um.unitId),
   };
 }
 

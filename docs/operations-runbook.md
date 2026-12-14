@@ -2041,6 +2041,61 @@ Steps 3–4 passed, then `main` was deployed. Results:
   description names the reports; no download logged yet; 106 tables, RLS on every one;
   126 `rf_*` triggers.
 
+Step 6 signed out, after the deploy: `mis…/admin/reports`, `mis…/admin/reports/troop` and
+the download addresses sent to the sign-in page; `www…/admin/reports` sent to `mis`; the
+website's home page, `/join`, `/join/apply` and `mis`'s sign-in page answered 200. The
+signed-in part is the system administrator's to do.
+
+### Deploying increment 10b: member lists with chosen columns
+
+No migration: the list reads the existing tables (the members, their records and the
+published profile), and no role changes (06 D111, question 5 (أ)). Deploying is merging to
+`main`; nothing to apply to the database, no setting or variable to change.
+
+What it adds (06 D113): «قائمة الأعضاء» in «التقارير» (`/admin/reports/members`), with
+the columns each reader chooses, its print and its downloads; «قائمة بأعمدة تختارونها» on
+«الأعضاء», keeping the screen's filters.
+
+1. Merge to `main` (Vercel deploys it).
+2. Signed out: `mis…/admin/reports/members` and
+   `mis…/admin/reports/members/download?format=xlsx` go to the sign-in page; the website's
+   home page and `/join` answer 200.
+3. Smoke test, signed in as the system administrator: «قائمة الأعضاء» in «التقارير», and
+   the button on «الأعضاء»; no health field among the columns; choosing «رقم الهاتف
+   الشخصي» shows it, marked «شخصية»; «تنزيل Excel» gives a file whose «معلومات» sheet
+   lists the columns and warns «يحتوي بيانات شخصية: لا تشاركه خارج الفوج»; the download
+   is in the audit log as `report.export` with the columns' keys and no value.
+
+Rollback: Vercel → promote the previous deployment. Nothing is written apart from the
+downloads' audit entries, which stay (the log is append-only).
+
+Checked before merging, 2026-12-15:
+- 206 unit tests (5 new: which fields may be columns, by class, access rules and
+  «يُصدَّر»; the catalogue by section; a custom field's cell; the columns read from the
+  address and refused) and 200 integration tests (7 new in `member-lists.int.ts`: the list
+  in the index and from the members screen; the columns offered to each reader, never
+  health or a file; filters and scope; every kind of value, conditions, recorded answers,
+  records, health asked for and dropped; «غير متاح»; who may download what; the Excel
+  file's sheet and the audit without values), with `reports.int.ts` updated (the index
+  lists the new report; the migration's check counts the shipped roles only); typecheck,
+  lint, the production build.
+- The built app ran locally on sample data, signed in as the troop leader, the troop
+  secretary and a unit leader, and signed out (21 checks): the index and the link from
+  «الأعضاء» keeping its filters; the default columns and the chooser, without health;
+  personal columns with phones left to right; a health field asked for in the address
+  dropped; former members; a search; a unit leader limited to their unit, personal but not
+  restricted columns, no download; another unit and a bad column key refused; the
+  downloads (a unit leader refused; the troop leader's Excel file with personal columns,
+  read back by `openpyxl`: right to left, the header frozen, the «معلومات» sheet with the
+  columns and the warning; the troop secretary's CSV in the order asked); three downloads
+  logged with the columns' keys, a search only as «(بحث)», no value or name; refusals
+  logged nothing. Pages checked at a computer's width and at 400 and 360 pixels.
+- Found and fixed while testing: the default columns came out in the form's order (now in
+  the order asked, the members screen's by default); member codes broke at their hyphens
+  on a phone (now isolated left to right, as days and phones are); the filters' line ran
+  past a phone's width (now wraps); the chooser now folds once columns are chosen; the
+  group filter is not named when there is no group to choose.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

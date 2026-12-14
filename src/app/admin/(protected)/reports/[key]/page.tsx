@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { runReport, type ReportColumn, type ReportFilters, type ReportKey, type ReportTable } from "@/modules/registry";
-import { formatDay } from "@/modules/registry/labels";
+import { formatDay, REGISTRY_STATUS_LABELS } from "@/modules/registry/labels";
 import type { Cell } from "@/lib/sheet-files";
 import { buttonClass } from "../../_registry/buttons";
 import { load } from "../../_registry/load";
@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 const linkClass = "font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline";
 
 /** Which filters each report's form offers. */
-const FORM: Record<ReportKey, { date?: string; period?: "year" | "days"; unit?: boolean }> = {
+const FORM: Record<ReportKey, { date?: string; period?: "year" | "days"; unit?: boolean; list?: boolean }> = {
+  members: { list: true },
   troop: { date: "اليوم" },
   movement: { period: "year" },
   "moving-up": { date: "العمر في", unit: true },
@@ -34,13 +35,18 @@ function show(cell: Cell, column: ReportColumn | undefined): string {
 const query = (filters: ReportFilters, extra: Record<string, string> = {}) =>
   new URLSearchParams({ ...(Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as Record<string, string>), ...extra }).toString();
 
-/** Days (YYYY-MM-DD) and stage ages «(7–10)» inside a text. */
-const PIECES = /(\d{4}-\d{2}-\d{2}|\(\d+–\d+\))/;
+/**
+ * Member codes («RF-1234-5678»), days (YYYY-MM-DD), stage ages «(7–10)», and
+ * phone numbers («03 123 456», «+961 3 123456»: digits in groups, not inside
+ * a word or a code) in a text.
+ */
+const PIECES = /(RF-\d{4}-\d{4}|\d{4}-\d{2}-\d{2}|\(\d+–\d+\)|(?<![\p{L}\d-])\+?\d[\d -]{4,}\d)/u;
 
 /**
- * A text with its days isolated left to right (after Arabic letters, the
- * Unicode rules would show 2026-12-15 as 15-12-2026), and a stage's ages
- * kept on one line.
+ * A text with its member codes, days and phone numbers isolated left to
+ * right and kept whole (after Arabic letters, the Unicode rules would show
+ * 2026-12-15 as 15-12-2026 and 03 123 456 as 456 123 03; a narrow column
+ * would break a code at its hyphens), and a stage's ages kept on one line.
  */
 function Text({ value }: { value: string }) {
   const parts = value.split(PIECES);
@@ -50,7 +56,7 @@ function Text({ value }: { value: string }) {
       {parts.map((p, i) =>
         i % 2 === 0 ? (
           p
-        ) : /^\d/.test(p) ? (
+        ) : !p.startsWith("(") ? (
           <bdi key={i} dir="ltr" className="whitespace-nowrap">
             {p}
           </bdi>
@@ -114,6 +120,96 @@ function TableView({ table, memberHref }: { table: ReportTable; memberHref: (id:
   );
 }
 
+const VERIFICATION = ["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"] as const;
+const CLASS_TAG = { P: "شخصية", R: "مقيّدة" } as const;
+
+/**
+ * «قائمة الأعضاء» (10b): the filters of «الأعضاء», then the columns to
+ * show, by section, those with personal or restricted data marked. Only the
+ * columns the reader may read are offered; the server checks each cell again.
+ */
+function ListFilters({ report, choosing }: { report: Awaited<ReturnType<typeof runReport>>; choosing: boolean }) {
+  const f = report.filters;
+  return (
+    <>
+      <Field label="بحث">
+        <input name="q" defaultValue={f.q ?? ""} placeholder="الاسم أو رقم العضوية" maxLength={100} className={inputClass} />
+      </Field>
+      <Field label="الوحدة">
+        <select name="unit" defaultValue={f.unit ?? ""} className={inputClass}>
+          <option value="">كلّ الوحدات</option>
+          {(report.options.units ?? []).map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.title}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {(report.options.groups ?? []).length > 0 && (
+        <Field label="المجموعة">
+          <select name="group" defaultValue={f.group ?? ""} className={inputClass}>
+            <option value="">كلّ المجموعات</option>
+            {(report.options.groups ?? []).map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="الأعضاء">
+        <select name="status" defaultValue={f.status ?? "current"} className={inputClass}>
+          <option value="current">الأعضاء الحاليّون</option>
+          {report.options.seeFormer && <option value="former">الأعضاء السابقون</option>}
+          {report.options.seeFormer && <option value="all">الجميع</option>}
+        </select>
+      </Field>
+      <Field label="حالة الملفّ">
+        <select name="verification" defaultValue={f.verification ?? ""} className={inputClass}>
+          <option value="">كلّ الحالات</option>
+          {VERIFICATION.map((v) => (
+            <option key={v} value={v}>
+              {REGISTRY_STATUS_LABELS[v]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {/* Open until columns are chosen; then the list comes first (a phone would scroll past every box). */}
+      <details className="basis-full rounded-xl border border-brand-purple/10 bg-white p-4" open={choosing}>
+        <summary className="cursor-pointer text-sm font-semibold text-brand-purple">الأعمدة</summary>
+        <p className="mt-2 text-xs leading-5 text-brand-ink/60">
+          الاسم الكامل ورقم العضو في كلّ قائمة. الأعمدة المعلَّمة «شخصية» أو «مقيّدة» لا تُنزَّل إلّا لمن يملك صلاحية تصدير بيانات الأعضاء. لا تظهر البيانات الصحية في أيّ قائمة.
+        </p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {(report.options.columns ?? []).map((g) => (
+            <fieldset key={g.key}>
+              <legend className="mb-1 text-xs font-semibold text-brand-ink/70">{g.label}</legend>
+              <ul className="space-y-1">
+                {g.columns.map((c) => (
+                  <li key={c.key}>
+                    <label className="flex items-start gap-2 text-sm text-brand-ink/85">
+                      <input type="checkbox" name="c" value={c.key} defaultChecked={c.chosen} className="mt-1" />
+                      <span>
+                        {c.label}
+                        {c.cls !== "G" && (
+                          <span className="ms-1.5 rounded bg-brand-cream px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink/70">{CLASS_TAG[c.cls]}</span>
+                        )}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          ))}
+        </div>
+      </details>
+      <button type="submit" className={buttonClass("secondary")}>
+        عرض
+      </button>
+    </>
+  );
+}
+
 /**
  * One report (increment 10a; 10 §5): its filters, its tables, printing from
  * the browser, and its downloads for those allowed (reports.export). Every
@@ -130,7 +226,10 @@ export default async function ReportPage({
   const actor = await requireActor();
   const { key } = await params;
   const sp = await searchParams;
-  const input = Object.fromEntries(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string"));
+  // Single values; the column boxes («c») come repeated.
+  const input = Object.fromEntries(
+    Object.entries(sp).filter((e): e is [string, string | string[]] => typeof e[1] === "string" || (e[0] === "c" && Array.isArray(e[1]))),
+  );
   const report = await load(() => runReport(actor, key, input));
   const form = FORM[report.key];
   const download = (extra: Record<string, string>) => `/admin/reports/${report.key}/download?${query(report.filters, extra)}`;
@@ -202,6 +301,7 @@ export default async function ReportPage({
             </select>
           </Field>
         )}
+        {form.list && <ListFilters report={report} choosing={sp.c === undefined && sp.cols === undefined} />}
         {(form.date || form.period || form.unit) && (
           <button type="submit" className={buttonClass("secondary")}>
             عرض
@@ -214,9 +314,10 @@ export default async function ReportPage({
         </p>
       )}
 
-      <p className="mb-4 text-sm text-brand-ink/70">
+      <p className="mb-4 flex flex-wrap gap-y-1 text-sm text-brand-ink/70">
+        {/* Each filter moves to the next line whole; only one wider than the screen (a long search) wraps inside. */}
         {report.applied.map((a, i) => (
-          <span key={a.label} className="whitespace-nowrap">
+          <span key={a.label}>
             {i > 0 && <span className="mx-2 text-brand-ink/30">·</span>}
             {a.label}:{" "}
             <span className="font-semibold text-brand-ink">
