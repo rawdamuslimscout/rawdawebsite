@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Award, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
@@ -91,6 +91,7 @@ export default async function AdminHome() {
     },
     can.units && { href: "/admin/units", icon: Building2, title: "الوحدات والمجموعات", description: "مجموعات كلّ وحدة، مهامّها الخاصة ومن يشغلها" },
     can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
+    can.reports && { href: "/admin/reports", icon: BarChart3, title: "التقارير", description: "إحصاءات الفوج وقوائم المتابعة، للطباعة أو التنزيل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },
     can.documentRetention && { href: "/admin/documents", icon: FileX2, title: "إتلاف الوثائق الطبية", description: "وثائق انتهت مدّة حفظها بعد انتهاء العضوية" },
     can.users && { href: "/admin/users", icon: KeyRound, title: "الحسابات", description: "إنشاء الحسابات، روابط التفعيل، منح الأدوار" },

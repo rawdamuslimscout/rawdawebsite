@@ -139,7 +139,7 @@ can(user, permission, target):
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
-| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a), `badges.manage` (since 8b, 06 D108), `applications.read` and `applications.process` (since 9a, 06 D109): with the registry officer's `members.create`, `members.personal.write` and `placement.manage`, the one who accepts a join application into the registry (9b, 06 D110) |
+| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a), `badges.manage` (since 8b, 06 D108), `applications.read` and `applications.process` (since 9a, 06 D109): with the registry officer's `members.create`, `members.personal.write` and `placement.manage`, the one who accepts a join application into the registry (9b, 06 D110); `reports.export` (since 10a, 06 D111): downloads the statistics and reports, as the troop leader does |
 | أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; no writing to member files |
 | أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
 | عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108), `applications.process` (since 9a, 06 D109: the troop leader reads the join applications); former members, `members.former.manage` |
@@ -159,7 +159,8 @@ the troop secretary and the registry officer only), and since increment 7a (migr
 `attendance.record` too, and since increment 8b (migration
 `20261214180000_member_badges`) except `badges.manage`; the troop secretary the registry
 officer's permissions plus `members.health.read`, `members.former.read`,
-`members.former.manage`, `activities.manage` and, since 8b, `badges.manage` (the only
+`members.former.manage`, `activities.manage`, since 10a (migration
+`20261215120000_reports_troop_secretary`, 06 D111) `reports.export` and, since 8b, `badges.manage` (the only
 role that gives members their badges, as shipped: the system administrator may add it to
 the unit leader or unit secretary role in «من يمنح الشارات», 06 D108); the unit and group secretaries `activities.manage` and
 `attendance.record` for their unit or group, and since 2026-12-11 (migration

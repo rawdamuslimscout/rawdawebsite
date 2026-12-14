@@ -1,8 +1,9 @@
 # 10 — Reports and exports: design
 
-**Status: proposed 2026-12-14, waiting for the troop's answers
-([questions-reports-ar.md](questions-reports-ar.md)). No code yet.** This is the last of the
-four parts the user chose to build before the import (06, increments 7–10).
+**Status: proposed 2026-12-14; the proposals adopted as the answers the same day (06 D111:
+the user, "make what you see is better"). 10a built 2026-12-15 (§9), waiting for the
+user's approval to apply its migration and deploy it.** This is the last of the four parts
+the user chose to build before the import (06, increments 7–10).
 
 Today every list in the system is on a screen, and nothing can be downloaded:
 - the members list (search, unit, group, current or former, verification), general
@@ -21,7 +22,7 @@ built and tested on sample data, and become useful when the members are entered.
 
 Contents: [1 Scope](#1-scope) · [2 The reports](#2-the-reports) · [3 Downloads](#3-downloads) ·
 [4 Permissions](#4-permissions) · [5 Screens](#5-screens) · [6 Privacy and audit](#6-privacy-and-audit) ·
-[7 Model](#7-model) · [8 Increments](#8-increments)
+[7 Model](#7-model) · [8 Increments](#8-increments) · [9 10a as built](#9-10a-as-built-2026-12-15)
 
 ---
 
@@ -200,3 +201,77 @@ erased applications, the protected health permission.
 Each one as before: tests, a local smoke test, a rehearsal on a copy of production's data
 (with the rollback, if there is a migration), the docs, then production only with the
 user's approval. Then the import (6).
+
+## 9. 10a as built (2026-12-15)
+
+**The reports.** The starred reports of question 1 (D111), except the members list with
+chosen columns, which is 10b:
+
+| Report | Address | What it shows |
+|---|---|---|
+| A1 «الفوج اليوم» | `/admin/reports/troop` | on a day (today by default): each unit and each stage, boys, girls, the total, how many hold a position, and those whose membership is suspended apart |
+| A2 «حركة السنة» | `/admin/reports/movement` | over a scouting year (the current one by default) or two days: joined, membership ended, suspended, reactivated, back after an end; by unit, by stage, and the reasons for ending |
+| B3 «الانتقال بين المراحل» | `/admin/reports/moving-up` | the age in whole years on a day (by default the first day of the next scouting year) against the unit's stage; those out of range, the stage of their age, their position if any; those without a date of birth |
+| B4 «الملفّات غير الموثّقة» | `/admin/reports/files` | current members whose file is not verified: its status, the sections sent back and those awaiting review; and the files of each unit by status |
+| C4 «المهامّ» | `/admin/reports/positions` | who holds each position today and since when; the troop's and each unit's positions nobody holds |
+| D1 «الحضور» | `/admin/reports/attendance` | the attendance summary of 7b (07 §7), the same figures, downloadable |
+| E1 «طلبات الانتساب» | `/admin/reports/applications` | over a scouting year or two days, by the day received: a summary by step, by month, by the stage of the age on that day, «كيف عرفتم بالفوج» per form, accepted without the fee recorded, erased |
+
+A4 waits for the association's form (question 2). The other reports of §2 (B2 contacts, C1
+ranks, C2 badges, C3 training, D2 an activity's sheet) are not built; F1 is 10c.
+
+**Rules chosen while building** (06 D112), each written under its report on the screen
+(«طريقة الحساب») and in the downloaded file:
+- a member counts on a day if they had joined by then and their membership had not ended,
+  in the unit they were in that day; joining is the start of their first placement in a
+  unit, or the day their file was created for a member never placed (at troop level);
+  their status that day is read from the status history (a change counts from its
+  effective day);
+- each change of A2 counts in the unit the member was in on its day (the unit they just
+  left, for an end);
+- the stages are those of the units (the unit's stage page), as everywhere in the
+  registry; members at troop level or in a unit without a stage are counted apart;
+- «الانتقال» lists everyone out of range, leaders placed in units included, with their
+  position so that they can be set aside; it never shows a date of birth;
+- in B4, the sections are those the reader would see on the member's verification page
+  (the health section only for those who read health data);
+- C4 lists as vacant the troop's positions (for readers of the whole troop) and each
+  unit's positions with no holder in that unit; group positions are not counted as
+  vacant; a vacancy is a fact, not a rule that the position must be filled;
+- E1 counts by the Beirut day the form was received; an erased application is counted
+  with no personal data (its stage then «غير معروف»).
+
+**Scope and permissions** (§4, D111):
+- every report reads the members the reader may see with both `reports.view` and
+  `members.read`, by the members list's own filter; the attendance report as «ملخّص
+  الحضور» does (07 §5); the applications report needs `reports.view` and
+  `applications.read` for the whole troop;
+- «التقارير» is in the menu and on the home page for every holder of `reports.view`; a
+  unit leader sees their unit, a group's viewer their group;
+- a download needs `reports.export` over the same members (the attendance of one unit: for
+  that unit; the troop's overview and the applications: for the whole troop). The
+  migration `20261215120000_reports_troop_secretary` gives it to the troop secretary
+  (question 6), as the troop leader has it; unit leaders download nothing (question 5).
+
+**Downloads** (§3): «تنزيل Excel» (every table, each on its own sheet, right to left,
+the header frozen, numbers as numbers and dates as dates, and the «معلومات» sheet: the
+report, its filters, when (Beirut time) and by whom, the rows of each table, the notes,
+«للاستعمال داخل الفوج») and «تنزيل هذا الجدول CSV» per table (UTF-8 with a byte order
+mark). The workbook is written by the code (`src/lib/sheet-files.ts`, no new dependency:
+a zip of XML parts, compressed with Node's zlib), checked by tests that read it back and
+once with another program (Python's `openpyxl`). Text a spreadsheet would run as a
+formula is written as text. The file goes straight to the browser
+(`/admin/reports/<key>/download`): never stored, `Cache-Control: no-store`, named after
+the report and the day (`report-troop-2026-12-15.xlsx`). Each download writes
+`report.export` to the audit log: the report, the format, the table, the number of rows and
+the filters; never a value. A refusal writes nothing.
+
+**Printing**: «طباعة» prints the page from the browser, without the menu, the filters or
+the buttons.
+
+**Proven by** `tests/report-rules.test.ts` (the scouting year, the status on a day,
+placements, joining, the period), `tests/sheet-files.test.ts` (the zip, CSV and workbook
+read back) and `tests/integration/reports.int.ts` (the migration; who sees what; each
+report's figures on sample members; the scopes of a unit leader and a group's viewer;
+downloads refused, made and logged), with the updated `authorization.int.ts`,
+`portal.int.ts` and `join-applications.int.ts`. Applying it is in the runbook (§4).

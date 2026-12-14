@@ -90,9 +90,13 @@ async function documentsContext(db: Tx, memberId: string, config: ProfileConfig)
   return { documents, shown: shownFields(liveFields(config), answers), recordDocuments, openRecords };
 }
 
-/** A section is shown when its main class is readable (the personal section's restricted part only with R). */
-const seesSection = (a: Abilities, config: ProfileConfig, key: SectionKey) =>
+/**
+ * A section is shown when its main class is readable (the personal section's
+ * restricted part only with R). The reports list sections by the same rule.
+ */
+export const sectionShown = (key: SectionKey, a: Pick<Abilities, "G" | "P" | "H">) =>
   key === "health" ? a.H : (SECTION_READ[key] ?? []).includes("members.personal.read") ? a.P : a.G;
+
 
 // =================================================================== submit
 
@@ -249,7 +253,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
     const a = await abilities(db, grants, id);
     const config = await loadConfig(db, "published");
     const target = await resolveTarget(db, memberTarget(id));
-    const visible = enabledSections(config).filter((s) => seesSection(a, config, s.key));
+    const visible = enabledSections(config).filter((s) => sectionShown(s.key, a));
     const [views, completion, reviews, docs] = await Promise.all([
       loadSectionViews(db, id, visible.map((s) => s.key)),
       loadCompletion(db, id, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config),

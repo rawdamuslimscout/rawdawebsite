@@ -1944,6 +1944,86 @@ read-only snapshot in `../rawda-backups/2026-12-14-before-unit-genders`: every t
 identical to it apart from `UnitProfile` (0 → 6) and `AuditLog` (+6). To change a unit's
 gender later: its page in «الوحدات والمجموعات».
 
+### Applying increment 10a: reports and downloads
+
+One migration, `20261215120000_reports_troop_secretary` (06 D111, question 6), data only:
+- `reports.export` given to the troop secretary (as the troop leader has it), written to
+  the audit log (one `audit_d111_` entry);
+- the troop secretary role's description, where it still reads as 9a wrote it, ending
+  «…، وطلبات الانتساب، وتنزيل التقارير.».
+
+No table, column, constraint, trigger or function changes; nothing dropped. The reports
+read the existing tables and store nothing; each download is logged by the application
+(`report.export`). The running release (9b) keeps working after the migration: it already
+knows `reports.export` (it is in its catalogue). Apply the migration first, then merge. No
+Cloudflare setting or environment variable changes. Nobody holds the troop secretary's
+role on production yet, so until it is granted, the migration changes nobody's access.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-reports`.
+2. Read-only precheck (`checks-10a.cjs precheck`, counts and keys only). Expect:
+   - the last migration `20261215110000_join_accepting` (35 applied), none unfinished, and
+     this one not recorded;
+   - the troop secretary's description as 9a wrote it; `reports.export` held by
+     `troop_leader` only; no `audit_d111_` entry;
+   - 106 tables, RLS on every one; 126 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-10a.cjs verify`):
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every table's contents match the snapshot, apart from `_prisma_migrations` (+1),
+     `AuditLog` (+1), `RolePermission` (+1) and `Role` (one description);
+   - `reports.export` held by `troop_leader` and `troop_secretary`; one `audit_d111_`
+     entry; 106 tables with RLS; 126 `rf_*` triggers.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed out: `mis…/admin/reports` and
+   `mis…/admin/reports/troop/download?format=xlsx` go to the sign-in page. Signed in as the
+   system administrator: «التقارير» in the menu and on the home page; each of the seven
+   reports opens; «تنزيل Excel» gives a file that opens in Excel, right to left, with the
+   «معلومات» sheet; the download is in the audit log as `report.export` with no value.
+
+Rollback (rehearsed), in one transaction: take back `reports.export` from the troop
+secretary, logged (`audit_d111_rb_`); put back the description where it reads as 10a
+wrote it; delete the migration's `_prisma_migrations` row. The downloads already logged
+stay (the log is append-only). Then promote the previous deployment on Vercel; the 10a
+code without the migration still works, only the troop secretary cannot download.
+
+**Rehearsal, 2026-12-15.** On a local copy: production's 35 migrations applied, then a
+read-only snapshot of production taken that day (`../rawda-backups/2026-12-15-before-reports`,
+106 tables, 3,129 rows) loaded into it:
+- the precheck script passed; applying gave no drift; the tables changed only as expected
+  (`AuditLog` +1, `Role` one description, `RolePermission` 115 → 116); the schema
+  unchanged (its fingerprint differs only by the migration's row); the verify script
+  passed;
+- the rollback gave back the schema identical and every table identical apart from
+  `AuditLog`; re-applying gave the same result, with a second `audit_d111_` entry;
+- through the new code, as each of production's two role holders (the system
+  administrator and the troop leader): the seven reports opened, each offering the
+  download; an Excel file and a CSV file were made and both logged.
+The copy was deleted afterwards.
+
+Checked before merging, 2026-12-15:
+- 201 unit tests (11 new: the scouting year and periods, the status on a day, placements
+  and joining, grouping free answers; the zip, CSV and workbook read back) and 193
+  integration tests (10 new in `reports.int.ts`: the migration; who sees which report; each
+  report's figures on sample members, on a past day too; a unit leader's and a group
+  viewer's scope; moving up without a date of birth; the files' sections with and without
+  health reading; positions and vacancies; attendance and applications without personal
+  data; downloads refused, made and logged without values), the updated
+  `authorization.int.ts`, `portal.int.ts` and `join-applications.int.ts`; typecheck,
+  lint, the production build.
+- The built app ran locally on sample data, signed in as the troop leader, the troop
+  secretary and a unit leader, and signed out (31 checks): the index and the menu by role;
+  each report and its filters; a unit leader limited to their unit, without the
+  applications and without downloads; moving up without any date of birth; health
+  sections only for the secretary; no applicant's name; the downloads' headers (no-store,
+  the file's name), an Excel file read back by another program (`openpyxl`: right to
+  left, the header frozen, numbers as numbers), a CSV with its byte order mark; refusals
+  logged nothing. Pages checked on a computer's and a phone's width.
+- Found and fixed while testing: an ISO day written after Arabic words showed reversed
+  (15-12-2026), by the Unicode bidirectional rules; the report pages now isolate each day
+  left to right. A stage's ages no longer break across lines, and narrow tables fit a
+  phone without scrolling sideways.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

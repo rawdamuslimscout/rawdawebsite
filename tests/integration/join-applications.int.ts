@@ -110,7 +110,8 @@ test("the migration: the troop secretary processes applications, the troop leade
   assert.equal(logged.filter((e) => /"removed" ?: ?"applications\.process"/.test(e.meta)).length, 1);
   assert.equal(logged.filter((e) => /"added" ?: ?"applications\.(read|process)"/.test(e.meta)).length, 2);
   const secretaryRole = await prisma.role.findUniqueOrThrow({ where: { id: "role_troop_secretary" } });
-  assert.match(secretaryRole.description, /وشارات الأعضاء، وطلبات الانتساب\.$/);
+  // Since 10a (D111): «…، وطلبات الانتساب، وتنزيل التقارير.»
+  assert.match(secretaryRole.description, /وشارات الأعضاء، وطلبات الانتساب[،.]/);
   const leaderRole = await prisma.role.findUniqueOrThrow({ where: { id: "role_troop_leader" } });
   assert.match(leaderRole.description, /معالجة طلبات الانتساب/);
   assert.match(leaderRole.description, /الاطّلاع على طلبات الانتساب/);

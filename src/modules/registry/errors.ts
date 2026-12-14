@@ -274,6 +274,8 @@ const MESSAGES = {
   JOIN_PHONE_REQUIRED: "اكتبوا رقم هاتف الأب أو الأمّ، واحدًا على الأقلّ.",
   JOIN_PHONE_INVALID: "رقم الهاتف غير صحيح: اكتبوه كما يُتّصل به، مثل 03 123 456 أو 70 123 456، أو بالرمز الدولي.",
   JOIN_REFERENCE_FAILED: "تعذّر توليد رقم فريد للطلب. أعيدوا المحاولة.",
+  // Reports and exports (increment 10a).
+  REPORT_NOT_FOUND: "هذا التقرير غير موجود.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;

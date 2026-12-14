@@ -46,6 +46,8 @@ export default async function AdminLayout({
         ...(can.badges ? [{ href: "/admin/badges", label: "دليل الشارات" }] : []),
         ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات" }] : []),
         ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل" }] : []),
+        // Reports and downloads (increment 10a).
+        ...(can.reports ? [{ href: "/admin/reports", label: "التقارير" }] : []),
         ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف" }] : []),
         ...(can.documentRetention ? [{ href: "/admin/documents", label: "إتلاف الوثائق الطبية" }] : []),
       ],
@@ -78,7 +80,10 @@ export default async function AdminLayout({
         className="min-h-screen w-full overflow-x-hidden bg-brand-cream"
       >
         <div className="flex min-h-screen w-full flex-col md:flex-row">
-          <AdminNav sections={sections} userName={workspace.displayName} />
+          {/* Not printed: a report prints without the menu (increment 10a). */}
+          <div className="contents print:hidden">
+            <AdminNav sections={sections} userName={workspace.displayName} />
+          </div>
 
           <main
             id="main-content"

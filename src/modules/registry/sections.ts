@@ -177,6 +177,21 @@ export async function loadSectionViews(db: Tx, memberId: string, keys?: readonly
     db.sectionReview.findMany({ where: { memberId }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }),
     keys ? Promise.resolve([...keys]) : publishedSectionKeys(db),
   ]);
+  return sectionViewsOf(sectionKeys, states, reviews);
+}
+
+type StateRow = { sectionKey: string; lastEditedById: string | null; lastEditedAt: Date };
+type ReviewRow = { sectionKey: string; decision: ReviewDecision; note: string; reviewerId: string; reviewedAt: Date };
+
+/**
+ * The same rule on rows already read (one member's), so a report computes
+ * many files' sections in one query. Reviews newest first.
+ */
+export function sectionViewsOf(
+  sectionKeys: readonly string[],
+  states: readonly StateRow[],
+  reviews: readonly ReviewRow[],
+): Record<SectionKey, SectionView> {
   const out = {} as Record<SectionKey, SectionView>;
   for (const key of sectionKeys) {
     const state = states.find((s) => s.sectionKey === key) ?? null;

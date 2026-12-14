@@ -19,8 +19,8 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-badges-ar.md](questions-badges-ar.md) | The troop's rules for badges and progression (Arabic, 20 questions) | sent 2026-12-12; 1–4 and 12 answered the same day; 3 and 4 replaced by the user's rule of 2026-12-14 (D108) |
 | [09-join-applications.md](09-join-applications.md) | Online join applications: the public form, following an application up, accepting it into the registry; model, database rules, permissions, screens, abuse and privacy | **answered** 2026-12-14 (D109, D110); 9a, receiving and following up, live on production since 2026-12-14 (the form closed until the troop opens it); 9b, accepting, and the four stages live since 2026-12-14 |
 | [questions-join-ar.md](questions-join-ar.md) | The troop's rules for join applications (Arabic, 17 questions, 6 essential) | **answered** 2026-12-14 (D109; question 9 by the four stages, D110) |
-| [10-reports-exports.md](10-reports-exports.md) | Reports and exports: statistics, member lists with chosen columns, progression, attendance, applications, the health sheet; downloads, permissions, privacy and audit | **proposed** 2026-12-14, waiting for the troop's answers |
-| [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | written 2026-12-14 |
+| [10-reports-exports.md](10-reports-exports.md) | Reports and exports: statistics, member lists with chosen columns, progression, attendance, applications, the health sheet; downloads, permissions, privacy and audit | **answered** 2026-12-14 (D111: the proposals adopted); 10a, statistics and reports with downloads, built 2026-12-15 (D112), waiting for approval |
+| [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | **answered** 2026-12-14 by the user's delegation: each proposal stands (D111) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -354,8 +354,21 @@ the application is «مقبول» and linked to the member, whose file then open
 checked on a local copy of the app (HTTP and a headless browser). Design in
 [09-join-applications.md](09-join-applications.md); applying it is in the runbook (§4).
 
+**Registry increment 10a, reports and downloads (built 2026-12-15; waiting for approval):**
+migration `20261215120000_reports_troop_secretary`. «التقارير» for every holder of
+`reports.view`, in their scope: the troop on a day, the year's movement, moving up between
+stages, files to complete, positions and vacancies, attendance, join applications; each
+printable, and downloadable as Excel (every table and an «معلومات» sheet) or CSV by those
+with `reports.export` (the troop leader and, with the migration, the troop secretary, D111
+question 6). Nothing is stored; each download is logged without a value. Counting rules
+in D112 and [10-reports-exports.md](10-reports-exports.md) §9. Proven by
+`tests/report-rules.test.ts`, `tests/sheet-files.test.ts` and
+`tests/integration/reports.int.ts`; checked on a local copy of the app and rehearsed on a
+local copy of production's data, rollback and re-apply included; applying it is in the
+runbook (§4).
+
 **Not built yet**, in the order the user chose on 2026-12-10:
-- reports and exports (10);
+- reports and exports: 10b, member lists with chosen columns; 10c, the health sheet;
 - the import (6), last.
 
 Also the parts of the form builder named in D68.
