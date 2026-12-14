@@ -460,5 +460,5 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
     answers (D111). 10a, the statistics and reports with their downloads, built 2026-12-15
     (D112; migration `20261215120000_reports_troop_secretary`; tests in
     `tests/integration/reports.int.ts`, `tests/report-rules.test.ts` and
-    `tests/sheet-files.test.ts`), waiting for the user's approval; then 10b (member lists
+    `tests/sheet-files.test.ts`), live 2026-12-15 with the user's approval; then 10b (member lists
     with chosen columns) and 10c (the health sheet, on the screen and printed only).

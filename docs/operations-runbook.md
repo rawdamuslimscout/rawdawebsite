@@ -2024,6 +2024,23 @@ Checked before merging, 2026-12-15:
   left to right. A stage's ages no longer break across lines, and narrow tables fit a
   phone without scrolling sideways.
 
+**Done on production, 2026-12-15**, with the user's approval. Before applying, a
+read-only JSON snapshot of every table was taken in `../rawda-backups/2026-12-15-before-reports-apply`
+(106 tables; the same counts as the rehearsal's snapshot, so nothing had changed since).
+The precheck passed, all as expected: 35 migrations, none unfinished, this one not
+recorded; the troop secretary's description as 9a wrote it; `reports.export` held by
+`troop_leader` only; no `audit_d111_` entry; nobody holding the troop secretary's role;
+106 tables with RLS; 126 `rf_*` triggers.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every table's contents identical to the snapshot apart from `_prisma_migrations`
+  (35 → 36), `AuditLog` (448 → 449: the one `audit_d111_` entry), `RolePermission`
+  (115 → 116) and `Role` (the troop secretary's description);
+- verify passed: `reports.export` held by `troop_leader` and `troop_secretary`; the
+  description names the reports; no download logged yet; 106 tables, RLS on every one;
+  126 `rf_*` triggers.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

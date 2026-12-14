@@ -1,8 +1,8 @@
 # 10 — Reports and exports: design
 
 **Status: proposed 2026-12-14; the proposals adopted as the answers the same day (06 D111:
-the user, "make what you see is better"). 10a built 2026-12-15 (§9), waiting for the
-user's approval to apply its migration and deploy it.** This is the last of the four parts
+the user, "make what you see is better"). 10a built 2026-12-15 (§9), its migration
+applied to production and deployed the same day, with the user's approval.** This is the last of the four parts
 the user chose to build before the import (06, increments 7–10).
 
 Today every list in the system is on a screen, and nothing can be downloaded:
