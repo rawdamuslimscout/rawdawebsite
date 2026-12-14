@@ -439,9 +439,9 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
    troop; an accepted one becomes a member (test 11). Design proposed 2026-12-14
    ([09-join-applications.md](09-join-applications.md), questions
    [questions-join-ar.md](questions-join-ar.md)); essential questions answered 2026-12-14
-   (D109), the units' ages still open: 9a receiving and following up (built and
-   rehearsed 2026-12-14, migration `20261214220000_join_applications`, waiting for
-   approval; tests in `tests/integration/join-applications.int.ts` and
+   (D109), the units' ages still open: 9a receiving and following up (live on
+   production since 2026-12-14, migration `20261214220000_join_applications`, the form
+   closed until the troop opens it; tests in `tests/integration/join-applications.int.ts` and
    `tests/join-rules.test.ts`), 9b accepting.
 10. **Reports and exports**: lists and statistics, exported with each field's export
     permission (D68's "exportable" flag).

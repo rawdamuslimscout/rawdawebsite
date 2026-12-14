@@ -17,7 +17,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
 | [08-badges-progression.md](08-badges-progression.md) | Hobby badges and each member's progress: the Arab Scout Region's four guides, model, database rules, permissions, screens, reminders | essential questions answered 2026-12-12 (D106); 8a, the catalogue, live on production since 2026-12-14 (D107); 8b, members' badges, live on production since 2026-12-14 (D108) |
 | [questions-badges-ar.md](questions-badges-ar.md) | The troop's rules for badges and progression (Arabic, 20 questions) | sent 2026-12-12; 1–4 and 12 answered the same day; 3 and 4 replaced by the user's rule of 2026-12-14 (D108) |
-| [09-join-applications.md](09-join-applications.md) | Online join applications: the public form, following an application up, accepting it into the registry; model, database rules, permissions, screens, abuse and privacy | **answered** 2026-12-14 (D109); 9a, receiving and following up, built and rehearsed, waiting for approval to apply |
+| [09-join-applications.md](09-join-applications.md) | Online join applications: the public form, following an application up, accepting it into the registry; model, database rules, permissions, screens, abuse and privacy | **answered** 2026-12-14 (D109); 9a, receiving and following up, live on production since 2026-12-14 (the form closed until the troop opens it) |
 | [questions-join-ar.md](questions-join-ar.md) | The troop's rules for join applications (Arabic, 17 questions, 6 essential) | **answered** 2026-12-14 (D109), apart from the units' ages (question 9) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
@@ -311,8 +311,8 @@ the updated `authorization.int.ts`; checked on a local copy of the app with seve
 accounts, and rehearsed on a local restore of the production backup, rollback and
 re-apply included. Decision D108; applying it is in the runbook (§4).
 
-**Registry increment 9a, join applications received and followed up (built and rehearsed;
-waiting for approval to apply):** migration `20261214220000_join_applications` (3 enums,
+**Registry increment 9a, join applications received and followed up (built; live on
+production since 2026-12-14, the form closed until the troop opens it):** migration `20261214220000_join_applications` (3 enums,
 5 new tables with RLS, 17 CHECKs, 5 functions, 7 triggers, the settings' one row closed;
 nothing dropped). On the troop's answers of 2026-12-14 (D109): anyone may fill the form
 (`/join/apply`), stating their relation to the child, for up to 5 children of one family;

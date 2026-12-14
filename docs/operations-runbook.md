@@ -1680,6 +1680,36 @@ Checked before merging, 2026-12-14:
   this: its build had been made while an earlier copy had the form open, so `/join`
   offered the form until the first change through the screen refreshed it.
 
+**Done on production, 2026-12-14.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-14-before-join-applications` (101 tables).
+The precheck passed:
+- the last migration was `20261214180000_member_badges` (32 applied), none unfinished,
+  and this one not recorded;
+- none of the five tables, five functions or three enums yet; `rf_append_only`,
+  `gen_random_uuid`, the governorates and the «other troop» rows present;
+- both roles present, their descriptions as 8b and 7a wrote them; `applications.read`
+  and `applications.process` held by the troop leader only; no `audit_9a_` entry;
+  active grants: the system administrator and one troop leader;
+- 101 tables, RLS on every one; 118 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot, apart from `AuditLog`
+  (406 → 409), `Role` (the two descriptions), `RolePermission` (114 → 115: two added,
+  the troop leader's `applications.process` removed) and `_prisma_migrations`
+  (32 → 33);
+- no form, application, step or note; the settings' one row closed, 7 days, no message,
+  untouched; `applications.read` held by `troop_leader` and `troop_secretary`,
+  `applications.process` by `troop_secretary` alone; 3 `audit_9a_` entries (2 added,
+  1 removed);
+- 106 tables, RLS on every one; 125 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Step 6 signed in is for the system administrator. Nobody holds the troop secretary's
+role on production yet, so until it is granted only the system administrator processes
+applications and opens the form.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

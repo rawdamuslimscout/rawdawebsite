@@ -1,9 +1,9 @@
 # 09 — Online join applications: design
 
 **Status: the troop answered on 2026-12-14 ([questions-join-ar.md](questions-join-ar.md),
-decision D109). 9a (receiving and following up) is built and rehearsed, waiting for the
-user's approval to apply migration `20261214220000_join_applications`; 9b (accepting) is
-next.** Still open: the units' ages (question 9), so the system suggests no unit yet. This is
+decision D109). 9a (receiving and following up) is live on production since 2026-12-14
+(migration `20261214220000_join_applications`), the form closed until the troop opens it;
+9b (accepting) is next.** Still open: the units' ages (question 9), so the system suggests no unit yet. This is
 the third of the four parts the user chose to build before the import (06, increments 7–10).
 
 Today the public page `/join` explains the steps and opens WhatsApp or the phone. With this
