@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Building2, CalendarCheck, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, Building2, CalendarCheck, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
@@ -93,6 +93,7 @@ export default async function AdminHome() {
         {registryCards.map((c) => (
           <Card key={c.href} {...c} />
         ))}
+        {can.badges && <Card href="/admin/badges" icon={Award} title="دليل الشارات" description="شارات الهواية: أسماؤها وصورها ومتطلباتها" />}
       </div>
 
       {registryCards.length === 0 && !contentCounts && (

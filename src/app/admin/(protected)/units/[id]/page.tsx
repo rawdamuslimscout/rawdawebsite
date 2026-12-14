@@ -18,6 +18,7 @@ import {
   setUnitGenderAction,
   updatePositionAction,
 } from "../../positions/actions";
+import { setUnitBadgeGuideAction } from "../../badges/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function UnitPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { unit, groups, positions, appointments, stages, can } = await load(() => getUnitScreen(actor, id));
+  const { unit, badgeGuide, badgeGuides, groups, positions, appointments, stages, can } = await load(() => getUnitScreen(actor, id));
   const groupTerm = unit.groupTerm ?? "مجموعة";
 
   return (
@@ -46,6 +47,17 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
             { label: "المرحلة", value: unit.stage },
             { label: "اسم الوحدة في مرحلتها", value: unit.term },
             { label: "جنس الأعضاء", value: unit.gender ? GENDER_LABELS[unit.gender] : "مختلطة / غير محدّد" },
+            {
+              label: "دليل الشارات",
+              value: badgeGuide && (
+                <>
+                  <Link href={`/admin/badges/${badgeGuide.key}`} className="font-semibold text-brand-turquoise-dark hover:underline">
+                    {badgeGuide.titleAr}
+                  </Link>
+                  <span className="text-brand-ink/55">{badgeGuide.own ? " (محدَّد للوحدة)" : " (دليل المرحلة)"}</span>
+                </>
+              ),
+            },
           ]}
         />
         {can.setGender && (
@@ -57,6 +69,24 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
                     <option value="">مختلطة / غير محدّد</option>
                     <option value="MALE">ذكور</option>
                     <option value="FEMALE">إناث</option>
+                  </select>
+                </Field>
+              </ActionForm>
+            </Disclosure>
+          </div>
+        )}
+        {can.setBadgeGuide && (
+          <div className="mt-4">
+            <Disclosure label="تحديد دليل الشارات">
+              <ActionForm action={setUnitBadgeGuideAction.bind(null, unit.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                <Field label="الدليل" hint="يختار أعضاء الوحدة شاراتهم من هذا الدليل. وحدة المتقدّم: دليل الكشاف المتقدم.">
+                  <select name="guideId" defaultValue={badgeGuide?.own ? badgeGuide.id : ""} className={inputClass}>
+                    <option value="">دليل المرحلة</option>
+                    {badgeGuides.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.titleAr}
+                      </option>
+                    ))}
                   </select>
                 </Field>
               </ActionForm>

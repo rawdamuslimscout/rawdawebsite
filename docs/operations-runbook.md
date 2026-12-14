@@ -1317,6 +1317,92 @@ three minutes after the push. Signed-out visitors to the summary, «حسابي»
 page were sent to the sign-in page, and the public pages answered 200. Step 3 is for
 the troop, once attendance has been taken.
 
+### Applying increment 8a: the badge catalogue
+
+One migration, `20261214120000_badge_catalogue` (06 D106, D107), which adds:
+
+- 4 tables (`BadgeGuide`, `BadgeGroup`, `Badge`, `BadgeRequirement`, with RLS), 1 enum
+  (`BadgeOrigin`) and one nullable column, `UnitProfile.badgeGuideId`;
+- 10 CHECKs, 2 expression unique indexes (a badge's name and a group's label in a guide),
+  1 function (`rf_badge_rule_guard`, checked at commit) and 12 triggers: two on that
+  function, ten on `rf_reference_key_guard`, `rf_shared_row_guard` and
+  `rf_fixed_columns_guard`;
+- the catalogue of the Region's four guides: 4 guides (the cubs', scouts' and rovers'
+  each the default of its stage, the advanced guide of none), 30 groups, 10 medals,
+  271 badges, 1,778 requirements, 16 of them naming the badge they ask for.
+
+No existing row changes, and no permission or role. The running release (7b) keeps
+working on the new schema: it reads none of the new tables, and its queries name their
+columns, so the new nullable column is unknown to them. Apply the migration first, then
+merge. No Cloudflare setting or environment variable changes. The pictures are files of
+the release (`public/images/badges/`), served once it is deployed.
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/2026-12-14-before-badges`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261211120000_secretaries_read_members`, none unfinished,
+     and this one not recorded;
+   - no table named `BadgeGuide`, `BadgeGroup`, `Badge` or `BadgeRequirement`, and no
+     column `badgeGuideId` on `UnitProfile`;
+   - the three stages `cubs`, `scouts` and `rovers` exist.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every existing table's contents match the snapshot, apart from `_prisma_migrations`
+     (+1);
+   - the catalogue: 4 guides, 30 groups, 10 medals, 271 badges, 1,778 requirements, 16
+     naming a badge; the guides' stages `cubs=cubs scouts=scouts advanced=- rovers=rovers`;
+   - 98 tables, RLS on every one; 107 `rf_*` triggers; every `rf_*` function with a fixed
+     `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test: signed out, `/admin/badges` goes to the sign-in page and a picture
+   (`/images/badges/scouts/cyclist.webp`) answers 200; signed in, «دليل الشارات» shows the
+   four guides, a guide its groups and pictures, a badge its requirements; on a unit's
+   page, its guide (its stage's).
+
+Rollback (rehearsed), in one transaction, only while nothing would be lost: refused once
+a catalogue row was added or changed in the application (any `createdById` or
+`updatedById` set) or a unit has a guide of its own (`UnitProfile.badgeGuideId` set);
+afterwards, roll forward. Otherwise: `ALTER TABLE "UnitProfile" DROP COLUMN
+"badgeGuideId"`; `DROP TABLE "BadgeRequirement", "Badge", "BadgeGroup", "BadgeGuide"`;
+`DROP FUNCTION rf_badge_rule_guard()`; `DROP TYPE "BadgeOrigin"`; delete the migration's
+`_prisma_migrations` row. Then promote the previous deployment on Vercel.
+
+**Rehearsal, 2026-12-14.** On a local restore of the 2026-12-06 backup, brought to
+production's state (every migration up to the secretaries' reading), with a gender set
+on two units:
+- applying the migration gave no drift; every existing table identical to before (the
+  two unit profiles kept their gender, no guide); the schema changed only by additions
+  (125 lines of the fingerprint, none removed); the catalogue's counts and stages as
+  above; 98 tables with RLS, 107 `rf_*` triggers, no `rf_*` function without its
+  `search_path`;
+- the rollback gave back the schema and every table, identical; re-applying gave the
+  first apply's schema and data again;
+- through the new code, the troop's six units showed their stage's guide (the two cubs'
+  units the cubs' guide, the four scouts' units the scouts' guide), and the guides'
+  screen listed them under it; one scouts' unit was set to the advanced guide; a troop
+  badge and a requirement were added, a rule of 2 of 1 refused; three audit entries;
+- a rollback attempted then was refused and changed nothing. The copy was deleted
+  afterwards.
+
+Checked before merging, 2026-12-14:
+- 161 unit tests (3 new: the migration holds the generator's output from the catalogue,
+  every picture is served and nothing else, the catalogue's counts and numbering) and
+  153 integration tests (7 new: the seed; every account reads, only keepers see withdrawn
+  entries and units; who keeps; troop badges with their requirements and rule; a
+  withdrawn badge; each unit's guide; the database rules); typecheck, lint, the
+  production build.
+- The built app ran locally on sample data, signed in as the administrator, the troop
+  secretary, a unit leader, a unit secretary and a member without roles: the home card
+  and menu for every account; the four guides, a guide's groups, medals and pictures, a
+  badge's rule, compulsory requirements and the badge it asks for; unknown guides and
+  badges not found; a unit's guide shown to its leader, set and reset by the troop
+  secretary, refused to the leader; a troop badge added with two requirements, a rule
+  of 3 of 2 refused and 1 of 2 accepted, the same name refused, a reader's addition
+  refused, the badge hidden from readers and kept for the secretary; the audit entries;
+  the public pages answering 200.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

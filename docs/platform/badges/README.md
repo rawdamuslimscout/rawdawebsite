@@ -15,7 +15,13 @@ Region's, used as it allows.
 |---|---|
 | `catalogue.json` | The four guides: groups, badges (key, name, page, picture, the sentence of the rule, `passCount`, requirements with their sub-points and the compulsory flag), the scouts' medals, prerequisites, and the checks below. Increment 8a's migration seeds from it |
 | `cubs-ar.md`, `scouts-ar.md`, `advanced-ar.md`, `rovers-ar.md` | One review page per guide, in Arabic, for the troop |
-| `pictures/<guide>/<slug>.webp` | Each badge's picture, 256 px, transparent background; `medal-<group>.webp` for the scouts' medals |
+| `pictures/<guide>/<slug>.webp` | Each badge's picture, 256 px, transparent background; `medal-<group>.webp` for the scouts' medals. The application serves the same files from `public/images/badges/` |
+
+Increment 8a's migration (`20261214120000_badge_catalogue`) was written from
+`catalogue.json` by `scripts/badge-catalogue-sql.mjs`; `tests/badge-catalogue.test.ts`
+checks that the migration still holds that script's output and that every picture is
+served. A later correction of the catalogue is made in «دليل الشارات», not here: these files
+stay as the guides were received.
 
 A badge's key is `<guide>.<slug>`: the same slug for the same name in every guide
 (`cubs.cyclist`, `scouts.cyclist`, `advanced.cyclist`), but each is its own badge, since the
