@@ -91,6 +91,8 @@ export async function getWorkspace(actor: Actor) {
         badges: true,
         /** Online join applications (increment 9a): their readers, for the whole troop (D109). */
         applications: holdsAt(grants, "applications.read", ORGANIZATION),
+        /** «التقارير» (increment 10a): whoever holds reports.view, in any scope; each report checks its own. */
+        reports: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },
     };
   });

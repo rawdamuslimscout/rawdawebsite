@@ -565,6 +565,13 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
       "members.former.manage",
       "members.former.read",
       "members.health.read",
+      // Downloading the statistics and reports (10a, D111 question 6).
+      "reports.export",
     ],
+  );
+  // Reports are downloaded by the troop leader and the troop secretary (D111).
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("reports.export")).map((r) => r.key).sort(),
+    ["troop_leader", "troop_secretary"],
   );
 });

@@ -213,7 +213,7 @@ test("my account: a member sees their own record (personal data included), witho
   // Every section closed, except the badge catalogue every account reads (increment 8a).
   const { badges, ...registrySections } = workspace.sections;
   assert.equal(badges, true);
-  assert.deepEqual(Object.values(registrySections), [false, false, false, false, false, false, false, false, false, false, false]);
+  assert.deepEqual(Object.values(registrySections), [false, false, false, false, false, false, false, false, false, false, false, false]);
 
   const noMember = await getMyAccount(troopLeader);
   assert.equal(noMember.record, null);
@@ -292,6 +292,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     documentRetention: true,
     badges: true,
     applications: true,
+    reports: true,
   });
   assert.deepEqual((await getWorkspace(groupLeaderA1)).sections, {
     members: true,
@@ -307,6 +308,8 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     badges: true,
     // Join applications are read for the whole troop only (9a).
     applications: false,
+    // A group leader holds no reports.view (10a).
+    reports: false,
   });
 });
 
