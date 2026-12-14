@@ -1928,7 +1928,21 @@ and their ages, «الأشبال والزهرات» gone; `/structure` with «ا
 `mis…/admin/applications`, `…/applications/x` and `…/positions` to the sign-in page;
 `www…/admin/applications` to `mis`. «الأشبال» remains only in the names of past events:
 a gallery photo «نشاط الأشبال» and «مبيت الأشبال» on `/about`. Not yet done: step 6
-signed in, and step 7 (the units' genders).
+signed in.
+
+Step 7, done the same evening at the user's request: each unit's gender set from its
+section's name, by a script in one transaction, since nobody was signed in to do it from
+the screen. Boys (MALE): قطيع الكوالا, فرقة عمر بن الخطاب, فرقة أبي بكر الصديق; girls
+(FEMALE): باقة زهرة الكرز, فرقة خديجة بنت خويلد, فرقة مريم بنت عمران. The script refused
+to change anything unless the units were exactly these six, each section still said
+(ذكور) or (إناث), and none had a gender yet. It wrote what the screen writes (the unit's
+settings row; none of the six had one yet) and logged each change as the screen does
+(`unit.gender.set`, from nothing to the gender), without an author and with a note giving
+the reason (6 `audit_genders_` entries). Rehearsed first on a local copy of production
+(applied, then refused when run again; the copy deleted). On production, after a
+read-only snapshot in `../rawda-backups/2026-12-14-before-unit-genders`: every table
+identical to it apart from `UnitProfile` (0 → 6) and `AuditLog` (+6). To change a unit's
+gender later: its page in «الوحدات والمجموعات».
 
 ### Future schema changes
 
