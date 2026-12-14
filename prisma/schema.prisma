@@ -830,13 +830,15 @@ model Nationality {
 }
 
 model Governorate {
-  id        String          @id @default(cuid())
-  key       String          @unique
-  labelAr   String
-  labelEn   String?
-  order     Int             @default(0)
-  isActive  Boolean         @default(true)
-  addresses MemberAddress[]
+  id              String           @id @default(cuid())
+  key             String           @unique
+  labelAr         String
+  labelEn         String?
+  order           Int              @default(0)
+  isActive        Boolean          @default(true)
+  addresses       MemberAddress[]
+  /// Join forms that named it (increment 9a).
+  joinSubmissions JoinSubmission[]
 }
 
 model InstitutionType {
@@ -1076,20 +1078,22 @@ enum StudyTrack {
 /// The form's "previous / original troop" list. Historical references only:
 /// never used to place a member in a unit.
 model Troop {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  labelAr   String
-  labelEn   String?
+  id               String            @id @default(cuid())
+  key              String            @unique
+  labelAr          String
+  labelEn          String?
   /// Set when the troop is in our own structure (our troop's node).
-  orgNodeId String?
-  orgNode   OrgNode? @relation(fields: [orgNodeId], references: [id], onDelete: SetNull)
+  orgNodeId        String?
+  orgNode          OrgNode?          @relation(fields: [orgNodeId], references: [id], onDelete: SetNull)
   /// "a troop not in the list": its name goes in Member.previousTroopOther.
-  isOther   Boolean  @default(false)
+  isOther          Boolean           @default(false)
   /// "never belonged to a troop".
-  isNone    Boolean  @default(false)
-  order     Int      @default(0)
-  isActive  Boolean  @default(true)
-  members   Member[]
+  isNone           Boolean           @default(false)
+  order            Int               @default(0)
+  isActive         Boolean           @default(true)
+  members          Member[]
+  /// Applicants who named it as their previous troop (increment 9a).
+  joinApplications JoinApplication[]
 }
 
 /// Officially consecrated ranks (الرتبة المكرّس بها رسميًّا), not appointments.
@@ -1975,27 +1979,29 @@ enum ScopeType {
 
 /// Never deleted (a trigger refuses): deactivate instead, which keeps the audit trail and signs the user out.
 model User {
-  id              String           @id @default(cuid())
+  id                    String            @id @default(cuid())
   /// Stored lower-case and trimmed (CHECK); sign-in is case-insensitive.
-  username        String           @unique
+  username              String            @unique
   /// For invitations and password resets. Not unique: siblings may share a parent's address.
-  email           String?
-  displayName     String
+  email                 String?
+  displayName           String
   /// NULL until the user sets a password (activation link, increment 3); such a user can't sign in.
-  passwordHash    String?
-  isActive        Boolean          @default(true)
+  passwordHash          String?
+  isActive              Boolean           @default(true)
   /// Bumped on logout, password change and deactivation; sessions carrying an older value are rejected. Never decreases.
-  sessionVersion  Int              @default(0)
-  memberId        String?          @unique
-  member          Member?          @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  lastLoginAt     DateTime?
-  deactivatedAt   DateTime?
-  deactivatedById String?
-  createdById     String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  roleAssignments RoleAssignment[]
-  accountLinks    AccountLink[]
+  sessionVersion        Int               @default(0)
+  memberId              String?           @unique
+  member                Member?           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  lastLoginAt           DateTime?
+  deactivatedAt         DateTime?
+  deactivatedById       String?
+  createdById           String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  roleAssignments       RoleAssignment[]
+  accountLinks          AccountLink[]
+  /// Join applications this user took (increment 9a).
+  joinApplicationsTaken JoinApplication[] @relation("JoinApplicationAssignee")
 
   @@index([email])
 }
@@ -2266,22 +2272,22 @@ model BadgeGuide {
 
 /// A group of badges within a guide (الشارات الرياضية، البيئية…), with its medal where the guide has one.
 model BadgeGroup {
-  id              String     @id @default(cuid())
+  id              String        @id @default(cuid())
   guideId         String
-  guide           BadgeGuide @relation(fields: [guideId], references: [id], onDelete: Restrict)
+  guide           BadgeGuide    @relation(fields: [guideId], references: [id], onDelete: Restrict)
   key             String
   labelAr         String
-  order           Int        @default(0)
-  isActive        Boolean    @default(true)
+  order           Int           @default(0)
+  isActive        Boolean       @default(true)
   /// The medal (وسام) of the group, if the guide has medals: its name, picture, page, and how many badges of the group earn it.
   medalNameAr     String?
   medalPicture    String?
   medalPage       Int?
   medalBadgeCount Int?
   createdById     String?
-  createdAt       DateTime   @default(now())
+  createdAt       DateTime      @default(now())
   updatedById     String?
-  updatedAt       DateTime   @updatedAt
+  updatedAt       DateTime      @updatedAt
   badges          Badge[]
   medals          MemberMedal[]
 
@@ -2326,26 +2332,26 @@ model Badge {
 
 /// One requirement of a badge, as printed. Withdrawn, never deleted.
 model BadgeRequirement {
-  id              String   @id @default(cuid())
+  id              String                   @id @default(cuid())
   badgeId         String
-  badge           Badge    @relation("BadgeRequirements", fields: [badgeId], references: [id], onDelete: Restrict)
+  badge           Badge                    @relation("BadgeRequirements", fields: [badgeId], references: [id], onDelete: Restrict)
   /// Its place in the badge (1, 2, …); fixed.
   number          Int
   /// The number as the guide prints it ("" when it prints none).
-  printed         String   @default("")
+  printed         String                   @default("")
   textAr          String
   /// Its sub-points, in order.
-  items           String[] @default([])
+  items           String[]                 @default([])
   /// Among those the rule names («على أن يكون من ضمنها رقم …»).
-  isCompulsory    Boolean  @default(false)
+  isCompulsory    Boolean                  @default(false)
   /// The badge it asks for («يحصل على شارة سباح»): shown, and ticked by hand like any other (D106).
   requiresBadgeId String?
-  requiresBadge   Badge?   @relation("RequiredBadge", fields: [requiresBadgeId], references: [id], onDelete: Restrict)
-  isActive        Boolean  @default(true)
+  requiresBadge   Badge?                   @relation("RequiredBadge", fields: [requiresBadgeId], references: [id], onDelete: Restrict)
+  isActive        Boolean                  @default(true)
   createdById     String?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime                 @default(now())
   updatedById     String?
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime                 @updatedAt
   passes          MemberBadgeRequirement[]
 
   @@unique([badgeId, number])
@@ -2442,4 +2448,169 @@ model MemberMedal {
 
   @@index([memberId])
   @@index([groupId])
+}
+
+// =====================================================================
+// Online join applications (increment 9a; docs/platform/09-join-applications.md,
+// decision D109). The website's form sends one submission (the family's part)
+// with one application per child; the troop follows each one up. Nothing is
+// deleted: an application not accepted may have its personal data erased by
+// hand, leaving an anonymous line for the figures.
+// =====================================================================
+
+/// Who filled the join form, for the applicant (question 1 (ج): anyone).
+enum JoinRelation {
+  FATHER
+  MOTHER
+  GUARDIAN
+  SELF
+  SIBLING
+  RELATIVE
+  FRIEND
+  OTHER
+}
+
+/// An application's step (09 §3). ACCEPTED is reached with increment 9b.
+enum JoinApplicationStatus {
+  NEW
+  IN_PROGRESS
+  WAITING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  DISCARDED
+}
+
+/// A follow-up note: the family contacted, a trial meeting, anything else.
+enum JoinNoteKind {
+  CONTACT
+  TRIAL
+  NOTE
+}
+
+/// The join form's settings: one row ('join'), changed by whoever processes
+/// applications. Closed when created: the troop opens the form (D109).
+model JoinSettings {
+  id            String   @id @default("join") /// CHECK = 'join'
+  isOpen        Boolean  @default(false)
+  /// Shown on the website while the form is closed.
+  closedMessage String   @default("")
+  /// «سنتواصل معكم خلال … أيّام» after sending (question 6).
+  replyDays     Int      @default(7)
+  updatedById   String?
+  updatedAt     DateTime @updatedAt
+}
+
+/// One join form as sent from the website: who filled it and the family's
+/// contact details, shared by the children it names.
+model JoinSubmission {
+  id                  String            @id @default(cuid())
+  /// Random digits with a check digit ("1234-5678"), shown once to the family.
+  reference           String            @unique
+  /// Set by the database (its clock, UTC).
+  receivedAt          DateTime          @default(now())
+  fillerName          String            @default("")
+  fillerRelation      JoinRelation
+  fillerRelationOther String            @default("")
+  /// The person who filled the form, when it isn't a parent's number.
+  fillerPhone         String?
+  fillerPhoneE164     String?
+  fatherPhone         String?
+  fatherPhoneE164     String?
+  motherPhone         String?
+  motherPhoneE164     String?
+  governorateId       String?
+  governorate         Governorate?      @relation(fields: [governorateId], references: [id], onDelete: Restrict)
+  district            String            @default("")
+  heardFrom           String            @default("")
+  notes               String            @default("")
+  /// The declaration ticked before sending (question 5): its text's version, and when (= received).
+  declarationVersion  String
+  declaredAt          DateTime
+  updatedById         String?
+  updatedAt           DateTime          @updatedAt
+  /// «حذف بيانات الطلب» (D109): erased once every application in it is.
+  erasedAt            DateTime?
+  erasedById          String?
+  applications        JoinApplication[]
+
+  @@index([receivedAt])
+  @@index([fatherPhoneE164])
+  @@index([motherPhoneE164])
+  @@index([fillerPhoneE164])
+}
+
+/// One child's application. Its data stays as the family sent it, apart from
+/// corrections while it is open; once accepted (9b) the member's file holds it.
+model JoinApplication {
+  id                 String                        @id @default(cuid())
+  submissionId       String
+  submission         JoinSubmission                @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  /// Its place in the form, 1 to 5.
+  position           Int
+  fullName           String                        @default("")
+  gender             Gender
+  dateOfBirth        DateTime?                     @db.Date
+  /// Set by the database from the date of birth; kept after erasure, for the figures.
+  birthYear          Int
+  isRawdaPupil       Boolean
+  school             String                        @default("")
+  schoolClass        String                        @default("")
+  previousTroopId    String?
+  previousTroop      Troop?                        @relation(fields: [previousTroopId], references: [id], onDelete: Restrict)
+  previousTroopOther String                        @default("")
+  scoutingSinceYear  Int?
+  relativesInTroop   String                        @default("")
+  status             JoinApplicationStatus         @default(NEW)
+  /// The latest step's reason: required to decline, to set aside and to reopen.
+  statusReason       String                        @default("")
+  statusChangedAt    DateTime?
+  statusChangedById  String?
+  /// Who took it («استلام الطلب»).
+  assignedToId       String?
+  assignedTo         User?                         @relation("JoinApplicationAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  createdAt          DateTime                      @default(now())
+  updatedById        String?
+  updatedAt          DateTime                      @updatedAt
+  erasedAt           DateTime?
+  erasedById         String?
+  notes              JoinApplicationNote[]
+  statusChanges      JoinApplicationStatusChange[]
+
+  @@unique([submissionId, position])
+  @@index([status, createdAt])
+  @@index([assignedToId])
+}
+
+/// Each step an application took, written by the database (append-only, no text).
+model JoinApplicationStatusChange {
+  id            String                @id @default(cuid())
+  applicationId String
+  application   JoinApplication       @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  fromStatus    JoinApplicationStatus
+  toStatus      JoinApplicationStatus
+  changedById   String?
+  changedAt     DateTime              @default(now())
+
+  @@index([applicationId])
+}
+
+/// The follow-up log. A note is removed with a reason and kept; its text is
+/// erased with the application's data.
+model JoinApplicationNote {
+  id            String          @id @default(cuid())
+  applicationId String
+  application   JoinApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  day           DateTime        @db.Date
+  kind          JoinNoteKind
+  text          String          @default("")
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  removedAt     DateTime?
+  removedById   String?
+  removeReason  String?
+  erasedAt      DateTime?
+
+  @@index([applicationId])
 }

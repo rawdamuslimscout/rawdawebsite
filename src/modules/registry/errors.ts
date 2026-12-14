@@ -249,6 +249,25 @@ const MESSAGES = {
   MEDAL_BEFORE_EARNED: "تاريخ تسليم الوسام قبل حصول العضو عليه.",
   MEDAL_ALREADY_PRESENTED: "سُجّل تسليم هذا الوسام من قبل.",
   MEDAL_NOT_FOUND: "تسليم الوسام هذا غير موجود.",
+
+  // Online join applications (increment 9a, D109)
+  JOIN_APPLICATION_NOT_FOUND: "طلب الانتساب غير موجود.",
+  JOIN_NOTE_NOT_FOUND: "هذه الملاحظة غير موجودة.",
+  JOIN_FORM_CLOSED: "استقبال طلبات الانتساب عبر الموقع متوقّف حاليًا.",
+  JOIN_CLOSED: "قُرِّر في هذا الطلب: لا تتغيّر بياناته ولا من استلمه. أعِد فتحه أوّلًا إن كان معتذَرًا عنه أو انسحب صاحبه.",
+  JOIN_ERASED: "حُذفت بيانات هذا الطلب، وبقي سطرًا للإحصاء فقط: لا يتغيّر.",
+  JOIN_STEP_NOT_ALLOWED: "لا ينتقل الطلب إلى هذه المرحلة من مرحلته الحالية.",
+  JOIN_REASON_REQUIRED: "اكتب السبب.",
+  JOIN_ERASE_NOT_DECIDED: "تُحذف بيانات الطلب بعد الاعتذار عنه أو انسحاب صاحبه أو استبعاده فقط.",
+  JOIN_BIRTH_DATE: "تاريخ الميلاد غير صحيح: لا يكون في المستقبل ولا قبل سنة 1900.",
+  JOIN_NOTE_FUTURE: "لا تُسجَّل ملاحظة بتاريخ في المستقبل.",
+  JOIN_NOTE_BEFORE: "تاريخ الملاحظة قبل وصول الطلب.",
+  JOIN_ACCEPT_LATER: "قبول الطلبات وإنشاء ملفّ العضو يأتيان في المرحلة التالية من البناء.",
+  JOIN_STATUS_STALE: "تغيّرت مرحلة الطلب للتوّ من قِبل شخص آخر. حدّث الصفحة ثم أعد المحاولة.",
+  JOIN_UNCHANGED: "الطلب في هذه المرحلة أصلًا.",
+  JOIN_PHONE_REQUIRED: "اكتبوا رقم هاتف الأب أو الأمّ، واحدًا على الأقلّ.",
+  JOIN_PHONE_INVALID: "رقم الهاتف غير صحيح: اكتبوه كما يُتّصل به، مثل 03 123 456 أو 70 123 456، أو بالرمز الدولي.",
+  JOIN_REFERENCE_FAILED: "تعذّر توليد رقم فريد للطلب. أعيدوا المحاولة.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -372,6 +391,20 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_MEDAL_NONE: "MEDAL_NONE",
   RF_MEDAL_NOT_EARNED: "MEDAL_NOT_EARNED",
   RF_MEDAL_BEFORE_EARNED: "MEDAL_BEFORE_EARNED",
+  // Online join applications (increment 9a)
+  RF_JOIN_INSERTED_DECIDED: "INVALID_INPUT",
+  RF_JOIN_LATE_CHILD: "INVALID_INPUT",
+  RF_JOIN_ERASED: "JOIN_ERASED",
+  RF_JOIN_ERASE_ORDER: "INVALID_INPUT",
+  RF_JOIN_ERASE_NOT_DECIDED: "JOIN_ERASE_NOT_DECIDED",
+  RF_JOIN_CLOSED: "JOIN_CLOSED",
+  RF_JOIN_BIRTH_DATE: "JOIN_BIRTH_DATE",
+  RF_JOIN_STEP_NOT_ALLOWED: "JOIN_STEP_NOT_ALLOWED",
+  RF_JOIN_REASON_REQUIRED: "JOIN_REASON_REQUIRED",
+  RF_JOIN_STEP_AUTHOR: "INVALID_INPUT",
+  RF_JOIN_STEP_FORGED: "INVALID_INPUT",
+  RF_JOIN_NOTE_FUTURE: "JOIN_NOTE_FUTURE",
+  RF_JOIN_NOTE_BEFORE: "JOIN_NOTE_BEFORE",
 };
 
 /**
@@ -453,6 +486,16 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   MemberBadgeRequirement_simplified: "INVALID_INPUT",
   MemberBadgeRequirement_text: "INVALID_INPUT",
   MemberMedal_text: "INVALID_INPUT",
+  JoinSettings_values: "INVALID_INPUT",
+  JoinSubmission_required: "INVALID_INPUT",
+  JoinSubmission_lengths: "INVALID_INPUT",
+  JoinApplication_required: "INVALID_INPUT",
+  JoinApplication_lengths: "INVALID_INPUT",
+  JoinApplication_years: "INVALID_INPUT",
+  JoinApplication_reason: "JOIN_REASON_REQUIRED",
+  JoinApplication_accepted_9b: "JOIN_ACCEPT_LATER",
+  JoinApplicationNote_text: "INVALID_INPUT",
+  JoinApplicationNote_removal: "REMOVAL_REASON_REQUIRED",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */

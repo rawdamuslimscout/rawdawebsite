@@ -1564,6 +1564,122 @@ Step 6 signed in is for the system administrator. Nobody holds the troop secreta
 role on production yet, so until it is granted only the system administrator gives
 badges.
 
+### Applying increment 9a: join applications received and followed up
+
+One migration, `20261214220000_join_applications` (06 D109), which adds:
+
+- 3 enums and 5 tables (`JoinSettings`, `JoinSubmission`, `JoinApplication`,
+  `JoinApplicationStatusChange`, `JoinApplicationNote`, with RLS), 17 CHECKs, 2 unique
+  and 8 plain indexes;
+- 5 functions and 7 triggers: the family's part and each child's application (what
+  arrives, what changes and while which step, «حذف بيانات الطلب»), the step history
+  (written by the database, append-only), the notes (removed with a reason, kept), and
+  the existing `rf_append_only` on the settings and the step history;
+- the settings' one row: the form **closed**, 7 days to reply, no message;
+- the permissions of question 11 (أ): `applications.read` and `applications.process`
+  given to the troop secretary, `applications.process` taken from the troop leader,
+  each written to the audit log (`audit_9a_` entries: 2 added, 1 removed), and the two
+  roles' descriptions, where they still read as shipped (8b, 7a).
+
+No other row changes, nothing dropped. The running release (8b) keeps working on the new
+schema: it reads none of the new tables, and it already knows both permissions (they are
+in its catalogue), so the roles page is safe to use between the two steps. Apply the
+migration first, then merge. No Cloudflare setting or environment variable changes. The
+public form stays closed until someone with `applications.process` opens it from
+«طلبات الانتساب».
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/2026-12-14-before-join-applications`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261214180000_member_badges`, none unfinished, and this one
+     not recorded;
+   - none of the five tables, five functions or three enums; `rf_append_only` and
+     `gen_random_uuid` present;
+   - the roles `role_troop_secretary` and `role_troop_leader` present, their descriptions
+     as 8b and 7a wrote them; `applications.read` and `applications.process` held by the
+     troop leader only, no `audit_9a_` entry;
+   - 101 tables with RLS, 118 `rf_*` triggers, no `rf_*` function without its
+     `search_path`.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every existing table's contents match the snapshot, apart from `_prisma_migrations`
+     (+1), `AuditLog` (+3), `RolePermission` (+2 −1, so +1) and `Role` (two rows
+     changed: the descriptions);
+   - no form, application, step or note; the settings' one row closed, 7 days, no
+     message, untouched; `applications.read` held by `troop_leader` and
+     `troop_secretary`, `applications.process` by `troop_secretary` alone; 3 `audit_9a_`
+     entries (2 added, 1 removed);
+   - 106 tables, RLS on every one; 125 `rf_*` triggers; every `rf_*` function with a
+     fixed `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed out: `www…/join/apply` answers 200 and says the form is closed;
+   `www…/join` still offers WhatsApp and the phone, without the form's button;
+   `mis…/admin/applications` goes to the sign-in page. Signed in as the system
+   administrator: «طلبات الانتساب» in the menu, the list empty, the settings closed.
+
+Rollback (rehearsed), in one transaction, only while nothing would be lost: refused once a
+form has been received or the settings changed; afterwards, roll forward. Otherwise: `DROP
+TABLE` the five tables; `DROP FUNCTION` the five functions; `DROP TYPE` the three enums;
+take back the permissions the `audit_9a_` entries record as added and give back those
+recorded as removed; put back both descriptions where they read as 9a wrote them; delete
+the migration's `_prisma_migrations` row (the audit entries stay: the log is
+append-only). Then promote the previous deployment on Vercel.
+
+**Rehearsal, 2026-12-14.** On a local restore of the 2026-12-06 backup, brought to
+production's state (every migration up to members' badges; 32 applied, the troop leader
+holding both permissions):
+- applying the migration gave no drift; the existing tables changed only as expected
+  (`AuditLog` +3, `RolePermission` 114 → 115, two `Role` rows); the schema changed only
+  by additions (141 lines of the fingerprint, none removed); 106 tables with RLS, 125
+  `rf_*` triggers, no `rf_*` function without its `search_path`;
+- the rollback gave back the schema identical, and every table identical apart from
+  `AuditLog`; re-applying gave the first apply's schema again, with a second set of
+  `audit_9a_` entries;
+- through the new code, with the troop secretary's role granted to an account: a form
+  refused while closed, then opened; a family of two children received with its
+  reference; one taken, noted, refused a decline without a reason, declined and erased,
+  the other keeping the family's phones; the second withdrawn and erased, then the
+  family's part erased too; the 3 steps kept; nothing personal in the audit log;
+- a rollback attempted then was refused and changed nothing. The copy was deleted
+  afterwards. The precheck and verify scripts were also run on a second local copy (the
+  numbers above), then deleted. The backup has no troop leader account, so the leader's
+  reading was proven by the integration tests instead.
+
+Checked before merging, 2026-12-14:
+- 180 unit tests (11 new: the reference and its check digit, parsing it back, the steps
+  and which need a reason, the open and erasable steps, the age on a day and its wording,
+  the form token's timing, forgery and secret) and 174 integration tests (11 new: the
+  migration's permissions, descriptions and closed settings; the settings and who changes
+  them; receiving a family, its checks and refusals; who reads; the steps, their reasons
+  and history; notes; corrections; the list and its search; erasing a child then the
+  family; the database's own rules), the updated `authorization.int.ts` and
+  `portal.int.ts`; typecheck, lint, the production build.
+- The built app ran locally on sample data, signed in as the system administrator, the
+  troop secretary, the troop leader and a unit leader, and signed out (74 checks, run
+  twice; the second time on a fresh database, after the fixes below): the form closed,
+  then opened; too fast, the hidden field, a forged token, no phone, a
+  future birth date refused; a family of two received with its reference; the 6th form
+  for one phone and the 21st from one connection refused, the blocked attempts logged
+  without their content; the mother's own phone not kept as the filler's; the list and
+  phone search, the leader reading without actions, the rovers' hint at 17, the home
+  card; take, a stale step refused, a reason required, a note, a correction, a decline,
+  an erasure keeping the line and the sibling's family part; nothing personal in any
+  `application.*` audit entry; closing again refuses a form sent afterwards. Pages
+  checked on a computer and a phone's width.
+- Found and fixed while testing: the form's hidden field was placed far off-screen,
+  which made the page about 10,000 pixels wide on phones in Arabic (right to left); it
+  is now hidden in place. The limit per connection was raised from 5 to 20 an hour,
+  since families on one mobile carrier or a school's network share an address.
+- Worth knowing: `/join` is pre-rendered and kept for an hour (`revalidate = 3600`, as
+  before 9a). Opening or closing the form from «طلبات الانتساب» refreshes it at once;
+  a change made any other way (a rollback, by hand in the database) shows on `/join`
+  within the hour, while `/join/apply` always reads the settings. The deploy's build
+  reads them after the migration, so `/join` starts closed. The second local run showed
+  this: its build had been made while an earlier copy had the form open, so `/join`
+  offered the form until the first change through the screen refreshed it.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

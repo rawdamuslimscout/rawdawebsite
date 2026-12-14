@@ -38,6 +38,8 @@ export default async function AdminLayout({
       label: "سجلّ الفوج",
       links: [
         ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
+        // Online join applications (increment 9a).
+        ...(can.applications ? [{ href: "/admin/applications", label: "طلبات الانتساب" }] : []),
         ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
         // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
         ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),

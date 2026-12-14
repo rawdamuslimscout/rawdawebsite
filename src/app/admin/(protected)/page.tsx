@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, Building2, CalendarCheck, CircleUser, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countRepeatedAbsences, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countNewJoinApplications, countRepeatedAbsences, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,16 +50,29 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
     load(() => countBadgeFollowUp(actor)),
+    load(() => countNewJoinApplications(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
   const registryCards = [
     can.members && { href: "/admin/members", icon: Users, title: "الأعضاء", description: "البحث في السجلّ، الملفّات، الانتساب والتكليفات", count: workspace.currentMembers },
+    // New join applications nobody has taken yet (increment 9a), with how long the oldest has waited.
+    !!newApplications?.count && {
+      href: "/admin/applications?filter=NEW",
+      icon: ClipboardList,
+      title: "طلبات انتساب جديدة",
+      description:
+        newApplications.oldestDays > 0
+          ? `لم يستلمها أحد بعد. أقدمها منذ ${newApplications.oldestDays === 1 ? "يوم" : newApplications.oldestDays === 2 ? "يومين" : `${newApplications.oldestDays} أيّام`}`
+          : "لم يستلمها أحد بعد",
+      count: newApplications.count,
+    },
+    can.applications && { href: "/admin/applications", icon: ClipboardList, title: "طلبات الانتساب", description: "الطلبات الواردة من الموقع، متابعتها، وفتح النموذج أو إغلاقه" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {

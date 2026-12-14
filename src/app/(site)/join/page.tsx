@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Calendar,
   CalendarCheck,
+  ClipboardList,
   Clock,
   HelpCircle,
   MapPin,
@@ -16,6 +17,7 @@ import { getContactLinks } from "@/lib/contact";
 import { getJoinPricing, getJoinSchedule, getSiteSettings } from "@/lib/data";
 import { pageMetadata } from "@/lib/seo";
 import { summarizeSchedule } from "@/lib/schedule";
+import { getPublicJoinSettings } from "@/modules/registry";
 
 export const revalidate = 3600;
 
@@ -30,11 +32,14 @@ const WHATSAPP_GREETING =
   "مرحبًا، أودّ الاستفسار عن الانتساب إلى فوج روضة الفيحاء.";
 
 export default async function JoinPage() {
-  const [pricing, schedule, settings] = await Promise.all([
+  const [pricing, schedule, settings, joinForm] = await Promise.all([
     getJoinPricing(),
     getJoinSchedule(),
     getSiteSettings(),
+    // The online form (09): shown only while the troop has it open.
+    getPublicJoinSettings().catch(() => ({ isOpen: false })),
   ]);
+  const formOpen = joinForm.isOpen;
 
   const joinIntro = settings.joinIntro;
   // When every unit meets at the same day, time and place, say it once.
@@ -62,14 +67,22 @@ export default async function JoinPage() {
     external?: boolean;
     cta?: string;
   }[] = [
-    {
-      icon: MessageCircle,
-      title: "تواصلوا معنا",
-      text: "راسلونا عبر واتساب أو اتصلوا بنا لطرح أسئلتكم ومعرفة التفاصيل.",
-      href: whatsappJoinHref,
-      external: true,
-      cta: "راسلونا عبر واتساب",
-    },
+    formOpen
+      ? {
+          icon: ClipboardList,
+          title: "قدّموا طلب الانتساب",
+          text: "املؤوا الطلب عبر الموقع، وتتواصل معكم أمانة سرّ الفوج. ولأسئلتكم، راسلونا عبر واتساب.",
+          href: "/join/apply",
+          cta: "املؤوا الطلب",
+        }
+      : {
+          icon: MessageCircle,
+          title: "تواصلوا معنا",
+          text: "راسلونا عبر واتساب أو اتصلوا بنا لطرح أسئلتكم ومعرفة التفاصيل.",
+          href: whatsappJoinHref,
+          external: true,
+          cta: "راسلونا عبر واتساب",
+        },
     {
       icon: CalendarCheck,
       title: "اختاروا المرحلة المناسبة",
@@ -103,15 +116,25 @@ export default async function JoinPage() {
               وبرامجه.
             </p>
 
-            <div className="mx-auto mt-6 flex max-w-md flex-col items-stretch gap-3 sm:max-w-none sm:flex-row sm:justify-center">
+            <div className="mx-auto mt-6 flex max-w-md flex-col items-stretch gap-3 sm:max-w-none sm:flex-row sm:flex-wrap sm:justify-center">
+              {formOpen && (
+                <Link href="/join/apply" className="btn-purple">
+                  <ClipboardList className="h-[18px] w-[18px]" aria-hidden="true" />
+                  قدّموا طلب الانتساب
+                </Link>
+              )}
               <a
                 href={whatsappJoinHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-purple"
+                className={
+                  formOpen
+                    ? "btn border border-brand-purple/20 bg-white text-brand-purple hover:border-brand-purple/40 hover:bg-brand-purple-tint"
+                    : "btn-purple"
+                }
               >
                 <FaWhatsapp className="h-[18px] w-[18px]" aria-hidden="true" />
-                ابدأوا الانتساب عبر واتساب
+                {formOpen ? "استفسروا عبر واتساب" : "ابدأوا الانتساب عبر واتساب"}
               </a>
               <a
                 href={telHref}
@@ -170,18 +193,27 @@ export default async function JoinPage() {
                       {note}
                     </p>
                   )}
-                  {href && (
-                    <a
-                      href={href}
-                      {...(external
-                        ? { target: "_blank", rel: "noopener noreferrer" }
-                        : {})}
-                      className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-brand-purple hover:text-brand-purple-dark"
-                    >
-                      {cta}
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  )}
+                  {href &&
+                    (href.startsWith("/") ? (
+                      <Link
+                        href={href}
+                        className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-brand-purple hover:text-brand-purple-dark"
+                      >
+                        {cta}
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    ) : (
+                      <a
+                        href={href}
+                        {...(external
+                          ? { target: "_blank", rel: "noopener noreferrer" }
+                          : {})}
+                        className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-brand-purple hover:text-brand-purple-dark"
+                      >
+                        {cta}
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                    ))}
                 </div>
               </li>
             ))}
@@ -357,12 +389,18 @@ export default async function JoinPage() {
             تواصلوا معنا لمعرفة التفاصيل وخطوات الانتساب إلى الفوج.
           </p>
 
-          <div className="mx-auto mt-7 flex max-w-md flex-col items-stretch gap-3 sm:max-w-none sm:flex-row sm:justify-center">
+          <div className="mx-auto mt-7 flex max-w-md flex-col items-stretch gap-3 sm:max-w-none sm:flex-row sm:flex-wrap sm:justify-center">
+            {formOpen && (
+              <Link href="/join/apply" className="btn-gold">
+                <ClipboardList className="h-[18px] w-[18px]" aria-hidden="true" />
+                قدّموا طلب الانتساب
+              </Link>
+            )}
             <a
               href={whatsappJoinHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-gold"
+              className={formOpen ? "btn-outline-light" : "btn-gold"}
             >
               <FaWhatsapp className="h-[18px] w-[18px]" aria-hidden="true" />
               تواصلوا معنا عبر واتساب
