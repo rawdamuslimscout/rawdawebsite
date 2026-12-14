@@ -48,14 +48,14 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("the migration seeds the four guides as catalogued, each stage with its guide", async () => {
+test("the migration seeds the four guides as catalogued, each stage with its guide (the advanced one since D110)", async () => {
   const guides = await prisma.badgeGuide.findMany({ orderBy: { order: "asc" }, include: { stage: { select: { key: true } } } });
   assert.deepEqual(
     guides.map((g) => [g.key, g.stage?.key ?? null, g.reminderDays, g.hasMedals]),
     [
       ["cubs", "cubs", 75, false],
       ["scouts", "scouts", 75, true],
-      ["advanced", null, 60, false],
+      ["advanced", "advanced", 60, false],
       ["rovers", "rovers", 60, false],
     ],
   );

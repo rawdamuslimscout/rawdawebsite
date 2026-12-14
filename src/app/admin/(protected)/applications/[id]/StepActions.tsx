@@ -43,7 +43,7 @@ export function StepActions({ action, choices }: { action: (form: FormData) => P
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <ActionForm action={action} submitLabel="تأكيد" variant={chosen.variant === "danger" ? "danger" : "primary"} success="تغيّرت المرحلة." className="mt-3 space-y-3">
+        <ActionForm action={action} submitLabel="تأكيد" variant={chosen.variant === "danger" ? "danger" : "primary"} success="تغيّرت حالة الطلب." className="mt-3 space-y-3">
           <input type="hidden" name="to" value={chosen.step} />
           <label className="block">
             <span className="mb-1 block text-xs font-semibold text-brand-ink/75">{chosen.needsReason ? "السبب (مطلوب)" : "ملاحظة على التغيير (اختيارية)"}</span>

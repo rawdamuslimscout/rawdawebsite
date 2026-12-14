@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarCheck, MessageSquareText, Phone, PhoneCall, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CalendarCheck, MessageSquareText, Phone, PhoneCall, Trash2, UserCheck, Users } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { requireActor } from "@/lib/session";
-import { getJoinApplication } from "@/modules/registry";
+import { getJoinAcceptance, getJoinApplication } from "@/modules/registry";
 import { ageText, daysSince, daysText, sinceText } from "@/modules/registry/join-age";
 import { reasonRequired, type JoinStatus } from "@/modules/registry/join-rules";
 import { formatDateTime, formatDay, JOIN_NOTE_KIND_LABELS, JOIN_RELATION_LABELS, JOIN_STATUS_LABELS } from "@/modules/registry/labels";
@@ -11,21 +11,21 @@ import { ActionForm, Disclosure } from "../../_registry/forms";
 import type { Variant } from "../../_registry/buttons";
 import { Badge, Empty, Facts, Field, FieldGrid, inputClass, PageHeader, Section, todayInBeirut } from "../../_registry/ui";
 import {
+  acceptApplicationAction,
   addApplicationNoteAction,
   correctApplicationAction,
   correctFamilyAction,
   eraseApplicationAction,
   removeApplicationNoteAction,
   setApplicationStepAction,
+  setFeeAction,
   takeApplicationAction,
 } from "../actions";
 import { greeting, STEP_TONE, telHref, whatsappHref } from "../parts";
 import { StepActions, type StepChoice } from "./StepActions";
+import { AcceptPanel } from "./AcceptPanel";
 
 export const dynamic = "force-dynamic";
-
-/** The age from which the troop places an applicant in the rovers' stage (question 9, D109). */
-const ROVERS_FROM = 17;
 
 /** What each step's button does, and when to use it (09 §3). */
 const STEP_ACTIONS: Record<Exclude<JoinStatus, "NEW" | "ACCEPTED">, { action: string; hint: string; variant: Variant }> = {
@@ -96,7 +96,7 @@ function Contact({ label, typed, e164, message }: { label: string; typed: string
 export default async function ApplicationPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const screen = await load(() => getJoinApplication(actor, id));
+  const [screen, acceptance] = await Promise.all([load(() => getJoinApplication(actor, id)), load(() => getJoinAcceptance(actor, id))]);
   const { application: a, submission: s, siblings, notes, history, canProcess, lookups, replyDays } = screen;
   const erased = a.erasedAt !== null;
   const familyErased = s.erasedAt !== null || erased;
@@ -108,6 +108,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const message = greeting(a.fullName.split(/\s+/)[0] ?? "", s.reference);
   const relation = s.fillerRelation === "OTHER" ? s.fillerRelationOther || JOIN_RELATION_LABELS.OTHER : JOIN_RELATION_LABELS[s.fillerRelation];
   // Taking a new application moves it to «قيد المتابعة»: the take button does that, not a step button.
+  // Before accepting: the same child (name and date of birth, or an earlier application), apart from the family's other members (a parent's phone only).
+  const duplicates = acceptance.kind === "acceptable" ? acceptance.duplicates : null;
+  const sameChild = duplicates && { members: duplicates.members.filter((m) => m.sameChild), applications: duplicates.applications };
+  const family = duplicates ? duplicates.members.filter((m) => !m.sameChild) : [];
   const choices: StepChoice[] = a.nextSteps
     .filter((step): step is keyof typeof STEP_ACTIONS => step !== "ACCEPTED" && step !== "NEW" && !(a.status === "NEW" && step === "IN_PROGRESS"))
     .map((step) => ({
@@ -136,6 +140,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       >
         <Badge tone={STEP_TONE[a.status]}>{JOIN_STATUS_LABELS[a.status]}</Badge>
         {late && <Badge tone="red">متأخّر</Badge>}
+        {acceptance.kind === "accepted" && <Badge tone={acceptance.fee.paidOn ? "green" : "amber"}>{acceptance.fee.paidOn ? "الاشتراك مدفوع" : "الاشتراك غير مدفوع"}</Badge>}
       </PageHeader>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
@@ -143,7 +148,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
             <h2 className="font-display text-base font-bold text-brand-purple">المتابعة</h2>
             <dl className="mt-3 space-y-2.5 text-sm">
-              <Row label="المرحلة">
+              <Row label="الحالة">
                 <Badge tone={STEP_TONE[a.status]}>{JOIN_STATUS_LABELS[a.status]}</Badge>
               </Row>
               <Row label="يتابعه">{a.assignedTo ?? <span className="font-normal text-brand-ink/45">لم يستلمه أحد</span>}</Row>
@@ -188,12 +193,101 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
             {canProcess && choices.length > 0 && (
               <div className="mt-4 border-t border-brand-purple/5 pt-4">
-                <p className="mb-2 text-xs font-semibold text-brand-ink/55">تغيير المرحلة</p>
+                <p className="mb-2 text-xs font-semibold text-brand-ink/55">تغيير الحالة</p>
                 <StepActions key={a.status} action={setApplicationStepAction.bind(null, a.id, a.status)} choices={choices} />
               </div>
             )}
-            {a.open && <p className="mt-4 text-[11px] leading-5 text-brand-ink/45">القبول وتسجيل العضو ومتابعة الاشتراك في المرحلة التالية من النظام (9ب).</p>}
+            {acceptance.kind === "acceptable" && (
+              <div className="mt-4 border-t border-brand-purple/5 pt-4">
+                <a
+                  href="#accept"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+                >
+                  <UserCheck className="h-4 w-4" aria-hidden="true" />
+                  قبول الطلب
+                </a>
+                <p className="mt-1.5 text-center text-[11px] text-brand-ink/50">يُسجَّل عضوًا ويُنسَّب إلى وحدة.</p>
+              </div>
+            )}
           </section>
+
+          {acceptance.kind === "accepted" && (
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold text-emerald-900">
+                <UserCheck className="h-4 w-4" aria-hidden="true" />
+                العضو
+              </h2>
+              <p className="mt-2">
+                <Link href={`/admin/members/${acceptance.member.id}`} className="font-bold text-brand-ink underline-offset-4 hover:underline">
+                  {acceptance.member.fullName}
+                </Link>
+                <span className="ms-2 text-xs text-brand-ink/55">
+                  <span dir="ltr">{acceptance.member.memberCode}</span>
+                </span>
+              </p>
+              <dl className="mt-3 space-y-2.5 text-sm">
+                <Row label="الوحدة">
+                  <Link href={`/admin/units/${acceptance.unit.id}`} className="underline-offset-4 hover:underline">
+                    {acceptance.unit.title}
+                  </Link>
+                </Row>
+                <Row label="يوم الانتساب">
+                  <span dir="ltr">{acceptance.joinedOn}</span>
+                </Row>
+              </dl>
+              <Link
+                href={`/admin/members/${acceptance.member.id}`}
+                className="mt-4 flex min-h-[40px] items-center justify-center rounded-xl border border-emerald-300 bg-white px-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
+              >
+                فتح ملفّ العضو
+              </Link>
+            </section>
+          )}
+
+          {acceptance.kind === "accepted" && (
+            <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
+              <h2 className="font-display text-base font-bold text-brand-purple">الاشتراك</h2>
+              <p className="mt-3 text-sm">
+                {acceptance.fee.paidOn ? (
+                  <>
+                    <Badge tone="green">مدفوع</Badge>
+                    <span className="ms-2 text-brand-ink/70">
+                      في <span dir="ltr">{acceptance.fee.paidOn}</span>
+                    </span>
+                  </>
+                ) : (
+                  <Badge tone="amber">لم يُدفع بعد</Badge>
+                )}
+              </p>
+              {acceptance.fee.note && <p className="mt-2 whitespace-pre-line rounded-xl bg-brand-cream px-3 py-2 text-sm leading-6 text-brand-ink">{acceptance.fee.note}</p>}
+              {acceptance.fee.updatedAt && (
+                <p className="mt-2 text-[11px] text-brand-ink/50">
+                  آخر تعديل {formatDateTime(acceptance.fee.updatedAt)}
+                  {acceptance.fee.updatedBy ? ` · ${acceptance.fee.updatedBy}` : ""}
+                </p>
+              )}
+              {acceptance.canFee && (
+                <div className="mt-3">
+                  <Disclosure label="تعديل الاشتراك">
+                    <ActionForm action={setFeeAction.bind(null, a.id)} submitLabel="حفظ" success="حُفظ الاشتراك." reset={false} className="space-y-3">
+                      <Field label="الحالة">
+                        <select name="paid" defaultValue={acceptance.fee.paidOn ? "yes" : "no"} className={inputClass}>
+                          <option value="no">لم يُدفع بعد</option>
+                          <option value="yes">مدفوع</option>
+                        </select>
+                      </Field>
+                      <Field label="تاريخ الدفع" hint="حين يكون مدفوعًا.">
+                        <input name="paidOn" type="date" max={acceptance.today} defaultValue={acceptance.fee.paidOn ?? acceptance.today} className={inputClass} />
+                      </Field>
+                      <Field label="ملاحظة (اختيارية)" hint="مثال: دُفع نصفه، أو معفى.">
+                        <input name="note" maxLength={300} defaultValue={acceptance.fee.note} className={inputClass} />
+                      </Field>
+                    </ActionForm>
+                  </Disclosure>
+                </div>
+              )}
+            </section>
+          )}
 
           {!familyErased && (s.fatherPhone || s.motherPhone || s.fillerPhone) && (
             <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
@@ -209,6 +303,81 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         </aside>
 
         <div className="min-w-0 xl:order-1">
+          {acceptance.kind === "acceptable" && (
+            <section id="accept" className="mb-6 scroll-mt-6 rounded-2xl border-2 border-emerald-200 bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-emerald-900">
+                <UserCheck className="h-5 w-5" aria-hidden="true" />
+                قبول الطلب وتسجيل العضو
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-brand-ink/65">
+                يُسجَّل عضوًا بما ورد في الطلب (الاسم والجنس وتاريخ الميلاد، وهاتفا الوالدين، والسكن، والمدرسة والصفّ)، ويُنسَّب إلى الوحدة من يوم
+                الانتساب. ثمّ يُفتح ملفّه لإكمال باقي البيانات.
+              </p>
+              {sameChild && (sameChild.members.length > 0 || sameChild.applications.length > 0) && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                  <p className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    قد يكون مسجّلًا من قبل
+                  </p>
+                  <ul className="mt-2 space-y-1.5 leading-6">
+                    {sameChild.members.map((m) => (
+                      <li key={m.id}>
+                        <Link href={`/admin/members/${m.id}`} className="font-semibold underline underline-offset-4">
+                          {m.fullName}
+                        </Link>{" "}
+                        <span dir="ltr" className="text-xs">
+                          {m.memberCode}
+                        </span>
+                        <span className="text-amber-900/75">
+                          {" "}
+                          · {m.former ? "عضو سابق" : (m.unit ?? "بلا وحدة")} · الاسم وتاريخ الميلاد{m.samePhone ? "، وهاتف أحد الوالدين" : ""}
+                        </span>
+                      </li>
+                    ))}
+                    {sameChild.applications.map((d) => (
+                      <li key={d.id}>
+                        <Link href={`/admin/applications/${d.id}`} className="font-semibold underline underline-offset-4">
+                          طلب <span dir="ltr">{d.reference}</span>
+                        </Link>
+                        <span className="text-amber-900/75">
+                          {" "}
+                          · {JOIN_STATUS_LABELS[d.status as keyof typeof JOIN_STATUS_LABELS]} · وصل {formatDay(d.receivedAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs leading-5 text-amber-900/75">لا يُدمج شيء تلقائيًا. إن كان هو نفسه فلا تقبل هذا الطلب، بل استبعده لأنّه مكرّر.</p>
+                </div>
+              )}
+              {family.length > 0 && (
+                <div className="mt-3 rounded-xl bg-brand-cream px-4 py-3 text-sm text-brand-ink">
+                  <p className="font-semibold">من العائلة نفسها في الفوج</p>
+                  <p className="mt-0.5 text-xs text-brand-ink/60">يشاركونه هاتف أحد الوالدين: إخوة على الأرجح.</p>
+                  <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                    {family.map((m) => (
+                      <li key={m.id}>
+                        <Link href={`/admin/members/${m.id}`} className="font-semibold underline-offset-4 hover:underline">
+                          {m.fullName}
+                        </Link>
+                        <span className="text-xs text-brand-ink/55"> · {m.former ? "عضو سابق" : (m.unit ?? "بلا وحدة")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="mt-5">
+                <AcceptPanel
+                  action={acceptApplicationAction.bind(null, a.id, acceptance.from)}
+                  firstName={a.fullName.split(/\s+/)[0] ?? a.fullName}
+                  child={acceptance.child}
+                  stages={acceptance.stages}
+                  units={acceptance.units}
+                  today={acceptance.today}
+                />
+              </div>
+            </section>
+          )}
+
           <Section title="المنتسب">
             {erased ? (
               <Empty>
@@ -229,8 +398,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                         <>
                           <span dir="ltr">{formatDay(a.dateOfBirth)}</span>
                           {a.age != null && <span className="text-brand-ink/60"> · {ageText(a.age)}</span>}
-                          {a.age != null && a.age >= ROVERS_FROM && (
-                            <span className="mt-1 block w-fit rounded bg-brand-turquoise-tint px-1.5 text-xs font-semibold text-brand-turquoise-dark">مرحلة الجوّالة (17 سنة فما فوق)</span>
+                          {a.stage ? (
+                            <span className="mt-1 block w-fit rounded bg-brand-turquoise-tint px-1.5 text-xs font-semibold text-brand-turquoise-dark">مرحلة {a.stage}</span>
+                          ) : (
+                            a.age != null && <span className="mt-1 block w-fit rounded bg-amber-50 px-1.5 text-xs font-semibold text-amber-800">خارج أعمار مراحل الفوج</span>
                           )}
                         </>
                       ),
@@ -248,7 +419,6 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     },
                   ])}
                 />
-                <p className="mt-4 text-xs leading-5 text-brand-ink/50">لا يقترح النظام وحدةً بعد: أعمار الوحدات لم تُحدَّد. تُختار الوحدة عند القبول (المرحلة التالية من النظام).</p>
               </>
             )}
             {canProcess && a.open && lookups && (
@@ -306,7 +476,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                       label: "الإقرار",
                       value: (
                         <>
-                          وافقوا عليه (نصّ <span dir="ltr">{s.declarationVersion}</span>)
+                          وافقوا عليه (نصّ <span dir="ltr" className="whitespace-nowrap">{s.declarationVersion}</span>)
                         </>
                       ),
                       always: true,
@@ -489,7 +659,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             )}
           </Section>
 
-          <Section title="سجلّ المراحل">
+          <Section title="سجلّ الحالات">
             <ol className="relative ms-3 space-y-4 border-s-2 border-brand-purple/10 ps-6 text-sm">
               {[...history].reverse().map((h) => (
                 <li key={h.id} className="relative">
@@ -519,7 +689,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 حذف بيانات الطلب
               </h2>
               <p className="mt-1 text-xs leading-5 text-red-900/70">
-                يحذف اسم المنتسب وتاريخ ميلاده ومدرسته وسبب المرحلة ونصوص الملاحظات، ثمّ بيانات العائلة حين لا يبقى لأحد في الطلب بيانات. يبقى سطر بلا بيانات
+                يحذف اسم المنتسب وتاريخ ميلاده ومدرسته وسبب الحالة ونصوص الملاحظات، ثمّ بيانات العائلة حين لا يبقى لأحد في الطلب بيانات. يبقى سطر بلا بيانات
                 شخصية للأعداد. لا رجوع عن الحذف.
               </p>
               <div className="mt-4">

@@ -3,6 +3,7 @@ import type { Gender, PositionCategory, PositionLevel } from "@prisma/client";
 import { authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
+import { stageAgesText } from "./stage-ages";
 import { randomUUID } from "node:crypto";
 
 // =================================================================== units
@@ -62,7 +63,11 @@ export function unitTerm(unit: UnitContext): string | null {
 
 const unitGenderInput = z.object({ unitId: idSchema, gender: z.enum(["MALE", "FEMALE"]).nullable() });
 
-/** Sets which gender a unit is for (NULL = mixed / not set). Only used for warnings. */
+/**
+ * Sets which gender a unit is for (NULL = mixed / not set). Used for warnings
+ * when placing a member, and to suggest the unit when accepting a join
+ * application (9b); it never blocks anything.
+ */
 export async function setUnitGender(actor: Actor, input: z.input<typeof unitGenderInput>) {
   const { unitId, gender } = parseInput(unitGenderInput, input);
   return inTransaction(async (tx) => {
@@ -85,7 +90,9 @@ const stageTermsInput = z.object({
   labelAr: requiredTextSchema(80).optional(),
   memberTermMaleAr: requiredTextSchema(40).optional(),
   memberTermFemaleAr: requiredTextSchema(40).optional(),
-  ageRange: textSchema(20).optional(),
+  /** The ages (D110): from the birthday of fromAge until the birthday of untilAge; the text follows them. */
+  fromAge: z.number().int().min(3).max(99).nullable().optional(),
+  untilAge: z.number().int().min(4).max(100).nullable().optional(),
   unitTermAr: requiredTextSchema(40).optional(),
   unitTermFemaleAr: textSchema(40).nullable().optional(),
   groupTermAr: requiredTextSchema(40).optional(),
@@ -97,14 +104,21 @@ export async function listStages() {
   return read((db) => db.stageDefinition.findMany({ orderBy: { order: "asc" } }));
 }
 
-/** Edits a stage's terminology (reference data). */
+/**
+ * Edits a stage's terminology and ages (reference data). Two active stages
+ * never share an age (a database rule): the ages suggest a new member's unit.
+ */
 export async function updateStageTerms(actor: Actor, input: z.input<typeof stageTermsInput>) {
   const { stageId, unitTermFemaleAr, ...terms } = parseInput(stageTermsInput, input);
   return inTransaction(async (tx) => {
     await authorize(tx, actor, "reference-data.manage", { kind: "organization" });
     const before = await tx.stageDefinition.findUnique({ where: { id: stageId } });
     if (!before) fail("NOT_FOUND");
-    const data = { ...terms, ...(unitTermFemaleAr !== undefined ? { unitTermFemaleAr: unitTermFemaleAr || null } : {}) };
+    const fromAge = terms.fromAge !== undefined ? terms.fromAge : before.fromAge;
+    const untilAge = terms.untilAge !== undefined ? terms.untilAge : before.untilAge;
+    if (fromAge !== null && untilAge !== null && fromAge >= untilAge) fail("STAGE_AGES_ORDER", { fields: ["untilAge"] });
+    const ages = terms.fromAge !== undefined || terms.untilAge !== undefined ? { ageRange: stageAgesText(fromAge, untilAge) } : {};
+    const data = { ...terms, ...ages, ...(unitTermFemaleAr !== undefined ? { unitTermFemaleAr: unitTermFemaleAr || null } : {}) };
     const stage = await tx.stageDefinition.update({ where: { id: stageId }, data });
     await auditTx(tx, actor, "stage.update", { resource: "stage", id: stageId }, { fields: Object.keys(data).join(",") });
     return stage;

@@ -18,6 +18,7 @@ import {
   reasonRequired,
   type JoinStatus,
 } from "./join-rules";
+import { stageForAge } from "./stage-ages";
 
 /**
  * Online join applications, received and followed up (increment 9a;
@@ -35,7 +36,7 @@ import {
  * secretary; question 11 (أ)): taking one, its steps, dated notes,
  * corrections while open, the form's settings, and «حذف بيانات الطلب» for
  * one declined, withdrawn or set aside (question 14 (ج)). Accepting, which
- * makes the member, is increment 9b.
+ * makes the member, and the fee are increment 9b (join-accepting.ts).
  *
  * The audit log never holds an application's personal data, since erasing
  * it must leave nothing behind: entries name the reference, the step and
@@ -69,7 +70,7 @@ function phonePair(field: string, typed: string | null | undefined) {
   return { typed: value, e164 };
 }
 
-const auditApplication = (
+export const auditApplication = (
   tx: Tx,
   actor: Actor,
   verb: string,
@@ -289,10 +290,19 @@ async function userNames(db: Tx, ids: (string | null | undefined)[]) {
   return new Map(users.map((u) => [u.id, u.displayName]));
 }
 
-export type JoinListFilter = "OPEN" | "ALL" | JoinStatus;
+/** OPEN: new, in progress, waiting; UNPAID: accepted, «الاشتراك» not paid (9b). */
+export type JoinListFilter = "OPEN" | "ALL" | "UNPAID" | JoinStatus;
+
+/** The active stages with their ages, to name each applicant's stage (D110). */
+const stagesWithAges = (db: Tx) =>
+  db.stageDefinition.findMany({
+    where: { isActive: true },
+    orderBy: { order: "asc" },
+    select: { id: true, labelAr: true, fromAge: true, untilAge: true },
+  });
 
 const listInput = z.object({
-  filter: z.enum(["OPEN", "ALL", ...STEPS]).default("OPEN"),
+  filter: z.enum(["OPEN", "ALL", "UNPAID", ...STEPS]).default("OPEN"),
   q: textSchema(100).optional(),
   page: z.number().int().min(1).max(10_000).default(1),
 });
@@ -308,6 +318,7 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
     const grants = await readerGrants(db, actor);
     const where: Prisma.JoinApplicationWhereInput = {};
     if (filter === "OPEN") where.status = { in: ["NEW", "IN_PROGRESS", "WAITING"] };
+    else if (filter === "UNPAID") Object.assign(where, { status: "ACCEPTED", feePaidOn: null });
     else if (filter !== "ALL") where.status = filter;
     const query = given(q);
     if (query) {
@@ -322,7 +333,7 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
     const settings = await db.joinSettings.findUnique({ where: { id: "join" }, select: { replyDays: true } });
     const replyDays = settings?.replyDays ?? 7;
     const lateBefore = new Date(Date.now() - replyDays * 86_400_000);
-    const [total, rows, byStep, late, oldestNew] = await Promise.all([
+    const [total, rows, byStep, late, oldestNew, unpaid, stages] = await Promise.all([
       db.joinApplication.count({ where }),
       db.joinApplication.findMany({
         where,
@@ -340,6 +351,7 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
           status: true,
           createdAt: true,
           erasedAt: true,
+          feePaidOn: true,
           assignedTo: { select: { displayName: true } },
           submission: { select: { reference: true, _count: { select: { applications: true } } } },
         },
@@ -347,6 +359,8 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
       db.joinApplication.groupBy({ by: ["status"], _count: { _all: true } }),
       db.joinApplication.count({ where: { status: "NEW", createdAt: { lt: lateBefore } } }),
       db.joinApplication.findFirst({ where: { status: "NEW" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+      db.joinApplication.count({ where: { status: "ACCEPTED", feePaidOn: null } }),
+      stagesWithAges(db),
     ]);
     const today = beirutToday();
     const counts = Object.fromEntries(STEPS.map((s) => [s, 0])) as Record<JoinStatus, number>;
@@ -360,24 +374,32 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
       counts,
       replyDays,
       late,
+      unpaid,
       oldestNewAt: oldestNew?.createdAt ?? null,
       canProcess: mayProcess(grants),
-      rows: rows.map((r) => ({
-        id: r.id,
-        reference: r.submission.reference,
-        position: r.position,
-        siblings: r.submission._count.applications - 1,
-        fullName: r.fullName,
-        gender: r.gender,
-        age: r.dateOfBirth ? ageOn(r.dateOfBirth, today) : null,
-        birthYear: r.birthYear,
-        isRawdaPupil: r.isRawdaPupil,
-        status: r.status as JoinStatus,
-        receivedAt: r.createdAt,
-        late: r.status === "NEW" && r.createdAt < lateBefore,
-        erased: r.erasedAt !== null,
-        assignedTo: r.assignedTo?.displayName ?? null,
-      })),
+      rows: rows.map((r) => {
+        const age = r.dateOfBirth ? ageOn(r.dateOfBirth, today) : null;
+        return {
+          id: r.id,
+          reference: r.submission.reference,
+          position: r.position,
+          siblings: r.submission._count.applications - 1,
+          fullName: r.fullName,
+          gender: r.gender,
+          age,
+          /** The stage of their age today (D110), or null outside the stages' ages. */
+          stage: age === null ? null : (stageForAge(stages, age)?.labelAr ?? null),
+          birthYear: r.birthYear,
+          isRawdaPupil: r.isRawdaPupil,
+          status: r.status as JoinStatus,
+          receivedAt: r.createdAt,
+          late: r.status === "NEW" && r.createdAt < lateBefore,
+          erased: r.erasedAt !== null,
+          /** Accepted: whether «الاشتراك» is paid. */
+          feePaid: r.status === "ACCEPTED" ? r.feePaidOn !== null : null,
+          assignedTo: r.assignedTo?.displayName ?? null,
+        };
+      }),
     };
   });
 }
@@ -412,7 +434,9 @@ export async function getJoinApplication(actor: Actor, id: string) {
     ]);
     const lookups = canProcess ? await getJoinFormLookups() : null;
     const settings = await db.joinSettings.findUnique({ where: { id: "join" }, select: { replyDays: true } });
+    const stages = await stagesWithAges(db);
     const today = beirutToday();
+    const age = row.dateOfBirth ? ageOn(row.dateOfBirth, today) : null;
     const status = row.status as JoinStatus;
     const s = row.submission;
     return {
@@ -426,7 +450,9 @@ export async function getJoinApplication(actor: Actor, id: string) {
         gender: row.gender,
         dateOfBirth: row.dateOfBirth,
         birthYear: row.birthYear,
-        age: row.dateOfBirth ? ageOn(row.dateOfBirth, today) : null,
+        age,
+        /** The stage of their age today (D110), or null outside the stages' ages. */
+        stage: age === null ? null : (stageForAge(stages, age)?.labelAr ?? null),
         ageWhenReceived: row.dateOfBirth ? ageOn(row.dateOfBirth, s.receivedAt) : null,
         isRawdaPupil: row.isRawdaPupil,
         school: row.school,
@@ -519,7 +545,7 @@ export async function countNewJoinApplications(actor: Actor) {
 // ====================================================================== following up
 
 /** The application for a change: it exists, the actor processes applications, its data isn't erased. */
-async function applicationForChange(tx: Tx, actor: Actor, id: string) {
+export async function applicationForChange(tx: Tx, actor: Actor, id: string) {
   await authorize(tx, actor, PROCESS, ORG);
   const row = await tx.joinApplication.findUnique({
     where: { id },
@@ -568,7 +594,8 @@ export async function setJoinApplicationStep(actor: Actor, input: z.input<typeof
     const row = await applicationForChange(tx, actor, data.id);
     if (row.status !== data.from) fail("JOIN_STATUS_STALE");
     if (data.to === data.from) fail("JOIN_UNCHANGED");
-    if (data.to === "ACCEPTED") fail("JOIN_ACCEPT_LATER");
+    // Accepting makes the member: «قبول الطلب» (join-accepting.ts), never a plain step.
+    if (data.to === "ACCEPTED") fail("JOIN_ACCEPT_VIA");
     if (!nextSteps(data.from).includes(data.to)) fail("JOIN_STEP_NOT_ALLOWED");
     const reason = given(data.reason) ?? "";
     if (reasonRequired(data.from, data.to) && !reason) fail("JOIN_REASON_REQUIRED", { fields: ["reason"] });

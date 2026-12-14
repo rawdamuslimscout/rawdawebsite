@@ -58,9 +58,10 @@ export type ScoutLeader = {
 
 export const scoutStages: ScoutStage[] = [
   {
+    // The slug stays from before the stage was renamed (D110).
     id: "ashbal-zahrat",
-    title: "الأشبال والزهرات",
-    ageRange: "من ٧ إلى ١١ سنة",
+    title: "الجراميز والزهرات",
+    ageRange: "من ٧ إلى ١٠ سنوات",
     description:
       "البداية الممتعة في الرحلة الكشفية: يتعلم الطفل النظافة والاعتماد على النفس والعمل مع السداسي من خلال اللعب والحكاية والممارسة.",
     icon: "sprout",
@@ -69,10 +70,20 @@ export const scoutStages: ScoutStage[] = [
   {
     id: "kashafa-morshedat",
     title: "الكشافة والمرشدات",
-    ageRange: "من ١٢ إلى ١٦ سنة",
+    ageRange: "من ١٠ إلى ١٤ سنة",
     icon: "compass",
     description:
       "مرحلة بناء الشخصية والمهارة: يتدرّب الفتى والفتاة على الحياة في الخلاء، القيادة، الإسعافات الأولية، خدمة المجتمع والعمل ضمن الطليعة.",
+    leaders: [],
+  },
+  {
+    // «mutaqadem» is an old page's slug, kept for its redirect.
+    id: "kashaf-mutaqaddem",
+    title: "الكشاف المتقدّم",
+    ageRange: "من ١٤ إلى ١٧ سنة",
+    description:
+      "مرحلة الكشاف المتقدّم للفتيان والفتيات، من ١٤ إلى ١٧ سنة: مسؤوليات أكبر ضمن الفرقة، ومهارات كشفية وقيادية أعمق، استعدادًا لمرحلة الجوّالة.",
+    icon: "flag",
     leaders: [],
   },
   {
@@ -137,7 +148,7 @@ export const activities: Activity[] = [
   {
     id: "educational",
     title: "أنشطة تربوية",
-    description: "ورشات ونقاشات تنمّي القيم والمعرفة لدى الأشبال والكشافة.",
+    description: "ورشات ونقاشات تنمّي القيم والمعرفة لدى الجراميز والكشافة.",
     icon: "graduationCap",
   },
   {

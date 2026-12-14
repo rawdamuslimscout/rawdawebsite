@@ -283,7 +283,7 @@ test("taking one and its steps: dated by the database, in the history, a stale s
   // A second reader acting on what they saw before: refused, not overwritten.
   await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "NEW", to: "WAITING" }), "JOIN_STATUS_STALE");
   await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "IN_PROGRESS" }), "JOIN_UNCHANGED");
-  await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "ACCEPTED" }), "JOIN_ACCEPT_LATER");
+  await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "ACCEPTED" }), "JOIN_ACCEPT_VIA");
   await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "NEW" }), "JOIN_STEP_NOT_ALLOWED");
   await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "DECLINED" }), "JOIN_REASON_REQUIRED");
   await rejectsWith(setJoinApplicationStep(secretary.actor, { id: ahmad, from: "IN_PROGRESS", to: "DISCARDED", reason: "  " }), "JOIN_REASON_REQUIRED");
@@ -471,9 +471,9 @@ test("the database holds the rules", async () => {
     s.id,
     secretary.id,
   );
-  // Steps: those of 09 §3, with their author; accepting waits for 9b.
+  // Steps: those of 09 §3, with their author; a new application is never accepted straight away (9b).
   await sqlRejects(`UPDATE "JoinApplication" SET "status" = 'WAITING' WHERE "id" = $1`, /RF_JOIN_STEP_AUTHOR/, omar);
-  await sqlRejects(`UPDATE "JoinApplication" SET "status" = 'ACCEPTED', "statusChangedById" = $2 WHERE "id" = $1`, /JoinApplication_accepted_9b/, omar, secretary.id);
+  await sqlRejects(`UPDATE "JoinApplication" SET "status" = 'ACCEPTED', "statusChangedById" = $2 WHERE "id" = $1`, /RF_JOIN_STEP_NOT_ALLOWED/, omar, secretary.id);
   await sqlRejects(`UPDATE "JoinApplication" SET "status" = 'DECLINED', "statusChangedById" = $2 WHERE "id" = $1`, /JoinApplication_reason/, omar, secretary.id);
   await sqlRejects(`UPDATE "JoinApplication" SET "statusReason" = 'بلا مرحلة' WHERE "id" = $1`, /RF_HISTORY_IDENTITY_IMMUTABLE/, omar);
   await sqlRejects(`UPDATE "JoinApplication" SET "position" = 4 WHERE "id" = $1`, /RF_HISTORY_IDENTITY_IMMUTABLE/, omar);

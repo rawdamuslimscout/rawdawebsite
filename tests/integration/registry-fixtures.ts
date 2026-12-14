@@ -7,6 +7,7 @@ import { RegistryError, type Actor, type RegistryErrorCode } from "@/modules/reg
 const STAGE_PAGES = [
   { slug: "ashbal-zahrat", key: "cubs" },
   { slug: "kashafa-morshedat", key: "scouts" },
+  { slug: "kashaf-mutaqaddem", key: "advanced" },
   { slug: "jawwala-dalilat", key: "rovers" },
 ] as const;
 
@@ -70,6 +71,7 @@ export async function createOrg(prefix: string) {
     brownies: await unit("باقة", "cubs"),
     scoutsA: await unit("فرقة أ", "scouts"),
     scoutsB: await unit("فرقة ب", "scouts"),
+    advanced: await unit("فرقة متقدّمة", "advanced"),
     rovers: await unit("عشيرة", "rovers"),
   };
 }

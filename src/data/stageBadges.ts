@@ -135,7 +135,7 @@ export const stageBadges: Record<
         id: "mudarrib",
         title: "المدرب",
         icon: "users",
-        summary: "يدرّب وحدة من الأشبال أو الكشافة لمدة ستة أشهر على الأقل.",
+        summary: "يدرّب وحدة من الجراميز أو الكشافة لمدة ستة أشهر على الأقل.",
       },
       {
         id: "rahhala",

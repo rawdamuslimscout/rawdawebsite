@@ -26,6 +26,11 @@ const FIELD_LABELS: Record<string, string> = {
   endReason: "سبب الانتهاء",
   unitId: "الوحدة",
   toUnitId: "الوحدة",
+  // Accepting a join application and its fee (9b); a stage's ages (D110).
+  joinedOn: "يوم الانتساب",
+  paidOn: "تاريخ الدفع",
+  fromAge: "من سنّ",
+  untilAge: "حتّى سنّ",
   groupId: "المجموعة",
   positionId: "المهمة",
   name: "الاسم",

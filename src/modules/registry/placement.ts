@@ -20,7 +20,7 @@ const GENDER_MISMATCH: PlacementWarning = {
   message: "تنبيه: جنس العضو لا يطابق الجنس المحدّد لهذه الوحدة. تمّ الحفظ لأنّ هذه القاعدة تنبيه فقط.",
 };
 
-function genderWarnings(member: { gender: string | null }, unit: UnitContext): PlacementWarning[] {
+export function genderWarnings(member: { gender: string | null }, unit: UnitContext): PlacementWarning[] {
   return member.gender && unit.gender && member.gender !== unit.gender ? [GENDER_MISMATCH] : [];
 }
 

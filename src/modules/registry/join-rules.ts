@@ -58,15 +58,16 @@ export function parseJoinReference(input: string): string | null {
 export const OPEN_STEPS: readonly JoinStatus[] = ["NEW", "IN_PROGRESS", "WAITING"];
 export const isOpenStep = (status: JoinStatus) => OPEN_STEPS.includes(status);
 
-/** Final in 9a: accepted (9b) and set aside. Declined and withdrawn may be reopened. */
+/** Final: accepted and set aside. Declined and withdrawn may be reopened. */
 export const isFinalStep = (status: JoinStatus) => status === "ACCEPTED" || status === "DISCARDED";
 
 /** Steps whose data may be erased by hand (question 14 (ج)). */
 export const ERASABLE_STEPS: readonly JoinStatus[] = ["DECLINED", "WITHDRAWN", "DISCARDED"];
 
 /**
- * Where an application may go from its step (09 §3). Accepting is left out
- * until increment 9b; the database allows it then.
+ * Where an application may go from its step (09 §3). Accepting is not a
+ * plain step: «قبول الطلب» makes the member (join-accepting.ts), from «قيد
+ * المتابعة» or «قائمة الانتظار».
  */
 export function nextSteps(from: JoinStatus): JoinStatus[] {
   switch (from) {

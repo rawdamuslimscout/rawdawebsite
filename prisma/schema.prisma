@@ -443,6 +443,10 @@ model StageDefinition {
   memberTermMaleAr   String /// أشبال
   memberTermFemaleAr String /// زهرات
   ageRange           String          @default("")
+  /// The stage's ages, from the birthday of fromAge until the birthday of untilAge (D110): a child
+  /// who turns untilAge is in the next stage. Two active stages never share an age (database).
+  fromAge            Int?
+  untilAge           Int?
   unitTermAr         String /// قطيع / فرقة / عشيرة
   unitTermFemaleAr   String? /// باقة (when the female unit term differs)
   groupTermAr        String /// سداسية / طليعة / رهط
@@ -557,10 +561,12 @@ model Member {
   hobbies               MemberHobby[]
 
   // Completion and verification (increment 4c).
-  fieldResponses MemberFieldResponse[]
-  sectionStates  SectionState[]
-  sectionReviews SectionReview[]
-  customValues   CustomFieldValue[]
+  fieldResponses  MemberFieldResponse[]
+  sectionStates   SectionState[]
+  /// The online application they joined by (increment 9b), if any.
+  joinApplication JoinApplication?
+  sectionReviews  SectionReview[]
+  customValues    CustomFieldValue[]
 
   // Documents (increment 5a).
   documents       MemberDocument[]
@@ -601,6 +607,8 @@ model UnitMembership {
   endedAt           DateTime?
   groupMemberships  GroupMembership[]
   assignments       OfficialAssignment[]
+  /// The accepted application this placement was made for (increment 9b).
+  joinApplication   JoinApplication?
 
   @@unique([id, memberId, unitId])
   @@index([unitId, endDate])
@@ -2574,6 +2582,16 @@ model JoinApplication {
   updatedAt          DateTime                      @updatedAt
   erasedAt           DateTime?
   erasedById         String?
+  /// «مقبول» (9b): the member it became and the placement made for it; set with the step, never changed.
+  memberId           String?                       @unique
+  member             Member?                       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  unitMembershipId   String?                       @unique
+  unitMembership     UnitMembership?               @relation(fields: [unitMembershipId], references: [id], onDelete: Restrict)
+  /// «الاشتراك» (question 12 (أ)): the day paid, or NULL while not paid; no amount is held.
+  feePaidOn          DateTime?                     @db.Date
+  feeNote            String                        @default("")
+  feeUpdatedAt       DateTime?
+  feeUpdatedById     String?
   notes              JoinApplicationNote[]
   statusChanges      JoinApplicationStatusChange[]
 

@@ -405,8 +405,22 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
       account = await db.user.findUnique({ where: { memberId: id }, select: { id: true, username: true, isActive: true } });
     }
 
+    // The online application they joined by (9b): its reference; a link for readers of applications.
+    const application = await db.joinApplication.findUnique({
+      where: { memberId: id },
+      select: { id: true, statusChangedAt: true, submission: { select: { reference: true } } },
+    });
+    const joinedVia = application
+      ? {
+          reference: application.submission.reference,
+          acceptedAt: application.statusChangedAt,
+          applicationId: holdsAt(grants, "applications.read", ORGANIZATION) ? application.id : null,
+        }
+      : null;
+
     return {
       record,
+      joinedVia,
       /** By appointment id: its current documents' state and count; appointments without any are absent. */
       appointmentDocuments: Object.fromEntries([...appointmentDocuments].map(([ref, v]) => [ref.slice("APPOINTMENT:".length), v])),
       can: {

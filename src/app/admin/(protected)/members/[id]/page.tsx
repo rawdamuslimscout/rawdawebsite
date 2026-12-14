@@ -68,7 +68,7 @@ const statusTone = (s: string) => (s === "ACTIVE" ? "green" : s === "SUSPENDED" 
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { record, can, options, account, appointmentDocuments } = await load(() => getMemberScreen(actor, id));
+  const { record, can, options, account, appointmentDocuments, joinedVia } = await load(() => getMemberScreen(actor, id));
   const { member, current, history } = record;
   const today = todayInBeirut();
   const ended = member.membershipStatus === "ENDED";
@@ -91,6 +91,31 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       />
       <MemberTabs memberId={member.id} current="record" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
+      {/* Just accepted (9b): the form gave the essentials; the rest of the file is completed here. */}
+      {joinedVia && member.registryStatus === "DRAFT" && (can.viewProfile || can.editGeneral) && (
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-7 text-emerald-900">
+          <p className="font-bold">انتسب عبر طلب الانتساب، وسُجّل بما ورد في الطلب.</p>
+          <p className="mt-1">
+            أُخذت من الطلب: الاسم والجنس وتاريخ الميلاد، وهاتفا الوالدين، والسكن، والمدرسة والصفّ، والوحدة من يوم الانتساب. أكمِل الملفّ
+            {can.viewProfile ? (
+              <>
+                {" "}
+                في{" "}
+                <Link href={`/admin/members/${member.id}/profile`} className="font-semibold underline underline-offset-4">
+                  الملف الشخصي
+                </Link>{" "}
+                (اسما الوالدين، والهويّة، وغيرها)
+              </>
+            ) : null}
+            ، ثمّ{" "}
+            <Link href={`/admin/members/${member.id}/verification`} className="font-semibold underline underline-offset-4">
+              أرسله للمراجعة
+            </Link>
+            .
+          </p>
+        </div>
+      )}
+
       <Section
         title="البيانات الأساسية"
         description={record.access.personal ? undefined : "البيانات الشخصية (كتاريخ الميلاد) لا تظهر لأدوارك."}
@@ -102,6 +127,26 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             ...(record.access.personal ? [{ label: "تاريخ الميلاد", value: formatDay(member.dateOfBirth) }] : []),
             { label: "رقم الجمعية", value: member.associationNumber },
             { label: "سُجّل في", value: formatDateTime(member.createdAt) },
+            ...(joinedVia
+              ? [
+                  {
+                    label: "انتسب عبر",
+                    value: (
+                      <>
+                        طلب الانتساب{" "}
+                        {joinedVia.applicationId ? (
+                          <Link href={`/admin/applications/${joinedVia.applicationId}`} dir="ltr" className="font-semibold text-brand-purple underline underline-offset-4">
+                            {joinedVia.reference}
+                          </Link>
+                        ) : (
+                          <span dir="ltr">{joinedVia.reference}</span>
+                        )}
+                        {joinedVia.acceptedAt && <span className="text-brand-ink/60"> · قُبل في {formatDay(joinedVia.acceptedAt)}</span>}
+                      </>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
         {(can.editGeneral || can.editBirthDate) && (

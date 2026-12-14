@@ -16,7 +16,7 @@ export default async function HomeIntro() {
         <h2 className="font-display text-sm font-bold text-brand-purple">عن الفوج</h2>
         <p className="mt-5 font-display text-2xl font-semibold leading-[1.75] text-brand-ink sm:text-3xl sm:leading-[1.7] lg:text-4xl lg:leading-[1.65]">
           أحد أفواج جمعية الكشاف المسلم في لبنان ضمن مفوضية الشمال، نرافق
-          الأشبال والزهرات والكشافة والمرشدات في رحلة تجمع القيم الإسلامية وروح
+          الجراميز والزهرات والكشافة والمرشدات في رحلة تجمع القيم الإسلامية وروح
           القيادة والخدمة.
         </p>
         <Link

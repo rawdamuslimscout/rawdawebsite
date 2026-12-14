@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 type Params = { filter?: string; q?: string; page?: string };
 
 const STEPS = Object.keys(JOIN_STATUS_LABELS) as JoinStatus[];
-const FILTERS = ["OPEN", ...STEPS, "ALL"] as const;
+const FILTERS = ["OPEN", ...STEPS, "UNPAID", "ALL"] as const;
 
 type Screen = Awaited<ReturnType<typeof listJoinApplications>>;
 type Row = Screen["rows"][number];
@@ -49,6 +49,7 @@ function StepBadges({ row }: { row: Row }) {
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <Badge tone={STEP_TONE[row.status]}>{JOIN_STATUS_LABELS[row.status]}</Badge>
       {row.late && <Badge tone="red">متأخّر</Badge>}
+      {row.feePaid === false && <Badge tone="amber">الاشتراك غير مدفوع</Badge>}
     </span>
   );
 }
@@ -204,6 +205,8 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   const tabs: { key: JoinListFilter; label: string; count: number }[] = [
     { key: "OPEN", label: "المفتوحة", count: open },
     ...STEPS.filter((s) => s !== "ACCEPTED" || screen.counts.ACCEPTED > 0).map((s) => ({ key: s, label: JOIN_STATUS_LABELS[s], count: screen.counts[s] })),
+    // Accepted, «الاشتراك» not paid yet (9b).
+    ...(screen.unpaid > 0 || filter === "UNPAID" ? [{ key: "UNPAID" as const, label: "لم يُدفع الاشتراك", count: screen.unpaid }] : []),
     { key: "ALL", label: "الكلّ", count: all },
   ];
   const current = tabs.find((t) => t.key === filter)?.label ?? "";
@@ -238,7 +241,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
 
       <section className="rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
         <div className="border-b border-brand-purple/5 p-4 sm:p-5">
-          <nav aria-label="مراحل الطلبات" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <nav aria-label="حالات الطلبات" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
             {tabs.map((t) => (
               <Link
                 key={t.key}
@@ -310,6 +313,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                       </div>
                       <p className="mt-0.5 text-xs text-brand-ink/60">
                         {r.age != null ? ageText(r.age) : `مواليد ${r.birthYear}`} · {r.gender === "MALE" ? "ذكر" : "أنثى"}
+                        {r.stage && ` · ${r.stage}`}
                         {r.isRawdaPupil && " · تلميذ في الروضة"}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
@@ -339,7 +343,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                   <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/50">
                     <th className="px-5 py-3 font-semibold">المنتسب</th>
                     <th className="px-3 py-3 font-semibold">العمر</th>
-                    <th className="px-3 py-3 font-semibold">المرحلة</th>
+                    <th className="px-3 py-3 font-semibold">الحالة</th>
                     <th className="px-3 py-3 font-semibold">وصل</th>
                     <th className="px-3 py-3 font-semibold">يتابعه</th>
                     <th className="w-8 px-3 py-3">
@@ -377,7 +381,10 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-brand-ink/80">
                         {r.age != null ? ageText(r.age) : `مواليد ${r.birthYear}`}
-                        <span className="block text-xs text-brand-ink/50">{r.gender === "MALE" ? "ذكر" : "أنثى"}</span>
+                        <span className="block text-xs text-brand-ink/50">
+                          {r.gender === "MALE" ? "ذكر" : "أنثى"}
+                          {r.stage && ` · ${r.stage}`}
+                        </span>
                       </td>
                       <td className="px-3 py-3">
                         <StepBadges row={r} />
