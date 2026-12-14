@@ -3,9 +3,8 @@
 **Status: the troop answered on 2026-12-14 ([questions-join-ar.md](questions-join-ar.md),
 decision D109). 9a (receiving and following up) is live on production since 2026-12-14
 (migration `20261214220000_join_applications`), the form closed until the troop opens it.
-9b (accepting) is built with the troop's four stages by age (D110), awaiting the user's
-approval for production (migrations `20261215100000_four_stages` and
-`20261215110000_join_accepting`).** This is the third of the four parts the user chose to
+9b (accepting) and the troop's four stages by age (D110) are live on production since
+2026-12-14 (migrations `20261215100000_four_stages` and `20261215110000_join_accepting`).** This is the third of the four parts the user chose to
 build before the import (06, increments 7–10).
 
 Today the public page `/join` explains the steps and opens WhatsApp or the phone. With this
@@ -274,7 +273,7 @@ application, and updates the two roles' descriptions.
   confirmation, the list and the application's page, the steps and notes (except
   accepting), corrections, «حذف بيانات الطلب», the settings, the home card, the permissions
   of question 11. Migration `20261214220000_join_applications`.
-- **9b, accepting, and the four stages (D110)** (built): the stages' ages and the new
+- **9b, accepting, and the four stages (D110)** (built; live on production since 2026-12-14): the stages' ages and the new
   «الكشاف المتقدّم» (registry and website), the unit suggested by age and gender, the member
   created and placed, the data copied, the duplicates, the link both ways, the fee's
   follow-up. Migrations `20261215100000_four_stages` and `20261215110000_join_accepting`.

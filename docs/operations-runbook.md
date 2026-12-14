@@ -1904,6 +1904,46 @@ Checked before merging, 2026-12-14:
   into the name, the list's tabs overflowed at 1280px, and the consent's date broke
   across lines.
 
+**Done on production, 2026-12-14** (late evening). Before applying, a read-only JSON
+snapshot of every table was taken in `../rawda-backups/2026-12-14-before-four-stages-apply`
+(106 tables, 3093 rows: the same counts as the rehearsal's snapshot, so nothing had changed
+since). The precheck passed, all as expected: 33 migrations, none unfinished; the three
+stages, the three pages, the six units, the activity and the guide as found; the two
+applications in progress, none accepted.
+
+Steps 3–4 passed, then `main` was deployed (39e13f5). Results:
+- no drift;
+- every table's contents identical to the snapshot apart from `_prisma_migrations`
+  (33 → 35), `AuditLog` (416 → 435: the 19 `audit_d110_` entries), `StageDefinition`
+  (3 → 4, the three changed), `PositionTitle` (11 → 14), `BadgeGuide` (1 row),
+  `ScoutStage` (3 → 4, the three changed), `OrgNode` (the 6 units) and `Activity`
+  (1 row);
+- verify passed: the four stages and pages with their ages, the two advanced units on the
+  new page, no unit with an age of its own, the CHECKs and the trigger; 106 tables, RLS on
+  every one; 126 `rf_*` triggers; every `rf_*` function with a fixed `search_path`.
+
+Step 6 signed out, once the new build was serving: the home page 200 with the four stages
+and their ages, «الأشبال والزهرات» gone; `/structure` with «الكشاف المتقدّم» and
+«من ١٤ إلى ١٧ سنة», no unit's old ages; `/join` with the stages' ages; `/join/apply` 200;
+`mis…/admin/applications`, `…/applications/x` and `…/positions` to the sign-in page;
+`www…/admin/applications` to `mis`. «الأشبال» remains only in the names of past events:
+a gallery photo «نشاط الأشبال» and «مبيت الأشبال» on `/about`. Not yet done: step 6
+signed in.
+
+Step 7, done the same evening at the user's request: each unit's gender set from its
+section's name, by a script in one transaction, since nobody was signed in to do it from
+the screen. Boys (MALE): قطيع الكوالا, فرقة عمر بن الخطاب, فرقة أبي بكر الصديق; girls
+(FEMALE): باقة زهرة الكرز, فرقة خديجة بنت خويلد, فرقة مريم بنت عمران. The script refused
+to change anything unless the units were exactly these six, each section still said
+(ذكور) or (إناث), and none had a gender yet. It wrote what the screen writes (the unit's
+settings row; none of the six had one yet) and logged each change as the screen does
+(`unit.gender.set`, from nothing to the gender), without an author and with a note giving
+the reason (6 `audit_genders_` entries). Rehearsed first on a local copy of production
+(applied, then refused when run again; the copy deleted). On production, after a
+read-only snapshot in `../rawda-backups/2026-12-14-before-unit-genders`: every table
+identical to it apart from `UnitProfile` (0 → 6) and `AuditLog` (+6). To change a unit's
+gender later: its page in «الوحدات والمجموعات».
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

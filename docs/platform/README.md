@@ -335,7 +335,7 @@ about earlier scouting, and the form and both system screens were redesigned (09
 runbook's "Deploying the join applications' redesign").
 
 **Registry increment 9b, accepting a join application, and the troop's four stages (built;
-awaiting the user's approval for production):** migrations `20261215100000_four_stages`
+live on production since 2026-12-14):** migrations `20261215100000_four_stages`
 and `20261215110000_join_accepting`. On the user's answers of 2026-12-14 (D110): four
 stages by age, «الجراميز والزهرات» (the cubs renamed) 7–10, «الكشافة والمرشدات» 10–14, the new
 «الكشاف المتقدّم» 14–17 (the two 15–17 units move to it) and «الجوّالة والدليلات» 17–24, a
