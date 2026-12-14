@@ -46,8 +46,10 @@ Contents: [1 Scope](#1-scope) · [2 The form](#2-the-form) · [3 An application'
 
 ## 2. The form
 
-Every field proposed was kept (question 4). "Goes to" is where the value lands on
-acceptance (9b); the application itself keeps what was sent.
+Every field proposed was kept (question 4), except earlier scouting: on 2026-12-14 the
+user removed «هل سبق له الانتساب إلى الكشافة؟» from the form (D109). Its three columns stay
+in the database, unused, and an application that gave it still shows it. "Goes to" is where
+the value lands on acceptance (9b); the application itself keeps what was sent.
 
 | For | Field | Required | Goes to (class) |
 |---|---|---|---|
@@ -56,7 +58,6 @@ acceptance (9b); the application itself keeps what was sent.
 | | date of birth | yes | `Member.dateOfBirth` (P) |
 | | pupil of مدرسة روضة الفيحاء? | yes | the application only |
 | | school, and class this year | no | `MemberEducation` (P), current |
-| | scouting before: troop (the list of `Troop`, with «لم أنتمِ» and «فوج آخر» and its name) and since which year | no | `previousTroop…`, `firstScoutingDate` (G) |
 | | relatives or friends in the troop | no | the application only |
 | Who fills it | name, and relation: الأب، الأمّ، الوصيّ، المنتسب نفسه، أخ أو أخت، قريب، صديق، غير ذلك (with what) | yes | the application only |
 | | their own mobile, when not the father or the mother | no | the application only |
@@ -176,21 +177,38 @@ application, and updates the two roles' descriptions.
   opens `/join/apply`; WhatsApp and the phone stay for questions (question 15). While it is
   closed, the page is as before. `/join` stays pre-rendered for an hour, as before;
   opening or closing the form from the settings refreshes it at once;
-- `/join/apply`: one block per child («إضافة أخ أو أخت», up to 5), then who fills it and the
-  family's contacts, then the declaration. Arabic, right to left, phone first. It needs
-  JavaScript, like the account activation page; what was typed stays when something must be
-  corrected;
-- after sending: «وصل طلبكم», the reference and the delay of question 6;
+- `/join/apply` (redesigned 2026-12-14 at the user's request), in three steps with a
+  progress bar: «المنتسب» (one block per child, «إضافة أخ أو أخت», up to 5; the date of
+  birth as day, month and year lists, the age shown as it is chosen; the school asked only
+  of those who aren't pupils of the school), «العائلة» (who fills it, as buttons; the
+  parents' phones; where they live, how they heard of the troop, as buttons with «غير ذلك»,
+  and notes), then «المراجعة والإرسال» (everything read back, each part with «تعديل», then
+  the declaration). Each step is checked before the next, in Arabic beside the field; the
+  server checks everything again. Beside the form on wide screens: what to have ready, what
+  happens after sending, and WhatsApp for questions. Arabic, right to left, phone first;
+  needs JavaScript, like the account activation page; nothing typed is lost going back and
+  forth or when something must be corrected;
+- after sending: «وصل طلبكم، شكرًا لكم», the children's first names, the reference (with a
+  copy button), the delay of question 6 and the steps that follow;
 - when closed: the troop's message (or a general one), with WhatsApp and the phone.
 
 **System (mis):**
-- «طلبات الانتساب» (`/admin/applications`), for readers of applications: tabs by step with
-  counts (open ones first), search by reference, phone (any of the form's three) or part of
-  a name; the form's settings below (editable by those who process applications);
-- an application's page: the child, the family's part with «اتصال» and «واتساب» links, the
-  other children of the same form, the follow-up (step, reason, who took it, notes), the
-  step history; the actions for those who process: take it, change the step, add or remove
-  a note, correct the child's or the family's data while open, erase;
+- «طلبات الانتساب» (`/admin/applications`), for readers of applications: at the top, the
+  form's state on the website with one button to open or close it and its settings behind
+  «إعدادات النموذج» (for those who process applications); four counts (new, with how long
+  the oldest has waited; late: new for longer than the days promised to families; in
+  progress; waiting); tabs by step with counts (open ones first), search by reference,
+  phone (any of the form's three) or part of a name; one card per application on phones,
+  a table on wider screens, the whole row opening it, with when it arrived («منذ 3 أيّام»)
+  and «متأخّر» when late;
+- an application's page: beside it (above it on phones) the follow-up (step, who has it,
+  when it arrived and last changed, the reason), «استلام الطلب», and the step changes as
+  buttons, each asking for its reason where one is needed; then the family's phones, each
+  with WhatsApp (opening a greeting with the child's name and the reference, to edit) and
+  call buttons. Then the child (empty optional fields left out), the family's part, the
+  other children of the same form, the notes (written in place: kind, text, day; shown as a
+  timeline) and the step history; correcting the child's or the family's data while open;
+  erasing, set apart in red;
 - a home card «طلبات انتساب جديدة» while some wait, with how long the oldest has;
 - (9b) the suggested unit, possible duplicates, accepting, the fee, and «انتسب عبر الطلب …»
   on the member's file.

@@ -68,19 +68,21 @@ export default async function JoinApplyPage() {
     <>
       <PageHeader
         title="طلب الانتساب"
-        subtitle="املؤوا الطلب، وتتواصل معكم أمانة سرّ الفوج لترتيب الخطوات التالية."
+        subtitle="ثلاث خطوات قصيرة، ثمّ تتواصل معكم أمانة سرّ الفوج لترتيب الخطوات التالية."
         path="/join/apply"
       />
-      <section className="bg-white py-10 sm:py-14">
-        <div className="mx-auto max-w-3xl px-5 sm:px-8">
+      <section className="bg-brand-cream py-10 sm:py-14">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <JoinForm
             token={issueFormToken(JOIN_FORM_PURPOSE)}
             governorates={lookups.governorates}
-            troops={lookups.troops}
             today={beirutToday().toISOString().slice(0, 10)}
             maxChildren={MAX_CHILDREN}
             declaration={DECLARATION_TEXT}
+            replyDays={join.replyDays}
             whatsappHref={whatsappJoinHref}
+            telHref={telHref}
+            phone={phone}
           />
         </div>
       </section>

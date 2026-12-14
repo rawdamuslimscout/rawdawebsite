@@ -1710,6 +1710,47 @@ Step 6 signed in is for the system administrator. Nobody holds the troop secreta
 role on production yet, so until it is granted only the system administrator processes
 applications and opens the form.
 
+### Deploying the join applications' redesign (after 9a)
+
+No migration: the same tables, rules and permissions as 9a. Deploying is merging to
+`main`; nothing to apply to the database, no setting or variable to change.
+
+What changes (06 D109, after 9a went live; 09 §2 and §7), at the user's request of
+2026-12-14:
+- the public form no longer asks «هل سبق له الانتساب إلى الكشافة؟». The three columns stay,
+  unused; the form's action ignores them if sent, and correcting a child's data leaves
+  them as they are;
+- the form in three steps (the children, the family, a review), the date of birth as
+  day, month and year lists with the age shown, choices as buttons, each step checked
+  in Arabic beside the field, a clearer confirmation with a copy button;
+- the system's list: the form's switch at the top, four counts (new, late, in progress,
+  waiting), «متأخّر» on new applications older than the days promised to families, when
+  each arrived, cards on phones; an application's page: the follow-up and its step
+  buttons beside it, WhatsApp and call buttons for the family's phones (the message
+  starts with a greeting, the child's name and the reference), notes written in place
+  and shown as a timeline.
+
+1. Merge to `main` (Vercel deploys it).
+2. Signed out: `www…/join/apply` answers 200 and, while the form is closed, still shows
+   the closed message; `mis…/admin/applications` goes to the sign-in page.
+3. Signed in as the system administrator: «طلبات الانتساب» shows the form's state and
+   the four counts; when the troop opens the form, `/join/apply` shows the three steps.
+
+Rollback: Vercel → promote the previous deployment. Nothing was written, so nothing to
+undo.
+
+Checked before merging, 2026-12-14:
+- 184 unit tests (4 new: the days and «منذ …» in words, whole days since a moment, and
+  the age functions still offered by `join-rules`) and the 174 integration tests;
+  typecheck, lint, the production build.
+- The built app ran locally on sample data (74 checks, as for 9a, adapted: the settings
+  behind «إعدادات النموذج», the form starting with «التالي», no troop list, earlier
+  scouting ignored when sent), all passing. Then, in a headless browser at a computer's
+  and a phone's width: each step empty (the messages beside the fields), filled (the
+  messages gone, the age shown), the review and the confirmation, the page never wider
+  than the phone; the list with two late applications; an application taken, a note
+  added and a step chosen, its reason asked for.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

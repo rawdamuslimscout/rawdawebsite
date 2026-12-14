@@ -47,9 +47,6 @@ const LABELS: Record<string, string> = {
   isRawdaPupil: "تلميذ في مدرسة روضة الفيحاء",
   school: "المدرسة",
   schoolClass: "الصفّ",
-  previousTroopId: "الانتساب السابق إلى الكشافة",
-  previousTroopOther: "اسم الفوج السابق",
-  scoutingSinceYear: "سنة الانتساب إلى الكشافة",
   relativesInTroop: "الأقارب أو الأصدقاء في الفوج",
 };
 
@@ -69,12 +66,12 @@ const text = (form: FormData, name: string) => {
 };
 const optional = (form: FormData, name: string) => text(form, name).trim() || undefined;
 const yesNo = (form: FormData, name: string) => (text(form, name) === "yes" ? true : text(form, name) === "no" ? false : undefined);
-const number = (form: FormData, name: string) => {
-  const v = text(form, name).trim();
-  return v ? Number(v) : undefined;
-};
 
-/** The form's values as the service reads them; the service validates every one. */
+/**
+ * The form's values as the service reads them; the service validates every one.
+ * The form no longer asks about earlier scouting (the user, 2026-12-14); the
+ * three columns stay in the database, unused, so nothing is dropped.
+ */
 function readForm(form: FormData): JoinFormInput {
   const count = Math.min(MAX_CHILDREN, Math.max(1, Number(text(form, "childCount")) || 1));
   const children = Array.from({ length: count }, (_, i) => ({
@@ -84,9 +81,6 @@ function readForm(form: FormData): JoinFormInput {
     isRawdaPupil: yesNo(form, `c${i}_isRawdaPupil`),
     school: optional(form, `c${i}_school`),
     schoolClass: optional(form, `c${i}_schoolClass`),
-    previousTroopId: optional(form, `c${i}_previousTroopId`),
-    previousTroopOther: optional(form, `c${i}_previousTroopOther`),
-    scoutingSinceYear: number(form, `c${i}_scoutingSinceYear`),
     relativesInTroop: optional(form, `c${i}_relativesInTroop`),
   }));
   const relation = text(form, "fillerRelation");
