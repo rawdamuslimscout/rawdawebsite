@@ -430,7 +430,7 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
    `20261214120000_badge_catalogue`, 4 tables,
    1 enum, 1 new nullable column, 10 CHECKs, 2 expression unique indexes, 1 function, the
    four guides; tests in `tests/integration/badges.int.ts` and
-   `tests/badge-catalogue.test.ts`), 8b members' progress (D108, built 2026-12-14: migration
+   `tests/badge-catalogue.test.ts`), 8b members' progress (D108; live on production since 2026-12-14: migration
    `20261214180000_member_badges`, 3 tables, 10 CHECKs, 3 partial unique indexes, 5 functions,
    11 triggers, `badges.manage` for the troop secretary; tests in
    `tests/integration/member-badges.int.ts` and `tests/badge-progress.test.ts`).

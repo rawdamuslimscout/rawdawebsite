@@ -1536,6 +1536,34 @@ Checked before merging, 2026-12-14:
   medal; a badge removed with a reason and hidden from the leader; the setting turned on
   and off for the unit secretaries, and their unit only meanwhile.
 
+**Done on production, 2026-12-14.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-14-before-member-badges` (98 tables). The
+precheck passed:
+- the last migration was `20261214120000_badge_catalogue` (31 applied), none
+  unfinished, and this one not recorded;
+- none of the three tables or five functions yet; the three guard functions present;
+- the three roles present, the troop secretary's description as 7a wrote it, no role
+  holding `badges.manage`, no `audit_8b_` entry;
+- the catalogue as 8a left it (4 guides, 30 groups, 271 badges, 1,778 requirements; no
+  troop badge, no unit with a guide of its own); 1 member;
+- 98 tables, RLS on every one; 107 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot, apart from `AuditLog`
+  (404 → 405), `Role` (the troop secretary's row), `RolePermission` (113 → 114) and
+  `_prisma_migrations` (31 → 32);
+- no member badge, requirement passed or medal; `badges.manage` held by
+  `troop_secretary` alone, its description updated, one `audit_8b_` entry; the rule's
+  trigger deferred to commit; the catalogue unchanged;
+- 101 tables, RLS on every one; 118 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Step 6 signed in is for the system administrator. Nobody holds the troop secretary's
+role on production yet, so until it is granted only the system administrator gives
+badges.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

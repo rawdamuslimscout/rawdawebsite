@@ -15,7 +15,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-ar.md](questions-ar.md) | Business rules only the troop can decide (Arabic) | **answered** 2026-12-07 |
 | [07-activities-attendance.md](07-activities-attendance.md) | Activities (troop, unit, group) and each member's attendance: model, database rules, permissions, screens, statistics | **answered** 2026-12-10 (D99–D105); 7a and 7b live since 2026-12-11 |
 | [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
-| [08-badges-progression.md](08-badges-progression.md) | Hobby badges and each member's progress: the Arab Scout Region's four guides, model, database rules, permissions, screens, reminders | essential questions answered 2026-12-12 (D106); 8a, the catalogue, live on production since 2026-12-14 (D107); 8b, members' badges, built 2026-12-14 (D108) |
+| [08-badges-progression.md](08-badges-progression.md) | Hobby badges and each member's progress: the Arab Scout Region's four guides, model, database rules, permissions, screens, reminders | essential questions answered 2026-12-12 (D106); 8a, the catalogue, live on production since 2026-12-14 (D107); 8b, members' badges, live on production since 2026-12-14 (D108) |
 | [questions-badges-ar.md](questions-badges-ar.md) | The troop's rules for badges and progression (Arabic, 20 questions) | sent 2026-12-12; 1–4 and 12 answered the same day; 3 and 4 replaced by the user's rule of 2026-12-14 (D108) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
@@ -292,7 +292,7 @@ who manage reference data correct, withdraw and add the troop's own badges; each
 its stage's guide unless set otherwise on its page. Decision D107; design in
 [08-badges-progression.md](08-badges-progression.md); applying it is in the runbook (§4).
 
-**Registry increment 8b, members' badges (built 2026-12-14; not yet on production):**
+**Registry increment 8b, members' badges (built; live on production since 2026-12-14):**
 migration `20261214180000_member_badges` (3 new tables, 10 CHECKs, 3 partial unique
 indexes, 5 functions, 11 triggers, one new permission; nothing dropped or deleted). On
 the user's rule of 2026-12-14, only the troop secretary gives members their badges

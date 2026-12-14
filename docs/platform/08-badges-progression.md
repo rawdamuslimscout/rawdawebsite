@@ -3,7 +3,7 @@
 **Status: the essential questions of [questions-badges-ar.md](questions-badges-ar.md)
 were answered on 2026-12-12 (06 D106); the other questions keep their proposals until
 answered. 8a, the catalogue, is live on production since 2026-12-14 (06 D107). 8b, the
-members' progress, is built (06 D108): on 2026-12-14 the user gave the troop secretary
+members' progress, is live on production since 2026-12-14 (06 D108): that day the user gave the troop secretary
 every step, with a setting that lets the unit leaders or the unit secretaries do it for
 their own unit's members (§5).**
 This is the second of the four parts the user chose to build before the import (06,
@@ -258,7 +258,7 @@ transparent.
   `tests/integration/badges.int.ts` (rules 1 and 8, the rule that can be met, who reads
   and who keeps) and `tests/badge-catalogue.test.ts` (the seed is the catalogue, every
   picture served).
-- **8b, progress** (built 2026-12-14, 06 D108): migration `20261214180000_member_badges`
+- **8b, progress** (live on production since 2026-12-14, 06 D108): migration `20261214180000_member_badges`
   with the three tables of §3 for members' badges, requirements passed and medals'
   presentations; the rules of §4; `badges.manage` for the troop secretary and the
   setting of §5; the screens of §6. Tests in `tests/integration/member-badges.int.ts`
