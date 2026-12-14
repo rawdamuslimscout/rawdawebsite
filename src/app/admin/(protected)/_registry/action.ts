@@ -164,6 +164,23 @@ const FIELD_LABELS: Record<string, string> = {
   simplifiedNote: "كيف بُسِّط",
   requirementIds: "المتطلبات",
   memberBadgeIds: "الشارات",
+  // Join applications (increment 9a)
+  to: "المرحلة الجديدة",
+  kind: "النوع",
+  text: "الملاحظة",
+  fillerName: "اسم من ملأ الطلب",
+  fillerRelation: "صلته بالمنتسب",
+  fillerRelationOther: "الصلة",
+  fillerPhone: "هاتف من ملأ الطلب",
+  heardFrom: "كيف عرفوا بالفوج",
+  isRawdaPupil: "تلميذ في مدرسة روضة الفيحاء",
+  school: "المدرسة",
+  schoolClass: "الصفّ",
+  scoutingSinceYear: "منذ سنة",
+  relativesInTroop: "الأقارب أو الأصدقاء في الفوج",
+  isOpen: "حالة النموذج",
+  replyDays: "مدّة الردّ",
+  closedMessage: "رسالة النموذج المغلق",
 };
 
 function invalidMessage(fields: string[]): string {

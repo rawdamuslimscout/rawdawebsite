@@ -30,6 +30,28 @@ export const POSITION_LEVEL_LABELS = { GROUP: "المجموعة", UNIT: "الو�
 export const ACTIVITY_LEVEL_LABELS = { TROOP: "نشاط للفوج", UNIT: "نشاط لوحدة", GROUP: "نشاط لمجموعة" } as const;
 export const ATTENDANCE_STATUS_LABELS = { PRESENT: "حاضر", LATE: "متأخّر", ABSENT: "غائب", EXCUSED: "بعذر" } as const;
 
+/** Online join applications (increment 9a, D109). */
+export const JOIN_STATUS_LABELS = {
+  NEW: "جديد",
+  IN_PROGRESS: "قيد المتابعة",
+  WAITING: "قائمة الانتظار",
+  ACCEPTED: "مقبول",
+  DECLINED: "معتذَر عنه",
+  WITHDRAWN: "انسحب",
+  DISCARDED: "مُستبعَد",
+} as const;
+export const JOIN_RELATION_LABELS = {
+  FATHER: "الأب",
+  MOTHER: "الأمّ",
+  GUARDIAN: "الوصيّ",
+  SELF: "المنتسب نفسه",
+  SIBLING: "أخ أو أخت",
+  RELATIVE: "قريب",
+  FRIEND: "صديق",
+  OTHER: "غير ذلك",
+} as const;
+export const JOIN_NOTE_KIND_LABELS = { CONTACT: "تواصل مع العائلة", TRIAL: "اجتماع تجريبي", NOTE: "ملاحظة" } as const;
+
 export const POSITION_CATEGORY_LABELS = { LEADERSHIP: "قيادية", ADMINISTRATIVE: "إدارية" } as const;
 
 export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج كلّه", UNIT: "وحدة", GROUP: "مجموعة" } as const;

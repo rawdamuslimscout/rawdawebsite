@@ -504,8 +504,9 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   ]);
   assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
   // Everything except the protected permissions and what is the secretariat's: the scouting records
-  // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108).
-  const secretariat = new Set(["records.write", "activities.manage", "attendance.record", "badges.manage"]);
+  // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
+  // processing join applications (9a, D109: the troop leader keeps reading them).
+  const secretariat = new Set(["records.write", "activities.manage", "attendance.record", "badges.manage", "applications.process"]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -537,6 +538,15 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("badges.manage")).map((r) => r.key),
     ["troop_secretary"],
   );
+  // Join applications (9a, D109): the troop secretary processes them, the troop leader reads them.
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("applications.process")).map((r) => r.key),
+    ["troop_secretary"],
+  );
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("applications.read")).map((r) => r.key).sort(),
+    ["troop_leader", "troop_secretary"],
+  );
   assert.ok(get("unit_leader").permissions.includes("members.health.read"));
   assert.ok(get("unit_leader").permissions.includes("members.personal.read"), "emergency contacts (question 11)");
   assert.deepEqual(get("unit_leader").scopeTypes, ["UNIT"]);
@@ -547,6 +557,14 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   for (const p of officerSet) assert.ok(secretarySet.has(p), `secretary has the officer's ${p}`);
   assert.deepEqual(
     [...secretarySet].filter((p) => !officerSet.has(p)).sort(),
-    ["activities.manage", "badges.manage", "members.former.manage", "members.former.read", "members.health.read"],
+    [
+      "activities.manage",
+      "applications.process",
+      "applications.read",
+      "badges.manage",
+      "members.former.manage",
+      "members.former.read",
+      "members.health.read",
+    ],
   );
 });

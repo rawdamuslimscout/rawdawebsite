@@ -89,6 +89,8 @@ export async function getWorkspace(actor: Actor) {
         documentRetention: grants.grants.some((g) => roleGrants(g, "documents.purge")),
         /** The badge catalogue (increment 8a): every account reads it (08 §5). */
         badges: true,
+        /** Online join applications (increment 9a): their readers, for the whole troop (D109). */
+        applications: holdsAt(grants, "applications.read", ORGANIZATION),
       },
     };
   });

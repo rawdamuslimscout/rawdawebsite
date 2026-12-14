@@ -225,3 +225,22 @@ export {
   getBadgeSettings,
   BADGE_GIVER_ROLES,
 } from "./member-badges";
+export {
+  getPublicJoinSettings,
+  getJoinFormLookups,
+  receiveJoinApplication,
+  listJoinApplications,
+  getJoinApplication,
+  countNewJoinApplications,
+  takeJoinApplication,
+  setJoinApplicationStep,
+  addJoinNote,
+  removeJoinNote,
+  correctJoinApplication,
+  correctJoinFamily,
+  eraseJoinApplication,
+  getJoinSettings,
+  updateJoinSettings,
+  type JoinFormInput,
+  type JoinListFilter,
+} from "./join-applications";

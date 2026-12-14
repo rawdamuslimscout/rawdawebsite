@@ -124,7 +124,8 @@ test("the migration gives badges.manage to the troop secretary alone, and record
   const holders = await prisma.rolePermission.findMany({ where: { permission: MANAGE }, select: { roleId: true } });
   assert.deepEqual(holders.map((h) => h.roleId), ["role_troop_secretary"]);
   const role = await prisma.role.findUniqueOrThrow({ where: { id: "role_troop_secretary" } });
-  assert.match(role.description, /وأنشطة الفوج، وشارات الأعضاء\.$/);
+  // 9a appends «وطلبات الانتساب» to the same sentence.
+  assert.match(role.description, /وأنشطة الفوج، وشارات الأعضاء[،.]/);
   const logged = await prisma.auditLog.findMany({ where: { id: { startsWith: "audit_8b_" } } });
   assert.equal(logged.length, 1);
   assert.equal(logged[0].action, "role.permissions");
