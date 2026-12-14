@@ -1,12 +1,14 @@
 "use server";
 
 import {
+  acceptJoinApplication,
   addJoinNote,
   correctJoinApplication,
   correctJoinFamily,
   eraseJoinApplication,
   removeJoinNote,
   setJoinApplicationStep,
+  setJoinFee,
   takeJoinApplication,
   updateJoinSettings,
 } from "@/modules/registry";
@@ -38,6 +40,32 @@ export async function setApplicationStepAction(id: string, from: string, form: F
         to: text(form, "to") as never,
         reason: text(form, "reason"),
       }),
+    { revalidate: paths(id) },
+  );
+}
+
+/**
+ * «قبول الطلب» (9b): the member made and placed; the form then opens the
+ * member's file (its id), where the rest of it is completed.
+ */
+export async function acceptApplicationAction(id: string, from: string, form: FormData): Promise<ActionResult<{ id: string; warnings: { message: string }[] }>> {
+  return registryAction(
+    async (actor) => {
+      const result = await acceptJoinApplication(actor, { id, from: from as never, unitId: text(form, "unitId"), joinedOn: text(form, "joinedOn") });
+      return { id: result.memberId, warnings: result.warnings };
+    },
+    { revalidate: [...paths(id), "/admin/members"] },
+  );
+}
+
+/** «الاشتراك» of an accepted application: paid on a day, or not yet; an optional note. */
+export async function setFeeAction(id: string, form: FormData): Promise<ActionResult> {
+  return registryAction(
+    async (actor) => {
+      const paid = text(form, "paid") === "yes";
+      await setJoinFee(actor, { id, paid, paidOn: paid ? text(form, "paidOn") || undefined : undefined, note: text(form, "note") });
+      return undefined;
+    },
     { revalidate: paths(id) },
   );
 }

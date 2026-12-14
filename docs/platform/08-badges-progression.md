@@ -59,11 +59,13 @@ In all, 271 badges and 1,778 requirements. Most badges of the same name recur fr
 stage to stage (راكب الدراجة, السباح, المسعف…) with different requirements. The rovers'
 are their own (الإعلامي, الإغاثي, المبرمج, المواطنة…).
 
-**The troop has three stages and the Region four.** The troop's «الكشافة والمرشدات»
-(11–16) spans the Region's الفتيان and الكشاف المتقدم, and the troop has advanced scouts
+**The troop had three stages and the Region four.** The troop's «الكشافة والمرشدات»
+(11–16) spanned the Region's الفتيان and الكشاف المتقدم, and the troop has advanced scouts
 (its «فرقة المتقدم»). So **each unit uses one guide** (D106, question 2): by default its
 stage's (the cubs' for الأشبال والزهرات, the scouts' for الكشافة والمرشدات, the rovers' for
-الجوالة والدليلات), and a unit of advanced scouts is set to the advanced guide.
+الجوالة والدليلات), and a unit of advanced scouts is set to the advanced guide. **Since D110**
+(2026-12-14) the troop has the Region's four stages, «الكشاف المتقدّم» (14–17) among them: the
+advanced guide is that stage's, and its units use it by default.
 
 **Rules common to the four guides** (scouts guide pp. 4–8, and the same pages of the
 others):

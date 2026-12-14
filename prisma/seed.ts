@@ -84,6 +84,7 @@ async function main() {
   const registryStageBySlug: Record<string, string> = {
     "ashbal-zahrat": "cubs",
     "kashafa-morshedat": "scouts",
+    "kashaf-mutaqaddem": "advanced",
     "jawwala-dalilat": "rovers",
   };
   for (const [slug, key] of Object.entries(registryStageBySlug)) {

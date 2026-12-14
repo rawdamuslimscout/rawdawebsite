@@ -2,9 +2,11 @@
 
 **Status: the troop answered on 2026-12-14 ([questions-join-ar.md](questions-join-ar.md),
 decision D109). 9a (receiving and following up) is live on production since 2026-12-14
-(migration `20261214220000_join_applications`), the form closed until the troop opens it;
-9b (accepting) is next.** Still open: the units' ages (question 9), so the system suggests no unit yet. This is
-the third of the four parts the user chose to build before the import (06, increments 7–10).
+(migration `20261214220000_join_applications`), the form closed until the troop opens it.
+9b (accepting) is built with the troop's four stages by age (D110), awaiting the user's
+approval for production (migrations `20261215100000_four_stages` and
+`20261215110000_join_accepting`).** This is the third of the four parts the user chose to
+build before the import (06, increments 7–10).
 
 Today the public page `/join` explains the steps and opens WhatsApp or the phone. With this
 increment a family can send an application from the page, the troop follows it up in the
@@ -76,10 +78,11 @@ Never asked: civil registry number, identity documents, health, emergency contac
 are read with health, 04 §6), photos.
 
 The form suggests nothing to the family about units; the troop decides. In the system, the
-application shows the age today; an applicant of 17 or more is shown as for the rovers'
-stage (question 9, the troop's answer). No unit is suggested until the units' ages are
-answered: they are published three ways (stage settings 7–10 / 11–16 / 17+, the unit
-pages 9–11 / 12–14 / 15–17, the join schedule 9–11 / 12–16 / advanced 14–16).
+application shows the age today and the stage of that age. The troop has four stages
+(D110), each from the birthday of its first age until the birthday of its last: «الجراميز
+والزهرات» 7–10, «الكشافة والمرشدات» 10–14, «الكشاف المتقدّم» 14–17, «الجوّالة والدليلات» 17–24 (a
+child who turns 10 is a scout). The ages are the stages' own, edited in «المهام والمراحل»;
+units have no ages of their own any more, and the website shows each unit with its stage's.
 
 ## 3. An application's steps
 
@@ -103,19 +106,33 @@ The follow-up keeps dated notes: «تواصل مع العائلة», «اجتم�
 and 8 (أ)). A note written by mistake is removed with a reason and kept. A trial meeting may
 also be recorded on the activity's sheet as a guest, by name (7a's `ActivityGuest`).
 
-**Accepting (9b)** (questions 9, 10, 12):
-- the person accepting chooses the unit and the date of joining (today by default);
-- the page shows possible duplicates: a member, current or former, with the same name and
-  date of birth, or the same parent's mobile; and other applications for the same child.
+**Accepting (9b)** (questions 9, 10, 12; D110), «قبول الطلب», from «قيد المتابعة» or «قائمة
+الانتظار» only (a new application is taken first; a declined or withdrawn one reopened):
+- the person accepting chooses the date of joining (today by default) and the unit. The
+  unit is suggested: the stage of the child's age **on the joining day**, then that stage's
+  unit for the child's gender, set on each unit's page («تحديد جنس الوحدة»). A unit with no
+  gender set is offered too; when the stage has one unit for the child it is chosen in
+  advance, when it has several (two units without a gender, as until the troop sets them)
+  the person picks one. The suggestion follows the joining day until a unit is picked by
+  hand. Any unit may be chosen: another stage's or the other gender's is said on the screen,
+  and the other gender's is logged as a warning, as for any placement;
+- the page shows possible duplicates, apart: the same child (a member, current or former,
+  with the same name and date of birth; another application for the same child), and the
+  family's other members (a parent's mobile in common: brothers and sisters, most likely).
   Nothing is merged by itself. A former member is re-admitted from their own file (the
   existing «إعادة قبول العضو», `members.status`), and the application is then set aside as a
   duplicate naming them;
-- in one transaction: the member is created («مسودّة», active), with a new member code, the
-  data of §2 copied, and placed in the unit from the date chosen; the application becomes
-  «مقبول» and links to the member, and the member's file shows «انتسب عبر الطلب …»;
+- in one transaction: the member is created («مسودّة», active), with a new member code; the
+  data of §2 copied (name, gender, date of birth; the parents' mobiles; the area; the school,
+  «مدرسة روضة الفيحاء» for its pupils, and the class); placed in the unit from the joining
+  day; the application becomes «مقبول» and links to the member and the placement. Asked
+  once, then the member's file opens, saying what came from the application and pointing to
+  «الملف الشخصي» and «التحقّق» for the rest (the parents' names, identity, and so on). The
+  file shows «انتسب عبر طلب الانتساب …» with the reference, a link to the application for
+  its readers;
 - the fee (question 12 (أ)): «الاشتراك» not paid, or paid on a day with an optional note,
-  recorded by whoever processes applications, with a list of accepted members not paid. No
-  amount and no payment are held;
+  recorded by whoever processes applications; the list has «لم يُدفع الاشتراك» and each
+  accepted row says when it isn't paid. No amount and no payment are held;
 - no account is created: accounts stay a separate step (D28, D31).
 
 ## 4. Domain model
@@ -124,7 +141,8 @@ also be recorded on the activity's sheet as a guest, by name (7a's `ActivityGues
 |---|---|---|
 | `JoinSettings` | one row (`join`): open or closed, the message shown when closed, the reply delay told after sending (question 6, 7 days by default), who changed it and when | Not part of `SiteSettings`: that is website content (`site.content`); this belongs to whoever processes applications |
 | `JoinSubmission` | one form as sent: a **reference**, received at (database clock), who filled it, their relation and own mobile, the parents' mobiles (as typed and in E.164), governorate, district, how heard, notes, the declaration (version, when); erased at and by | The reference is 7 random digits and a check digit, `1234-5678`, without the «RF-» of member codes: it reveals neither order nor count. The family sees it once, after sending |
-| `JoinApplication` | the submission and the child's position in it (1–5), the child's data (§2), year of birth, status, the last step's reason, step date and author, who took it, erased at and by | One per child. Siblings share the submission. The year of birth is kept from the date for the figures |
+| `JoinApplication` | the submission and the child's position in it (1–5), the child's data (§2), year of birth, status, the last step's reason, step date and author, who took it, erased at and by; (9b) the member and the placement made by accepting, and «الاشتراك» (paid on, note, who and when) | One per child. Siblings share the submission. The year of birth is kept from the date for the figures |
+| `StageDefinition` (D110) | adds `fromAge`, `untilAge`: the stage's ages, its text («7–10») following them | Two active stages never share an age |
 | `JoinApplicationStatusChange` | application, from, to, who, when | Written by the database on every step; append-only |
 | `JoinApplicationNote` | application, day, kind (`CONTACT` / `TRIAL` / `NOTE`), text, who, removal (when, by whom, why), erased at | The follow-up log |
 
@@ -132,14 +150,14 @@ also be recorded on the activity's sheet as a guest, by name (7a's `ActivityGues
 
 As for activities and badges (07 §3, 08 §4), these hold even with a bug in the
 application, and each is proven by an integration test, raw SQL included
-(`tests/integration/join-applications.int.ts`):
+(`tests/integration/join-applications.int.ts`, and for 9b `joining-accepted.int.ts`):
 - nothing is deleted; a note is removed with a reason and kept; the step history and the
   settings' row are never deleted;
 - a form arrives with its children in one transaction, on the database's clock; an
   application arrives as «جديد», with nobody assigned, no reason and nothing erased;
 - the steps of §3 only, each dated by the database with its author and written to the
   step history; declining and setting aside need a reason, and so does reopening; accepting
-  is refused until 9b;
+  from in progress or waiting only;
 - an application's data, and who took it, change only while it is open (new, in progress,
   waiting); the family's part while one of its children's is;
 - «حذف بيانات الطلب»: only for an application declined, withdrawn or set aside; it erases
@@ -150,9 +168,13 @@ application, and each is proven by an integration test, raw SQL included
   before the application arrived (Beirut);
 - RLS on every table, as everywhere.
 
-(9b) «مقبول» if and only if a member is linked, with the unit chosen and the joining date,
-checked at commit; an accepted application's child data frozen, corrections then going to
-the member's file; a member from one application at most.
+(9b) «مقبول» if and only if a member and a placement are linked, the placement that
+member's, current, and the member active when accepted; the member and placement set with
+the step to «مقبول» and never changed; a member and a placement from one application at most;
+an accepted application's child data frozen (corrections go to the member's file), never
+erased; «الاشتراك» only on an accepted application, with its author, dated by the database,
+paid neither in the future nor before 1900, its note at most 300 characters. A stage's ages:
+from 3 to 99 and until 4 to 100, from before until, and no two active stages sharing an age.
 
 ## 6. Permissions
 
@@ -162,9 +184,12 @@ The catalogue already had `applications.read` and `applications.process` (04 §2
 - the **troop secretary** gets both: receives, follows, (9b) accepts;
 - the **troop leader** keeps `applications.read` and loses `applications.process`;
 - the unit leaders and secretaries see no application;
-- (9b) accepting also needs `members.create` and `placement.manage` on the unit chosen
-  (the troop secretary holds both); no health permission is needed, since the form holds
-  no health data.
+- (9b) accepting also needs what creating and placing any member needs: `members.create`
+  and `members.personal.write` (the date of birth) for the troop, and `placement.manage` on
+  the unit chosen; `members.write` too when an older application gave a previous troop. The
+  troop secretary holds them all, the troop leader not all (reads, does not accept); no
+  health permission is needed, since the form holds no health data. The possible duplicates
+  are shown to those who read members (former ones to those who read former members).
 
 An application's data is personal (P): its readers see the phones and the date of birth.
 The migration writes the permission changes to the audit log, as when they are made in the
@@ -210,8 +235,15 @@ application, and updates the two roles' descriptions.
   timeline) and the step history; correcting the child's or the family's data while open;
   erasing, set apart in red;
 - a home card «طلبات انتساب جديدة» while some wait, with how long the oldest has;
-- (9b) the suggested unit, possible duplicates, accepting, the fee, and «انتسب عبر الطلب …»
-  on the member's file.
+- (9b) on an application that may be accepted: «قبول الطلب» in the follow-up, leading to
+  «قبول الطلب وتسجيل العضو» at the top of the page (what is copied, the possible
+  duplicates, the joining day and the unit menu: the child's units first, then each stage's,
+  with the suggestion explained, «عمره يوم الانتساب 9 سنوات: مرحلة الجراميز والزهرات (7–10).
+  الوحدة المقترحة: …»); once accepted, «العضو» (the member, the unit, the joining day, the
+  file) and «الاشتراك» (paid or not, «تعديل الاشتراك» for those who process applications); the
+  stage of the age today on each application and in the list; the list's «لم يُدفع الاشتراك»;
+  the member's file, «انتسب عبر …» and, while «مسودّة», what to complete. The application's
+  status is called «الحالة» on its page, «المرحلة» now being the scouting stage.
 
 ## 8. Abuse, privacy and audit
 
@@ -230,7 +262,10 @@ application, and updates the two roles' descriptions.
 - **The audit log never holds an application's personal data** (question 14 (ج): erasing
   must leave nothing behind). Entries name the reference, the step, the fields changed and
   whether a reason was given, never values or texts. The form's settings are logged without
-  the message.
+  the message; «الاشتراك» by whether it is paid and whether a note was given. Once accepted,
+  the child is a member and their file is logged as any member's: «member.create» names the
+  member and their code (as when a member is registered by hand), with the application's
+  reference; the phones, the area and the school are logged by field, never by value.
 - Applications are kept until erased by hand (question 14 (ج)); no timer.
 
 ## 9. Increments
@@ -239,9 +274,10 @@ application, and updates the two roles' descriptions.
   confirmation, the list and the application's page, the steps and notes (except
   accepting), corrections, «حذف بيانات الطلب», the settings, the home card, the permissions
   of question 11. Migration `20261214220000_join_applications`.
-- **9b, accepting**: the member created and placed, the data copied, the duplicates, the
-  link both ways, the fee's follow-up; the unit suggested once the units' ages are
-  answered.
+- **9b, accepting, and the four stages (D110)** (built): the stages' ages and the new
+  «الكشاف المتقدّم» (registry and website), the unit suggested by age and gender, the member
+  created and placed, the data copied, the duplicates, the link both ways, the fee's
+  follow-up. Migrations `20261215100000_four_stages` and `20261215110000_join_accepting`.
 
 Each one as before: migration, tests, a local smoke test, a rehearsal on a restore of the
 production backup with its rollback, the docs, then production only with the user's

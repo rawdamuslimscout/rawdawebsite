@@ -161,14 +161,15 @@ test("every rf_* database function has a fixed search_path (also after CREATE OR
   assert.deepEqual(unpinned.map((r) => r.proname), []);
 });
 
-test("reference data: three stages with their terms, the principal positions with their stage titles", async () => {
+test("reference data: four stages with their terms and ages (D110), the principal positions with their stage titles", async () => {
   const stages = await prisma.stageDefinition.findMany({ orderBy: { order: "asc" } });
   assert.deepEqual(
-    stages.map((s) => [s.key, s.unitTermAr, s.unitTermFemaleAr, s.groupTermAr]),
+    stages.map((s) => [s.key, s.labelAr, s.unitTermAr, s.unitTermFemaleAr, s.groupTermAr, s.fromAge, s.untilAge, s.ageRange]),
     [
-      ["cubs", "قطيع", "باقة", "سداسية"],
-      ["scouts", "فرقة", null, "طليعة"],
-      ["rovers", "عشيرة", null, "رهط"],
+      ["cubs", "الجراميز والزهرات", "قطيع", "باقة", "سداسية", 7, 10, "7–10"],
+      ["scouts", "الكشافة والمرشدات", "فرقة", null, "طليعة", 10, 14, "10–14"],
+      ["advanced", "الكشاف المتقدّم", "فرقة", null, "طليعة", 14, 17, "14–17"],
+      ["rovers", "الجوالة والدليلات", "عشيرة", null, "رهط", 17, 24, "17–24"],
     ],
   );
   const system = await prisma.position.findMany({ where: { isSystem: true }, include: { titles: { include: { stage: true } } } });
@@ -176,7 +177,7 @@ test("reference data: three stages with their terms, the principal positions wit
   const unitLeader = system.find((p) => p.key === "unit_leader")!;
   assert.deepEqual(
     Object.fromEntries(unitLeader.titles.map((t) => [t.stage.key, t.titleAr])),
-    { cubs: "أكيلا", scouts: "قائد", rovers: "شيخ عشيرة" },
+    { cubs: "أكيلا", scouts: "قائد", advanced: "قائد", rovers: "شيخ عشيرة" },
   );
   assert.equal(unitLeader.maxHolders, 1);
   assert.equal(system.find((p) => p.key === "troop_leader")?.level, "TROOP");

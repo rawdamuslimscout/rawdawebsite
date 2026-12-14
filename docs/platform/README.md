@@ -17,8 +17,8 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-activities-ar.md](questions-activities-ar.md) | The troop's rules for activities and attendance (Arabic, 18 questions) | **answered** 2026-12-10 |
 | [08-badges-progression.md](08-badges-progression.md) | Hobby badges and each member's progress: the Arab Scout Region's four guides, model, database rules, permissions, screens, reminders | essential questions answered 2026-12-12 (D106); 8a, the catalogue, live on production since 2026-12-14 (D107); 8b, members' badges, live on production since 2026-12-14 (D108) |
 | [questions-badges-ar.md](questions-badges-ar.md) | The troop's rules for badges and progression (Arabic, 20 questions) | sent 2026-12-12; 1–4 and 12 answered the same day; 3 and 4 replaced by the user's rule of 2026-12-14 (D108) |
-| [09-join-applications.md](09-join-applications.md) | Online join applications: the public form, following an application up, accepting it into the registry; model, database rules, permissions, screens, abuse and privacy | **answered** 2026-12-14 (D109); 9a, receiving and following up, live on production since 2026-12-14 (the form closed until the troop opens it) |
-| [questions-join-ar.md](questions-join-ar.md) | The troop's rules for join applications (Arabic, 17 questions, 6 essential) | **answered** 2026-12-14 (D109), apart from the units' ages (question 9) |
+| [09-join-applications.md](09-join-applications.md) | Online join applications: the public form, following an application up, accepting it into the registry; model, database rules, permissions, screens, abuse and privacy | **answered** 2026-12-14 (D109, D110); 9a, receiving and following up, live on production since 2026-12-14 (the form closed until the troop opens it); 9b, accepting, built with the four stages |
+| [questions-join-ar.md](questions-join-ar.md) | The troop's rules for join applications (Arabic, 17 questions, 6 essential) | **answered** 2026-12-14 (D109; question 9 by the four stages, D110) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -334,10 +334,25 @@ Afterwards, at the user's request (2026-12-14, no migration): the form no longer
 about earlier scouting, and the form and both system screens were redesigned (09 §7; the
 runbook's "Deploying the join applications' redesign").
 
+**Registry increment 9b, accepting a join application, and the troop's four stages (built;
+awaiting the user's approval for production):** migrations `20261215100000_four_stages`
+and `20261215110000_join_accepting`. On the user's answers of 2026-12-14 (D110): four
+stages by age, «الجراميز والزهرات» (the cubs renamed) 7–10, «الكشافة والمرشدات» 10–14, the new
+«الكشاف المتقدّم» 14–17 (the two 15–17 units move to it) and «الجوّالة والدليلات» 17–24, a
+birthday moving the child to the next stage; the ages are the stages' own (edited in
+«المهام والمراحل», never two stages sharing an age) and the website follows them (stage
+pages, a new page for the advanced stage, four cards on the home page). Accepting
+(«قبول الطلب», troop secretary) creates the member («مسودّة») from the form's data and
+places them in the unit chosen from the joining day, suggested by the stage of the age on
+that day and the unit's gender (any unit allowed); possible duplicates are shown first;
+the application is «مقبول» and linked to the member, whose file then opens to be completed;
+«الاشتراك» is followed up (paid on a day or not, with a note; the list's «لم يُدفع
+الاشتراك»). Proven by `tests/stage-ages.test.ts` and
+`tests/integration/joining-accepted.int.ts`, with the updated stage and badge tests;
+checked on a local copy of the app (HTTP and a headless browser). Design in
+[09-join-applications.md](09-join-applications.md); applying it is in the runbook (§4).
+
 **Not built yet**, in the order the user chose on 2026-12-10:
-- accepting a join application into the registry, with the fee's follow-up (9b); the
-  unit suggested once the troop gives the units' ages (question 9 of
-  [questions-join-ar.md](questions-join-ar.md));
 - reports and exports (10);
 - the import (6), last.
 

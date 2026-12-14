@@ -262,7 +262,13 @@ const MESSAGES = {
   JOIN_BIRTH_DATE: "تاريخ الميلاد غير صحيح: لا يكون في المستقبل ولا قبل سنة 1900.",
   JOIN_NOTE_FUTURE: "لا تُسجَّل ملاحظة بتاريخ في المستقبل.",
   JOIN_NOTE_BEFORE: "تاريخ الملاحظة قبل وصول الطلب.",
-  JOIN_ACCEPT_LATER: "قبول الطلبات وإنشاء ملفّ العضو يأتيان في المرحلة التالية من البناء.",
+  JOIN_ACCEPT_VIA: "يُقبل الطلب من «قبول الطلب»: يُنشأ فيه ملفّ العضو ويوضع في وحدته.",
+  JOIN_ACCEPT_FROM: "يُقبل الطلب وهو قيد المتابعة أو في قائمة الانتظار. استلمه أوّلًا إن كان جديدًا.",
+  JOIN_ACCEPT_MEMBER: "لم يُقبل الطلب: يُقبل مع ملفّ العضو الذي أُنشئ له ووضعه في وحدته.",
+  JOIN_FEE_NOT_ACCEPTED: "يُتابَع الاشتراك بعد قبول الطلب.",
+  JOIN_FEE_DATE: "تاريخ دفع الاشتراك غير صحيح: لا يكون في المستقبل.",
+  STAGE_AGES_OVERLAP: "تتداخل هذه الأعمار مع أعمار مرحلة أخرى: لكلّ عمر مرحلة واحدة.",
+  STAGE_AGES_ORDER: "الأعمار غير صحيحة: سنّ البداية أصغر من سنّ النهاية، وكلتاهما بين 3 و100.",
   JOIN_STATUS_STALE: "تغيّرت مرحلة الطلب للتوّ من قِبل شخص آخر. حدّث الصفحة ثم أعد المحاولة.",
   JOIN_UNCHANGED: "الطلب في هذه المرحلة أصلًا.",
   JOIN_PHONE_REQUIRED: "اكتبوا رقم هاتف الأب أو الأمّ، واحدًا على الأقلّ.",
@@ -405,6 +411,10 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_JOIN_STEP_FORGED: "INVALID_INPUT",
   RF_JOIN_NOTE_FUTURE: "JOIN_NOTE_FUTURE",
   RF_JOIN_NOTE_BEFORE: "JOIN_NOTE_BEFORE",
+  RF_JOIN_ACCEPT_MEMBER: "JOIN_ACCEPT_MEMBER",
+  RF_JOIN_FEE_AUTHOR: "INVALID_INPUT",
+  RF_JOIN_FEE_DATE: "JOIN_FEE_DATE",
+  RF_STAGE_AGES_OVERLAP: "STAGE_AGES_OVERLAP",
 };
 
 /**
@@ -493,7 +503,9 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   JoinApplication_lengths: "INVALID_INPUT",
   JoinApplication_years: "INVALID_INPUT",
   JoinApplication_reason: "JOIN_REASON_REQUIRED",
-  JoinApplication_accepted_9b: "JOIN_ACCEPT_LATER",
+  JoinApplication_accepted: "JOIN_ACCEPT_MEMBER",
+  JoinApplication_fee: "JOIN_FEE_NOT_ACCEPTED",
+  StageDefinition_ages: "STAGE_AGES_ORDER",
   JoinApplicationNote_text: "INVALID_INPUT",
   JoinApplicationNote_removal: "REMOVAL_REASON_REQUIRED",
 };

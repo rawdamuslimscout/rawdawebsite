@@ -170,7 +170,7 @@ export const resourceRegistry: Record<string, ResourceConfig> = {
         label: "القسم",
         type: "text",
         optional: true,
-        placeholder: "مثال: الأشبال (ذكور)",
+        placeholder: "مثال: الجراميز (ذكور)",
         help: "يظهر بعد اسم الوحدة في جدول الاجتماعات.",
       },
       {
@@ -410,7 +410,7 @@ export const resourceRegistry: Record<string, ResourceConfig> = {
         name: "groupName",
         label: "الفئة المعنية",
         type: "text",
-        placeholder: "مثال: الأشبال والزهرات",
+        placeholder: "مثال: الجراميز والزهرات",
       },
       { name: "description", label: "الوصف", type: "textarea" },
       { name: "order", label: "الترتيب", type: "number", optional: true },

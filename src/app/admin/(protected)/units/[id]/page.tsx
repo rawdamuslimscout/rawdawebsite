@@ -67,7 +67,7 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
           <div className="mt-4">
             <Disclosure label="تحديد جنس الوحدة">
               <ActionForm action={setUnitGenderAction.bind(null, unit.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                <Field label="الجنس" hint="يُستعمل للتنبيه فقط عند تنسيب عضو، ولا يمنع شيئًا.">
+                <Field label="الجنس" hint="تُقترح به الوحدة عند قبول طلب انتساب، ويُنبَّه به عند تنسيب عضو من الجنس الآخر. لا يمنع شيئًا.">
                   <select name="gender" defaultValue={unit.gender ?? ""} className={inputClass}>
                     <option value="">مختلطة / غير محدّد</option>
                     <option value="MALE">ذكور</option>

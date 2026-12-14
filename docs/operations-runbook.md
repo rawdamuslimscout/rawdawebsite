@@ -1774,6 +1774,136 @@ with the longest month; the whole form sent at 320, 360 and 390px, the confirmat
 whole. Deploying: merge to `main`; then on a phone, `/join/apply`, pick 28 تشرين الثاني
 2015 and see the three whole.
 
+### Applying increment 9b and the four stages
+
+Two migrations, applied together, in this order (06 D110; 09 §2 and §3):
+
+1. `20261215100000_four_stages`. Schema, additive: two nullable columns on
+   `StageDefinition` (`fromAge`, `untilAge`), the CHECK `StageDefinition_ages`, and the
+   function and trigger `rf_stage_ages` (two active stages never share an age). Data, each
+   change only where the value still reads as found, and each written to the audit log
+   (`audit_d110_` entries, 19 on production's data):
+   - the stages: «الأشبال والزهرات» renamed «الجراميز والزهرات» (members «جراميز»),
+     7–10; the scouts 10–14; the rovers 17–24 and 4th; a new stage «الكشاف المتقدّم»
+     (key `advanced`, 14–17, members «متقدّمون/متقدّمات») with the scouts' unit and
+     group terms and the scouts' titles of the positions (3 copied); the advanced badge
+     guide becomes its guide (until now it belonged to no stage);
+   - the website: a page «الكشاف المتقدّم» after the scouts' page, the rovers' page moved
+     after it; the first two pages' title and ages; the two units published
+     «من ١٥ إلى ١٧ سنة» (فرقة مريم بنت عمران, فرقة أبي بكر الصديق) moved to the new page;
+     the six units' own ages cleared, so each shows its stage's; «الأشبال (ذكور)» on
+     قطيع الكوالا and «أشبال» in one website activity become «الجراميز (ذكور)» and
+     «جراميز».
+2. `20261215110000_join_accepting`. Schema only: six nullable columns on `JoinApplication`
+   (the member and the placement it became, the fee's date, note, time and author), two
+   unique indexes, two foreign keys that refuse deleting (`RESTRICT`); 9a's CHECK
+   `JoinApplication_accepted_9b` replaced by `JoinApplication_accepted` and
+   `JoinApplication_fee`; `rf_join_application_row` replaced: accepted only from «قيد
+   المتابعة» or «قائمة الانتظار», together with its member and placement; the fee's
+   author and date checked; an accepted application never erased. No row changes.
+
+No table added or dropped, nothing deleted. The running release (the date menus' fix)
+keeps working on the new schema: the new columns are nullable and it never writes them, it
+cannot accept (it never offered to), and a stage it creates or edits has no ages, which
+the trigger allows. Until the merge, the home page shows the four stage cards in its old
+three-column grid and the old texts say «الأشبال». Apply the migrations first, then merge.
+No Cloudflare setting or environment variable changes.
+
+1. Back up: a fresh read-only JSON snapshot into
+   `../rawda-backups/<date>-before-four-stages` (a new folder if the 2026-12-14 one
+   exists; that one was taken for the rehearsal, and families may have sent forms since).
+2. Read-only precheck, counts, ids and the public site's own values only. Expect:
+   - the last migration `20261214220000_join_applications` (33 applied), none
+     unfinished, neither of these recorded;
+   - no stage ages columns, no accepting columns, 9a's CHECK present, no application
+     accepted;
+   - no stage `stg_advanced` or key `advanced`, no page `stage_kashaf_mutaqaddem` or slug
+     `kashaf-mutaqaddem`, no `rf_stage_ages`, no `audit_d110_` entry;
+   - the three stages as found (`الأشبال والزهرات` 7–10, `الكشافة والمرشدات` 11–16,
+     `الجوالة والدليلات` 17+), the three pages as found (`من ٧ إلى ١١ سنة`,
+     `من ١٢ إلى ١٦ سنة`, `من ١٧ إلى ٢٤ سنة`), two units on the scouts' page published
+     `من ١٥ إلى ١٧ سنة`, one activity naming «أشبال», the advanced guide with no stage.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every table's contents match the snapshot apart from `_prisma_migrations` (+2),
+     `AuditLog` (+19), `StageDefinition` (+1, 3 changed), `PositionTitle` (+3),
+     `BadgeGuide` (1 row), `ScoutStage` (+1, 3 changed), `OrgNode` (the 6 units) and
+     `Activity` (1 row). `JoinApplication`'s rows are unchanged (the new columns empty);
+   - the four stages 1–4 with their ages; the four pages in order with their ages, the
+     two advanced units on the new page; no unit's own age; the two new CHECKs in place of
+     9a's, `StageDefinition_ages` and the trigger; 106 tables, RLS on every one; 126
+     `rf_*` triggers; every `rf_*` function with a fixed `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Signed out: the home page shows four stage cards, «الجراميز والزهرات» to «الجوّالة
+   والدليلات», with their ages; `/structure` shows the two advanced units with
+   «الكشاف المتقدّم · من ١٤ إلى ١٧ سنة»; `/join` shows each unit with its stage's ages;
+   `mis…/admin/applications` goes to the sign-in page. Signed in as the system
+   administrator: «المهام والمراحل» shows the four stages and their ages; an application
+   being followed up shows «قبول الطلب وتسجيل العضو».
+7. For the troop (not a deploy step): set each unit's gender in its settings
+   («الوحدات والمجموعات»), so accepting suggests a unit by gender as well as age.
+
+Rollback (rehearsed): two SQL scripts, 9b first, each in one transaction and refused
+when it would lose something; then promote the previous deployment on Vercel.
+- `join_accepting`: refused once an application was accepted or a fee recorded (roll
+  forward instead). Otherwise: 9a's `rf_join_application_row` back as it was, the two
+  CHECKs and six columns dropped, 9a's CHECK back, the migration's row deleted.
+- `four_stages`: refused once anything was recorded on the advanced stage (ranks, rank or
+  degree records), a unit was put on the new page by hand, or a leader is shown on it.
+  Otherwise, from the audit log: the two units back on the scouts' page with
+  «من ١٥ إلى ١٧ سنة», the other units' ages and section back, the activity's word back,
+  the pages' title and ages back where unchanged since, the new page removed and the
+  rovers' page back to 3rd; the guide back to no stage, the copied titles and the stage
+  removed; the stages' names, ages and order back; the trigger, function, CHECK and two
+  columns dropped; the migration's row deleted. The audit entries stay (the log is
+  append-only), so a precheck run afterwards reports them; that one line is expected.
+
+**Rehearsal, 2026-12-14.** On a local copy with production's 33 migrations and the data of
+the read-only snapshot `../rawda-backups/2026-12-14-before-four-stages` (105 tables plus
+the migrations, 3060 rows), run twice, the second time after the fix below:
+- the precheck passed; applying gave no drift; the tables changed only as listed in step
+  4; the schema changed by 21 lines added and 2 replaced (9a's CHECK, the function);
+  verify passed, with 19 `audit_d110_` entries;
+- rolling back both gave the schema identical to before and every table identical apart
+  from `AuditLog` and `BadgeGuide`'s `updatedAt`; re-applying gave the first apply's
+  schema again;
+- through the new code, as a troop secretary: both applications on production offered
+  for accepting (neither child's age falls in a stage: 26 and 0, so no unit is
+  suggested); one accepted into a unit: the member as a draft, active, with the family,
+  the address, the school and the placement, its file linked to the application, the
+  unpaid count 1 then 0 once the fee was recorded, the step history kept; the website's
+  four stages and the join page's units with their stages' ages;
+- a rollback attempted then was refused and changed nothing. The copy was deleted.
+- Found and fixed: the rovers' page moving from 3rd to 4th was the one change the
+  migration did not log; it is logged now, and the rollback moves it back only where the
+  log records it.
+
+Checked before merging, 2026-12-14:
+- 190 unit tests (6 new: the stage for an age, its edges, the ages in words, the unit
+  suggested by age and gender) and 183 integration tests (9 new, in `joining-accepted.int.ts`:
+  the migration and its audit, the stages' ages and who edits them, what the acceptance
+  offers and to whom, accepting and its refusals, a second unit with the gender warning,
+  possible duplicates, the fee, the database's own rules; and the updated 9a, badges and
+  registry tests); typecheck, lint, the production build.
+- The built app ran locally on sample data shaped like production's units, signed in as
+  the troop secretary, the troop leader and a unit leader, and signed out (32 checks, on a
+  fresh database): the four stages on the home page and in «المهام والمراحل»; the stage
+  by age on the list and the page; a family of three, one already a member (same name,
+  birth date and father's phone) shown as possibly registered, his brother and sister
+  shown as family once accepted; the leader reads without accepting, the unit leader has
+  no access; a stale step refused; accepted into the suggested unit, the member's file
+  with its banner and «انتسب عبر», the fee unpaid then paid, the «لم يُدفع الاشتراك»
+  list; a second child into a boys' unit saved with the gender warning; nothing personal
+  in the applications' log, and `member.create` naming the member as for any member.
+- In a headless browser at a computer's and a phone's width: the suggestion following the
+  joining day (9 years old today, قطيع الكوالا; 10 on his birthday, فرقة عمر بن الخطاب),
+  a unit picked by hand kept with a warning, the confirmation's text, the member's file
+  after accepting, the accepted application. Fixed while looking: the member's code ran
+  into the name, the list's tabs overflowed at 1280px, and the consent's date broke
+  across lines.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

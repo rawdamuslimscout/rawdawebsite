@@ -39,7 +39,8 @@ export default function ScoutSectionsClient({
 
   return (
     <>
-      <ul className="mt-10 grid gap-3 sm:mt-14 sm:grid-cols-3 sm:gap-4 lg:gap-6">
+      {/* Four stages (D110): two across on tablets, four on wide screens. */}
+      <ul className="mt-10 grid gap-3 sm:mt-14 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 lg:gap-5">
         {stages.map((stage, index) => {
           const Icon = iconMap[stage.icon];
           return (
@@ -48,12 +49,12 @@ export default function ScoutSectionsClient({
                 type="button"
                 aria-haspopup="dialog"
                 onClick={(event) => openStage(stage, event.currentTarget)}
-                className="group relative block aspect-[16/11] w-full overflow-hidden rounded-2xl bg-brand-purple-dark text-start sm:aspect-[3/4]"
+                className="group relative block aspect-[16/11] w-full overflow-hidden rounded-2xl bg-brand-purple-dark text-start sm:aspect-[4/3] lg:aspect-[3/4]"
               >
                 <SafeImage
                   src={stage.imageUrl}
                   alt=""
-                  sizes="(min-width: 640px) 33vw, 100vw"
+                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                   width={800}
                   height={1060}
                   loading="lazy"
@@ -73,7 +74,7 @@ export default function ScoutSectionsClient({
                 />
                 <span className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
                   <span className="block text-sm font-semibold text-brand-yellow">{stage.ageRange}</span>
-                  <span className="mt-1 block font-display text-2xl font-bold text-white lg:text-3xl">
+                  <span className="mt-1 block font-display text-2xl font-bold text-white">
                     {stage.title}
                   </span>
                   <span className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-white/85 transition-[gap] duration-200 group-hover:gap-3">

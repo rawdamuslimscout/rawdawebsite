@@ -47,7 +47,7 @@ export default async function About({
                   مفوضية الشمال.
                 </p>
                 <p className="mt-4 max-w-xl text-base leading-[2.1] text-brand-ink/70 sm:text-lg">
-                  نُقيم ونُنظّم مغامرات وتحديات وأوقاتًا كشفية مميزة للأشبال
+                  نُقيم ونُنظّم مغامرات وتحديات وأوقاتًا كشفية مميزة للجراميز
                   والزهرات والكشافة والمرشدات، ضمن رحلة تربوية متكاملة تجمع بين
                   القيم الإسلامية وروح القيادة والخدمة.
                 </p>
@@ -56,7 +56,7 @@ export default async function About({
               <>
                 <p className="mt-8 max-w-xl text-lg leading-[2.1] text-brand-ink/80 sm:text-xl">
                   فوج روضة الفيحاء مساحةٌ تربوية تجمع بين التعلّم والمغامرة
-                  والعمل الجماعي، للأشبال والزهرات والكشافة والمرشدات.
+                  والعمل الجماعي، للجراميز والزهرات والكشافة والمرشدات.
                 </p>
                 <p className="mt-4 max-w-xl text-base leading-[2.1] text-brand-ink/70 sm:text-lg">
                   ومن خلال الاجتماعات الأسبوعية والمخيمات والرحلات والمبادرات

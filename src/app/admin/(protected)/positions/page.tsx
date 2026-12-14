@@ -100,7 +100,10 @@ export default async function PositionsPage() {
         </Table>
       </Section>
 
-      <Section title="المراحل ومصطلحاتها" description="أسماء الوحدات والمجموعات والأعضاء في كلّ مرحلة، كما في جدول الفوج.">
+      <Section
+        title="المراحل وأعمارها ومصطلحاتها"
+        description="أسماء الوحدات والمجموعات والأعضاء في كلّ مرحلة، كما في جدول الفوج. تبدأ المرحلة في عيد ميلاد سنّها الأولى وتنتهي في عيد ميلاد سنّها الأخيرة، وبها يقترح النظام وحدة المنتسب الجديد."
+      >
         <div className="space-y-4">
           {stages.map((s) => (
             <div key={s.id} className="rounded-xl border border-brand-purple/10 p-4">
@@ -114,14 +117,17 @@ export default async function PositionsPage() {
               </p>
               {can.editStages && (
                 <div className="mt-3">
-                  <Disclosure label="تعديل المصطلحات">
+                  <Disclosure label="تعديل الأعمار والمصطلحات">
                     <ActionForm action={updateStageTermsAction.bind(null, s.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                       <FieldGrid>
                         <Field label="اسم المرحلة">
                           <input name="labelAr" required maxLength={80} defaultValue={s.labelAr} className={inputClass} />
                         </Field>
-                        <Field label="الأعمار">
-                          <input name="ageRange" maxLength={20} defaultValue={s.ageRange} className={inputClass} />
+                        <Field label="من سنّ" hint="من بلغها دخل المرحلة.">
+                          <input name="fromAge" type="number" inputMode="numeric" min={3} max={99} defaultValue={s.fromAge ?? ""} className={inputClass} />
+                        </Field>
+                        <Field label="حتّى سنّ" hint="من بلغها انتقل إلى المرحلة التالية. فارغ: بلا حدّ.">
+                          <input name="untilAge" type="number" inputMode="numeric" min={4} max={100} defaultValue={s.untilAge ?? ""} className={inputClass} />
                         </Field>
                         <Field label="العضو (ذكر)">
                           <input name="memberTermMaleAr" required maxLength={40} defaultValue={s.memberTermMaleAr} className={inputClass} />
