@@ -1751,6 +1751,17 @@ Checked before merging, 2026-12-14:
   than the phone; the list with two late applications; an application taken, a note
   added and a step chosen, its reason asked for.
 
+Done on production, 2026-12-14: merged to `main` (242919a) and live after about two
+minutes (the site's build changed). Signed out: `www…/join/apply` 200; the form was
+open by then (the troop opened it at 16:06 Beirut time), so the page showed the three
+steps, «التالي» and no earlier-scouting question; `/join` linked to the form;
+`mis…/admin/applications` and `…/applications/x` went to the sign-in page;
+`www…/admin/applications` went to `mis`, `mis…/join/apply` to `www`; the home page 200.
+In a headless browser, only looking (nothing sent): the first step and its messages at
+a phone's and a computer's width, the page never wider than the phone. The one
+application already received (through the old form, being followed up) is unchanged:
+the redesign wrote nothing. Not yet done: step 3, signed in.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
