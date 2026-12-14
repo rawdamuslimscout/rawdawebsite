@@ -37,6 +37,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Documents | `documents.upload`, `documents.verify`, `documents.purge` (reading follows the class: identity documents need R, medical need H) |
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
+| Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
 | Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read` |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
@@ -138,10 +139,10 @@ can(user, permission, target):
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
-| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a) |
+| أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a), `badges.manage` (since 8b, 06 D108) |
 | أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; no writing to member files |
 | أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
-| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100); former members, `members.former.manage` |
+| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108); former members, `members.former.manage` |
 | مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
@@ -155,9 +156,12 @@ permission except the protected ones and `records.write` (since 2026-12-08, migr
 `20261208120000_profile_sections_6_8`: the scouting records are the secretariat's, held by
 the troop secretary and the registry officer only), and since increment 7a (migration
 `20261210220000_activities_attendance`) except `activities.manage` and
-`attendance.record` too; the troop secretary the registry officer's
-permissions plus `members.health.read`, `members.former.read`, `members.former.manage`
-and `activities.manage`; the unit and group secretaries `activities.manage` and
+`attendance.record` too, and since increment 8b (migration
+`20261214180000_member_badges`) except `badges.manage`; the troop secretary the registry
+officer's permissions plus `members.health.read`, `members.former.read`,
+`members.former.manage`, `activities.manage` and, since 8b, `badges.manage` (the only
+role that gives members their badges, as shipped: the system administrator may add it to
+the unit leader or unit secretary role in «من يمنح الشارات», 06 D108); the unit and group secretaries `activities.manage` and
 `attendance.record` for their unit or group, and since 2026-12-11 (migration
 `20261211120000_secretaries_read_members`, 06 D104) `members.read`,
 `members.personal.read` and `members.health.read` there too, and nothing else (so, like

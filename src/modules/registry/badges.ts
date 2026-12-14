@@ -463,8 +463,10 @@ const updateRequirementInput = z.object({
 
 /**
  * Corrects a requirement, or withdraws or restores it. Its number and badge
- * never change. (Increment 8b will keep the text of a requirement a member
- * has passed: a correction then becomes a new requirement.)
+ * never change. Once a member has passed it (increment 8b, question 17), its
+ * text, items, compulsory mark and badge asked for stay as they were (the
+ * database refuses the change, BADGE_REQUIREMENT_IN_USE): a correction then
+ * becomes a new requirement, and this one may be withdrawn.
  */
 export async function updateBadgeRequirement(actor: Actor, input: z.input<typeof updateRequirementInput>) {
   const { requirementId, ...fields } = parseInput(updateRequirementInput, input);

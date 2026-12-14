@@ -3,7 +3,7 @@ import { ArrowLeft, Award, Building2, CalendarCheck, CircleUser, FileX2, KeyRoun
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countRepeatedAbsences, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countRepeatedAbsences, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,11 +50,13 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
+    load(() => countBadgeFollowUp(actor)),
   ]);
+  const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
   const registryCards = [
     can.members && { href: "/admin/members", icon: Users, title: "الأعضاء", description: "البحث في السجلّ، الملفّات، الانتساب والتكليفات", count: workspace.currentMembers },
@@ -67,6 +69,13 @@ export default async function AdminHome() {
         description: "أعضاء غابوا دون عذر عن آخر 3 اجتماعات لوحدتهم",
         count: repeatedAbsences,
       },
+    !!badgesToFollow && {
+      href: "/admin/badges/follow-up",
+      icon: Award,
+      title: "متابعة الشارات",
+      description: "شارات تجاوزت مدّة الدليل، أو تأخّر تسليمها أكثر من شهر",
+      count: badgesToFollow,
+    },
     can.units && { href: "/admin/units", icon: Building2, title: "الوحدات والمجموعات", description: "مجموعات كلّ وحدة، مهامّها الخاصة ومن يشغلها" },
     can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },

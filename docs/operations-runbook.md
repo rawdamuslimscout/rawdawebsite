@@ -1427,6 +1427,143 @@ Steps 3–4 passed, then `main` was deployed. Results:
 Step 6 signed in is for the system administrator: «دليل الشارات», and on the advanced
 scouts' unit page, setting its guide to the advanced guide (D106).
 
+### Applying increment 8b: members' badges
+
+One migration, `20261214180000_member_badges` (06 D108), which adds:
+
+- 3 tables (`MemberBadge`, `MemberBadgeRequirement`, `MemberMedal`, with RLS), 10 CHECKs
+  and 3 partial unique indexes (one open choice per member and badge, one row per
+  requirement passed, one presentation per medal);
+- 5 functions and 11 triggers: the badge's unit and guide, a requirement passed only
+  while the badge is in progress, the badge's rule (checked at commit), a medal's
+  presentation, and a catalogue requirement frozen once passed (on `BadgeRequirement`);
+  the others on the existing `rf_profile_row_guard`, `rf_activity_row_guard` and
+  `rf_fixed_columns_guard`;
+- the permission `badges.manage`, given to the troop secretary and written to the audit
+  log (one `audit_8b_` entry), and the troop secretary's description, where it still
+  reads as 7a wrote it, gaining «، وشارات الأعضاء».
+
+No other row changes. The running release (8a) keeps working on the new schema: it reads
+none of the new tables, and it ignores a permission it doesn't know (it filters them
+against its catalogue). Apply the migration first, then merge. Between the two, don't
+edit the troop secretary's role on the roles page: the old page would save it without
+the new permission. No Cloudflare setting or environment variable changes.
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/2026-12-14-before-member-badges`.
+2. Read-only precheck, counts only. Expect:
+   - the last migration is `20261214120000_badge_catalogue`, none unfinished, and this
+     one not recorded;
+   - no table `MemberBadge`, `MemberBadgeRequirement` or `MemberMedal`, and none of the
+     five functions; `rf_profile_row_guard`, `rf_activity_row_guard` and
+     `rf_fixed_columns_guard` present;
+   - the roles `role_troop_secretary`, `role_unit_leader` and `role_unit_secretary`
+     present, the troop secretary's description as 7a wrote it, no role holding
+     `badges.manage`, no `audit_8b_` entry;
+   - the catalogue as 8a left it (4 guides, 30 groups, 271 badges, 1,778 requirements);
+     98 tables with RLS, 107 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check:
+   - `pnpm prisma migrate diff --from-url "$PROD_DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code`
+     prints nothing and exits 0;
+   - every existing table's contents match the snapshot, apart from `_prisma_migrations`
+     (+1), `RolePermission` (+1), `AuditLog` (+1) and `Role` (one row changed: the
+     troop secretary's description);
+   - no member badge, requirement passed or medal yet; `badges.manage` held by
+     `troop_secretary` alone, with its description updated and one `audit_8b_` entry;
+     the rule's trigger deferred to commit;
+   - 101 tables, RLS on every one; 118 `rf_*` triggers; every `rf_*` function with a
+     fixed `search_path`.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test: signed out, `/admin/badges/follow-up` goes to the sign-in page; signed in
+   as the system administrator, «من يمنح الشارات» on `/admin/badges` shows the troop
+   secretary giving badges and the unit leader and unit secretary not allowed; a
+   member's «الشارات» tab opens with the forms. Signed in as the troop secretary, the
+   same tab and «متابعة الشارات» open.
+
+Rollback (rehearsed), in one transaction, only while nothing would be lost: refused once
+a member's badge, a requirement passed or a medal's presentation exists; afterwards, roll
+forward. Otherwise: `DROP TABLE "MemberBadgeRequirement", "MemberMedal",
+"MemberBadge"`; `DROP TRIGGER rf_badge_requirement_in_use ON "BadgeRequirement"`; `DROP
+FUNCTION` the five functions; delete `badges.manage` from every role (it doesn't exist
+before 8b); put back 7a's description of the troop secretary; delete the migration's
+`_prisma_migrations` row (the audit entries stay: the log is append-only). Then promote
+the previous deployment on Vercel.
+
+**Rehearsal, 2026-12-14.** On a local restore of the 2026-12-06 backup, brought to
+production's state (every migration up to the badge catalogue; 6 units, no member):
+- applying the migration gave no drift; the existing tables changed only as expected
+  (`AuditLog` +1, `RolePermission` +1, the troop secretary's `Role` row); the schema
+  changed only by additions (113 lines of the fingerprint, none removed); 101 tables
+  with RLS, 118 `rf_*` triggers, no `rf_*` function without its `search_path`;
+- the rollback gave back the schema identical, and every table identical apart from
+  `AuditLog` (the migration's entry stays); re-applying gave the first apply's schema
+  again, with a second `audit_8b_` entry;
+- through the new code, a troop secretary and a member placed in one of the troop's
+  scouts' units: «راكب الدراجة» chosen (its unit filled in), refused with six
+  requirements, earned with the compulsory ones, presented; three earlier badges entered
+  and the sports medal presented; the member's tab, the unit's record and the settings
+  read back; the unit secretaries allowed; eight audit entries;
+- a rollback attempted then was refused and changed nothing. The copy was deleted
+  afterwards. The precheck and verify scripts were also run on a second local copy,
+  with the results listed above.
+
+Checked before merging, 2026-12-14:
+- 169 unit tests (8 new: the badge's rule with compulsory and withdrawn requirements,
+  what is missing in a sentence, the guide's delay, a month to present, the medal's day)
+  and 163 integration tests (10 new: the migration's permission and audit entry; only
+  the troop secretary gives badges, the leaders read; the setting, refused to the troop
+  leader and the troop secretary, each unit's members only; requirements and the rule,
+  checked again at commit; presenting several, undoing an award; stopping, resuming,
+  choosing again, removing; choosing from the unit's guide; badges entered later and
+  the medals; the catalogue's frozen wording; the follow-up, the unit's record, who
+  earned a badge and «شاراتي»), the updated `authorization.int.ts`; typecheck, lint,
+  the production build.
+- Found and fixed while testing: Prisma 5 logs a failed COMMIT of an interactive
+  transaction without throwing it, so a refusal by a rule checked at commit was rolled
+  back while the application reported success. Every registry transaction now checks
+  those rules before committing (`SET CONSTRAINTS ALL IMMEDIATE`, in `inTransaction`),
+  and a test proves the refusal reaches the caller. 8a's catalogue edits were covered by
+  the application's own checks, so nothing was lost on production.
+- The built app ran locally on sample data, signed in as the administrator, the troop
+  secretary, a unit leader, both unit secretaries, a member and a viewer (66 checks):
+  who opens a member's badges, and who is sent to «no access»; a badge chosen, refused
+  twice, from another guide and in the future; requirements ticked on a day with an
+  examiner, one simplified; the award refused with what is missing, then given, and a
+  correction refused at commit reported; the follow-up with late and overdue badges,
+  the home card, the presentation of two members at once; the unit's record, who earned
+  a badge, «شاراتي» without notes or examiners; badges entered later and the sports
+  medal; a badge removed with a reason and hidden from the leader; the setting turned on
+  and off for the unit secretaries, and their unit only meanwhile.
+
+**Done on production, 2026-12-14.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-14-before-member-badges` (98 tables). The
+precheck passed:
+- the last migration was `20261214120000_badge_catalogue` (31 applied), none
+  unfinished, and this one not recorded;
+- none of the three tables or five functions yet; the three guard functions present;
+- the three roles present, the troop secretary's description as 7a wrote it, no role
+  holding `badges.manage`, no `audit_8b_` entry;
+- the catalogue as 8a left it (4 guides, 30 groups, 271 badges, 1,778 requirements; no
+  troop badge, no unit with a guide of its own); 1 member;
+- 98 tables, RLS on every one; 107 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot, apart from `AuditLog`
+  (404 → 405), `Role` (the troop secretary's row), `RolePermission` (113 → 114) and
+  `_prisma_migrations` (31 → 32);
+- no member badge, requirement passed or medal; `badges.manage` held by
+  `troop_secretary` alone, its description updated, one `audit_8b_` entry; the rule's
+  trigger deferred to commit; the catalogue unchanged;
+- 101 tables, RLS on every one; 118 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Step 6 signed in is for the system administrator. Nobody holds the troop secretary's
+role on production yet, so until it is granted only the system administrator gives
+badges.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

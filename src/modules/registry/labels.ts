@@ -262,10 +262,11 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     ],
   },
   {
-    label: "الأنشطة",
+    label: "الأنشطة والشارات",
     permissions: [
       { key: "activities.manage", label: "إدارة الأنشطة" },
       { key: "attendance.record", label: "تسجيل الحضور" },
+      { key: "badges.manage", label: "شارات الأعضاء (التسجيل والمنح والتعديل والإزالة)" },
     ],
   },
   {

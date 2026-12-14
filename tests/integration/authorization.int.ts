@@ -504,8 +504,8 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   ]);
   assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
   // Everything except the protected permissions and what is the secretariat's: the scouting records
-  // (2026-12-08), the activities and the attendance (increment 7a, D100).
-  const secretariat = new Set(["records.write", "activities.manage", "attendance.record"]);
+  // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108).
+  const secretariat = new Set(["records.write", "activities.manage", "attendance.record", "badges.manage"]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -532,6 +532,11 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("records.write")).map((r) => r.key).sort(),
     ["registry_officer", "troop_secretary"],
   );
+  // Only the troop secretary gives badges, as shipped; the system administrator may add the unit leaders or secretaries (D108).
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("badges.manage")).map((r) => r.key),
+    ["troop_secretary"],
+  );
   assert.ok(get("unit_leader").permissions.includes("members.health.read"));
   assert.ok(get("unit_leader").permissions.includes("members.personal.read"), "emergency contacts (question 11)");
   assert.deepEqual(get("unit_leader").scopeTypes, ["UNIT"]);
@@ -542,6 +547,6 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   for (const p of officerSet) assert.ok(secretarySet.has(p), `secretary has the officer's ${p}`);
   assert.deepEqual(
     [...secretarySet].filter((p) => !officerSet.has(p)).sort(),
-    ["activities.manage", "members.former.manage", "members.former.read", "members.health.read"],
+    ["activities.manage", "badges.manage", "members.former.manage", "members.former.read", "members.health.read"],
   );
 });

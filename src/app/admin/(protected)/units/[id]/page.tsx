@@ -39,6 +39,9 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
         <Link href={`/admin/members?unit=${unit.id}`} className={buttonClass("secondary")}>
           أعضاء الوحدة
         </Link>
+        <Link href={`/admin/units/${unit.id}/badges`} className={buttonClass("secondary")}>
+          سجلّ التقدّم الشخصي
+        </Link>
       </PageHeader>
 
       <Section title="الوحدة">

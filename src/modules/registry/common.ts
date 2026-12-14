@@ -11,14 +11,27 @@ export type Tx = Prisma.TransactionClient;
  * Runs a registry change as one transaction: validation, the change, its
  * history rows and its audit entry commit together or not at all. Database
  * rule violations come back as RegistryError with an Arabic message.
+ *
+ * The rules checked at commit (deferred: a badge's rule in the catalogue,
+ * earning a member's badge) are checked before it instead, by SET CONSTRAINTS
+ * ALL IMMEDIATE: Prisma 5 logs a failed COMMIT of an interactive transaction
+ * without throwing it, so a refusal there would roll the change back while
+ * the caller is told it succeeded (found in increment 8b).
  */
 export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   try {
-    return await prisma.$transaction(fn, {
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-      maxWait: 5_000,
-      timeout: 15_000,
-    });
+    return await prisma.$transaction(
+      async (tx) => {
+        const result = await fn(tx);
+        await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+        return result;
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        maxWait: 5_000,
+        timeout: 15_000,
+      },
+    );
   } catch (err) {
     throw toRegistryError(err);
   }
