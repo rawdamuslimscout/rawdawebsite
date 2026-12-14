@@ -318,6 +318,8 @@ model OrgNode {
   activities        ScoutingActivity[]
   activityUnits     ScoutingActivityUnit[]
   attendanceRecords AttendanceRecord[]
+  // Badges chosen by its members (increment 8b).
+  memberBadges      MemberBadge[]
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -566,6 +568,9 @@ model Member {
 
   // Attendance (increment 7a).
   attendanceRecords AttendanceRecord[]
+  // Badges (increment 8b).
+  badges            MemberBadge[]
+  medals            MemberMedal[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -2278,6 +2283,7 @@ model BadgeGroup {
   updatedById     String?
   updatedAt       DateTime   @updatedAt
   badges          Badge[]
+  medals          MemberMedal[]
 
   @@unique([guideId, key])
   @@unique([id, guideId])
@@ -2313,6 +2319,7 @@ model Badge {
   updatedAt    DateTime           @updatedAt
   requirements BadgeRequirement[] @relation("BadgeRequirements")
   requiredBy   BadgeRequirement[] @relation("RequiredBadge")
+  members      MemberBadge[]
 
   @@index([guideId, order])
 }
@@ -2339,8 +2346,100 @@ model BadgeRequirement {
   createdAt       DateTime @default(now())
   updatedById     String?
   updatedAt       DateTime @updatedAt
+  passes          MemberBadgeRequirement[]
 
   @@unique([badgeId, number])
   @@unique([id, badgeId])
   @@index([requiresBadgeId])
+}
+
+/// A badge a member works on or earned (increment 8b, D108). Never deleted: a
+/// wrong entry is removed with a reason and kept. Its unit is filled by the
+/// database (the member's unit on the day chosen), so a transfer keeps the history.
+model MemberBadge {
+  id             String                   @id @default(cuid())
+  memberId       String
+  member         Member                   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  badgeId        String
+  badge          Badge                    @relation(fields: [badgeId], references: [id], onDelete: Restrict)
+  unitId         String?
+  unitKind       String                   @default("unit") /// CHECK = 'unit'
+  unit           OrgNode?                 @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  /// Earned before the system: entered with the day earned only, no requirements (question 18).
+  enteredLater   Boolean                  @default(false)
+  /// The day the member chose it; none only for a badge entered later.
+  chosenOn       DateTime?                @db.Date
+  /// Earned: the database checks the rule (enough requirements passed, the compulsory ones among them).
+  earnedOn       DateTime?                @db.Date
+  earnedById     String?
+  /// Stopped: the member stopped working on it (it may be chosen again).
+  stoppedOn      DateTime?                @db.Date
+  stopReason     String                   @default("")
+  /// Presented: the day and the occasion the badge and its certificate were handed over.
+  presentedOn    DateTime?                @db.Date
+  presentedAt    String                   @default("")
+  certificateRef String                   @default("")
+  notes          String                   @default("")
+  createdById    String?
+  createdAt      DateTime                 @default(now())
+  updatedById    String?
+  updatedAt      DateTime                 @updatedAt
+  removedAt      DateTime?
+  removedById    String?
+  removeReason   String?
+  requirements   MemberBadgeRequirement[]
+
+  @@unique([id, badgeId])
+  @@index([memberId])
+  @@index([badgeId])
+  @@index([unitId])
+}
+
+/// A requirement a member passed, for a badge they chose: always a requirement
+/// of that badge (composite foreign keys). Removed with a reason, never deleted.
+model MemberBadgeRequirement {
+  id             String           @id @default(cuid())
+  memberBadgeId  String
+  badgeId        String
+  memberBadge    MemberBadge      @relation(fields: [memberBadgeId, badgeId], references: [id, badgeId], onDelete: Restrict, onUpdate: Restrict)
+  requirementId  String
+  requirement    BadgeRequirement @relation(fields: [requirementId, badgeId], references: [id, badgeId], onDelete: Restrict, onUpdate: Restrict)
+  passedOn       DateTime         @db.Date
+  /// Who tested it: a name only, often someone outside the troop (question 6).
+  examiner       String           @default("")
+  /// Simplified by the leader after a long delay, with how (question 9); it counts as passed.
+  simplified     Boolean          @default(false)
+  simplifiedNote String           @default("")
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  updatedById    String?
+  updatedAt      DateTime         @updatedAt
+  removedAt      DateTime?
+  removedById    String?
+  removeReason   String?
+
+  @@index([memberBadgeId])
+  @@index([requirementId])
+}
+
+/// The presentation of a group's medal (وسام), earned with the group's number of
+/// badges (question 11): the medal itself is worked out from the badges earned.
+model MemberMedal {
+  id           String     @id @default(cuid())
+  memberId     String
+  member       Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  groupId      String
+  group        BadgeGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  presentedOn  DateTime   @db.Date
+  presentedAt  String     @default("")
+  createdById  String?
+  createdAt    DateTime   @default(now())
+  updatedById  String?
+  updatedAt    DateTime   @updatedAt
+  removedAt    DateTime?
+  removedById  String?
+  removeReason String?
+
+  @@index([memberId])
+  @@index([groupId])
 }

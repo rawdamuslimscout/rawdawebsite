@@ -2,8 +2,10 @@
 
 **Status: the essential questions of [questions-badges-ar.md](questions-badges-ar.md)
 were answered on 2026-12-12 (06 D106); the other questions keep their proposals until
-answered. 8a, the catalogue, is live on production since 2026-12-14 (06 D107); 8b, the
-members' progress, is next.**
+answered. 8a, the catalogue, is live on production since 2026-12-14 (06 D107). 8b, the
+members' progress, is built (06 D108): on 2026-12-14 the user gave the troop secretary
+every step, with a setting that lets the unit leaders or the unit secretaries do it for
+their own unit's members (§5).**
 This is the second of the four parts the user chose to build before the import (06,
 increments 7–10).
 
@@ -115,9 +117,9 @@ rarely; the progress is the member's history, never rewritten.
 | `BadgeGroup` | guide, key, Arabic label, order, the medal's name and picture (scouts only), the number of badges a medal needs (4) | The rovers' guide has no groups: its badges have none |
 | `Badge` | guide, group, key, Arabic name, picture, **pass rule** (`passCount`: a number, or none for «all»), the guide's page, **origin** (the Region's guide or the troop), order, active | Named as printed. A badge of the same name in two guides is two badges (their requirements differ). A troop badge has no page and may have no picture (D106) |
 | `BadgeRequirement` | badge, number, the number as printed, text, sub-points (ordered list), **compulsory** (the «من ضمنها رقم …» of the rule), and the **badge it asks for**, if any («يحصل على شارة سباح») | The text as printed, the guide's own mistakes included (§9). A requirement that asks for a badge is ticked by hand like any other (D106, question 12 (ج)) |
-| `MemberBadge` | member, badge, **chosen on**, status (`IN_PROGRESS` / `EARNED` / `STOPPED`), earned on, **presented on** and at what occasion, certificate reference, a note, who recorded each step and when, removal (when, by whom, why) | The member's unit and group on the day chosen and the day earned are filled by the database, as for attendance (07 §3.6), so a later transfer keeps the history |
-| `MemberBadgeRequirement` | the member's badge, the requirement, **passed on**, examiner (a name: often someone outside the troop, question 6), **simplified** and how (question 9), who recorded it, removal | Composite key with the member's badge, so a requirement of another badge can't be attached |
-| `MemberMedal` | member, group, earned on (the day of the fourth badge), presented on, removal | Created by the database when the fourth badge of a group is earned (question 11) |
+| `MemberBadge` | member, badge, **chosen on**, earned on and by whom, stopped on and why, **presented on** and at what occasion, certificate reference, a note, **entered later** (earned before the system, question 18), who created and last changed it, removal (when, by whom, why) | The status is derived: earned, else stopped, else in progress. The member's unit on the day chosen (else the current one) is filled by the database, as for attendance (07 §3.6), so a later transfer keeps the history (D108) |
+| `MemberBadgeRequirement` | the member's badge, the requirement, **passed on**, examiner (a name: often someone outside the troop, question 6), **simplified** and how (question 9), who recorded it, removal | Composite keys with the member's badge and with the requirement, so a requirement of another badge can't be attached |
+| `MemberMedal` | member, group, **presented on** and at what occasion, removal | The medal itself is earned automatically, on the day of the group's fourth earned badge, and computed, not stored (question 11 (أ)); this row records its presentation, accepted only once it is earned (D108) |
 
 ## 4. Database rules
 
@@ -130,78 +132,98 @@ integration test proves each:
    requirement, and the old one is withdrawn.
 2. **A badge's requirements belong to it.** A member's requirement row points at a
    requirement of the badge the member chose (composite foreign key).
-3. **Earning follows the rule.** A badge becomes `EARNED` only if the passed, not removed,
-   requirements number at least `passCount` (or all the active ones when there is none),
-   with every compulsory one among them. A requirement that asks for a badge is one like
-   the others (D106).
+3. **Earning follows the rule.** A badge becomes earned only if the passed, not removed,
+   active requirements number at least `passCount` (or all the active ones when there is
+   none), with every active compulsory one among them; checked at commit. A requirement
+   that asks for a badge is one like the others (D106). A badge entered later (earned
+   before the system, question 18) has its day earned only, and no requirements.
 4. **Dates in order, none in the future**: chosen ≤ each passed ≤ earned ≤ presented ≤
-   today (Beirut).
+   today (Beirut); stopped ≥ chosen; a badge is earned or stopped, never both.
 5. **One open choice per member and badge**: a badge in progress or earned can't be chosen
-   again; a stopped one can.
-6. **An earned badge is frozen.** Its requirement rows can't be removed or changed unless
-   the earning itself is undone, with a reason.
+   again; a stopped one can, and is then not resumed.
+6. **An earned, stopped or removed badge is frozen.** Its requirement rows can't be
+   added, removed or changed unless the earning is undone (with a reason) or the badge
+   resumed.
 7. **The unit's guide** (D106): a badge is chosen only from the guide of the member's
-   unit on that day. Badges stay with the member after a transfer or moving up.
-8. **Nothing is deleted**: choices are stopped or removed with a reason, requirement rows
-   removed with a reason (kept, as for the scouting records, 06 D53). Every table has RLS.
+   unit, for a current member who has a unit, and only while the badge and its guide are
+   active. Badges stay with the member after a transfer or moving up.
+8. **Nothing is deleted**: badges, requirement rows and medals' presentations are removed
+   with a reason, kept and frozen (as for the scouting records, 06 D53). Every table has
+   RLS.
+9. **A medal's presentation** is recorded only once the medal is earned (the group's
+   number of earned badges), and not before the day it was.
 
 ## 5. Permissions
 
-As the troop decided (D106, questions 3 and 4):
+As the user decided on 2026-12-14 (D108, replacing D106's answers to questions 3 and 4):
 
 | Permission | Allows | Checked against |
 |---|---|---|
-| `badges.record` (new, 8b) | choosing a badge for a member, recording a requirement passed, simplifying one (question 9's proposal), stopping a badge, recording the presentation | the unit the badge was chosen under |
-| `badges.award` (new, 8b) | marking a badge earned (the database checks the rule), or undoing it with a reason | the unit the badge was chosen under |
+| `badges.manage` (new, 8b) | every step of a member's badges: choosing, ticking requirements and simplifying one, awarding (the database checks the rule) and undoing it with a reason, presenting (several members at once), correcting, stopping and resuming, removing with a reason; medals' presentations; «متابعة الشارات» | the member, in their current unit |
 | `reference-data.manage` (existing) | correcting the catalogue's text before use, withdrawing and restoring a badge, adding the troop's own (question 17); setting a unit's guide | troop level; the unit, for its guide |
 
 | Role | Change |
 |---|---|
-| أمين سرّ وحدة (unit secretary) | + `badges.record` (question 3) |
-| قائد وحدة (unit leader) | + `badges.award` (question 4 (ب)); reads, records nothing else **(to confirm)** |
-| أمين سرّ مجموعة، قادة المجموعات، قائد الفوج، أمين سرّ الفوج | nothing new: they read **(to confirm)** |
+| أمين سرّ الفوج (troop secretary) | + `badges.manage`, for the whole troop (given by the migration, logged) |
+| قائد الوحدة، أمين سرّ الوحدة | nothing, as shipped; the system administrator may give it to either role in «من يمنح الشارات» (`/admin/badges`), and take it back. It then applies to every holder of the role, for their own unit's members (**reading: per role; to confirm**) |
+| قائد الفوج، أمين سرّ مجموعة، قادة المجموعات، المشاهد | nothing new: they read |
 | مدير النظام | all permissions, as now |
 
-Both roles already hold a protected permission (`members.health.read`), so only the system
-administrator grants them (04 §5); adding these permissions changes nothing there.
-`reference-data.manage` is held by the system administrator, the registry officer, the
-troop secretary and the troop leader (question 17 proposed the first two; to confirm).
+The switches edit the two roles' permissions, as the roles page does: only someone who
+manages roles **and** holds `badges.manage` for the whole troop may change them (the
+no-escalation rule, 04 §5), that is the system administrator; the troop leader manages
+roles but doesn't give badges. Each change is logged as a change of the role's
+permissions. `reference-data.manage` is held by the system administrator, the registry
+officer, the troop secretary and the troop leader (question 17 proposed the first two; to
+confirm).
 
 **Reading:** a member's badges are visible to those who read the member's general data
-(`members.read`). They aren't personal or health data. The catalogue (names, pictures,
-requirements) is visible to every account. The member sees their own badges in «حسابي»
-(question 16).
+(`members.read`) or give them badges (question 5). They aren't personal or health data.
+Removed entries are shown only to those who give badges. The catalogue (names, pictures,
+requirements) is visible to every account; who earned a badge, only among the members the
+reader may see. The member sees their own badges in «حسابي», without notes, examiners or
+removed entries (question 16).
 
 ## 6. Screens
 
 - **«دليل الشارات»** (`/admin/badges`): the guides, each with its groups and the units
-  that use it; a badge's page with its picture, rule, requirements and prerequisites; who
-  earned it (8b, for those who may read the members). Those who manage reference data
-  correct the text, withdraw and restore badges, and add the troop's own.
-- **The unit's settings**: the guide the unit uses (by default its stage's).
-- **The member's «الشارات» tab**: badges in progress (requirements ticked, with dates and
-  examiners), earned (date, presented or not), stopped; medals.
-- **The unit's «سجل التقدم الشخصي»**: one line per member: badges in progress and since
-  when, earned, waiting to be presented. Printable.
-- **Recording** (the unit secretary): choose a badge (from the guide of the member's
-  unit), tick requirements (one or several on the same day and with the same examiner),
-  record the presentation for several members at once (one occasion, one date).
-  **Awarding** (the unit leader): mark earned, once the system finds the rule met.
-- **«حسابي» → «شاراتي»**: the member's own badges and progress, without notes.
+  that use it; a badge's page with its picture, rule, requirements and prerequisites, and
+  «حصلوا عليها» (8b: who earned it and how many are working on it, among the members the
+  reader may see). Those who manage reference data correct the text, withdraw and restore
+  badges, and add the troop's own. For the system administrator, «من يمنح الشارات»: the
+  two switches of §5. For those who give badges, a link to «متابعة الشارات».
+- **The unit's page**: the guide the unit uses (by default its stage's), and a link to its
+  record.
+- **The member's «الشارات» tab** (`/admin/members/<id>/badges`): badges in progress
+  (requirements ticked, with dates, examiners and simplifications, and what is missing),
+  earned (presented or not), stopped; medals. For those who give badges, every form of
+  §5 and the removed entries.
+- **The unit's «سجلّ التقدّم الشخصي»** (`/admin/units/<id>/badges`): one line per current
+  member: badges in progress and since when (past the guide's delay marked), earned and
+  whether presented, stopped.
+- **«متابعة الشارات»** (`/admin/badges/follow-up`): §7's two lists, among the members the
+  reader gives badges to, with the presentation of several badges at one occasion; a card
+  on the home page when something is waiting.
+- **«حسابي» → «شاراتي»**: the member's own badges and progress, and medals earned, without
+  notes or examiners.
 
 ## 7. Reminders and figures
 
-- **«شارات متأخّرة»**: badges chosen more than the guide's delay ago (2.5 or 2 months)
-  and not earned, for the unit's leaders, like «غياب متكرّر» (07 §7). The guide asks the
-  leader to encourage, involve the parents, or simplify; the system sends nothing (D28).
-- **«بانتظار التسليم»**: badges earned more than a month ago and not presented.
+- **«تجاوزت مدّة الدليل»**: badges chosen more than the guide's delay ago (75 or 60 days)
+  and not earned, for those who give badges, like «غياب متكرّر» (07 §7); the unit's record
+  marks them too. The guide asks the leader to encourage, involve the parents, or
+  simplify; the system sends nothing (D28).
+- **«بانتظار التسليم»**: badges earned and not presented, «تأخّر التسليم» after a month.
+  Badges entered later are not followed.
 - **Figures** (increment 10 may add more): badges earned per unit and period, the most
   chosen badges, members with no badge.
 
 ## 8. History, privacy and audit
 
-- Every step is kept with who did it and when; corrections keep the previous value in
-  the history, as for the scouting records.
+- Every step is kept with who did it and when: the rows keep who created, earned, last
+  changed and removed them, and the audit log names each change and the fields corrected
+  (never their text; the reason for undoing an award is logged, as for revoked roles).
+  A correction replaces the value, as for the scouting records.
 - The examiner is a name, not an account: the system stores no other data about a
   non-member (as for guests, 07 §2).
 - Pictures are the Region's published insignia, not personal data: they are served as
@@ -236,10 +258,14 @@ transparent.
   `tests/integration/badges.int.ts` (rules 1 and 8, the rule that can be met, who reads
   and who keeps) and `tests/badge-catalogue.test.ts` (the seed is the catalogue, every
   picture served).
-- **8b, progress**: the tables for members' badges, requirements and medals; the rules of
-  §4; the permissions and roles of §5; the member's tab, the unit's record, recording,
-  reminders and «شاراتي». Integration tests for every rule and scope; a smoke test and a
-  rehearsal on a restore of the production backup, rollback included.
+- **8b, progress** (built 2026-12-14, 06 D108): migration `20261214180000_member_badges`
+  with the three tables of §3 for members' badges, requirements passed and medals'
+  presentations; the rules of §4; `badges.manage` for the troop secretary and the
+  setting of §5; the screens of §6. Tests in `tests/integration/member-badges.int.ts`
+  (every rule, raw SQL included, every scope, the setting, the screens) and
+  `tests/badge-progress.test.ts` (the rule, the follow-up, the medals); a smoke test of the
+  built application and a rehearsal on a restore of the production backup, rollback
+  included.
 - **Later, if the troop provides it**: the degrees' requirements, and «هاوي الثقافة
   المقدسية» checked when the first degree is recorded (question 14).
 

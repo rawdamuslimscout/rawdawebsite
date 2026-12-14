@@ -8,7 +8,8 @@
  * fields and required documents (increment 5b), documents of the scouting
  * records (increment 5c), ranks by stage and the lists of courses and
  * studies with their yearly sessions (increment 4e), activities and
- * attendance (increment 7a), the badge catalogue (increment 8a). Server-only: client
+ * attendance (increment 7a), the badge catalogue (increment 8a) and members'
+ * badges (increment 8b). Server-only: client
  * components import labels from "@/modules/registry/labels" instead.
  *
  * Every function takes the acting user (built from the verified session on
@@ -142,6 +143,7 @@ export {
   revokeRole,
   createRole,
   setRolePermissions,
+  setRolePermission,
   listRoles,
 } from "./accounts";
 export {
@@ -198,3 +200,28 @@ export {
   updateBadgeRequirement,
   setUnitBadgeGuide,
 } from "./badges";
+export {
+  chooseBadge,
+  enterEarlierBadge,
+  updateMemberBadge,
+  passRequirements,
+  updateBadgePass,
+  removeBadgePass,
+  awardBadge,
+  undoBadgeAward,
+  stopBadge,
+  resumeBadge,
+  removeMemberBadge,
+  presentBadges,
+  presentMedal,
+  updateMedal,
+  removeMedal,
+  getMemberBadgesScreen,
+  getBadgeFollowUpScreen,
+  countBadgeFollowUp,
+  getUnitBadgeRecord,
+  getMyBadges,
+  getBadgeHolders,
+  getBadgeSettings,
+  BADGE_GIVER_ROLES,
+} from "./member-badges";

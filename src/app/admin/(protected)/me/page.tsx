@@ -1,5 +1,6 @@
 import { requireActor } from "@/lib/session";
-import { getMyAccount, getMyAttendance } from "@/modules/registry";
+import Link from "next/link";
+import { getMyAccount, getMyAttendance, getMyBadges } from "@/modules/registry";
 import {
   ACTIVITY_LEVEL_LABELS,
   ACTIVITY_STATUS_LABELS,
@@ -25,6 +26,7 @@ import {
   woodBadgeFacts,
 } from "../_registry/scouting-facts";
 import { Badge, Empty, Facts, PageHeader, Section, Table } from "../_registry/ui";
+import { BadgePicture } from "../badges/parts";
 import ChangePasswordForm from "./ChangePasswordForm";
 
 export const dynamic = "force-dynamic";
@@ -33,14 +35,16 @@ export const dynamic = "force-dynamic";
  * The signed-in user's own page. For a member: their own record, read-only
  * (changes go through the troop's registry officer for now), and their own
  * attendance over a period (7b, question 16: activity, day and status, no
- * notes). For everyone: the account, its roles, and the password.
+ * notes) and their badges (8b: «شاراتي», without notes or examiners). For
+ * everyone: the account, its roles, and the password.
  */
 export default async function MyAccountPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireActor();
   const sp = await searchParams;
-  const [{ account, roles, record }, attendance] = await Promise.all([
+  const [{ account, roles, record }, attendance, myBadges] = await Promise.all([
     load(() => getMyAccount(actor)),
     load(() => getMyAttendance(actor, { from: sp.from, to: sp.to })),
+    load(() => getMyBadges(actor)),
   ]);
 
   return (
@@ -214,6 +218,56 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                 </tr>
               ))}
             </Table>
+          )}
+        </Section>
+      )}
+
+      {myBadges && (
+        <Section title="شاراتي" description="شارات الهواية التي اخترتها أو حصلت عليها، كما سُجّلت. إن وجدت خطأ، أبلغ أمين سرّ الفوج.">
+          {myBadges.badges.length === 0 ? (
+            <Empty>لم تُسجَّل لك شارات بعد.</Empty>
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {myBadges.badges.map((b) => (
+                <li key={b.id} className="flex items-start gap-3 rounded-2xl border border-brand-purple/10 bg-white p-3">
+                  <BadgePicture src={b.badge.picture} alt={b.badge.nameAr} size="sm" />
+                  <div className="min-w-0 flex-1 space-y-1 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/admin/badges/${b.badge.guideKey}/${b.badge.slug}`} className="font-bold text-brand-ink hover:underline">
+                        {b.badge.nameAr}
+                      </Link>
+                      <Badge tone={b.status === "EARNED" ? "green" : b.status === "STOPPED" ? "gray" : "purple"}>
+                        {b.status === "EARNED" ? "حصلت عليها" : b.status === "STOPPED" ? "متوقّفة" : "قيد العمل"}
+                      </Badge>
+                    </div>
+                    {b.earnedOn ? (
+                      <p className="text-brand-ink/70">
+                        في <span dir="ltr">{formatDay(b.earnedOn)}</span>
+                        {b.presentedOn ? <> · سُلّمت في <span dir="ltr">{formatDay(b.presentedOn)}</span></> : !b.enteredLater ? " · لم تُسلَّم بعد" : null}
+                      </p>
+                    ) : (
+                      <p className="text-brand-ink/70">
+                        اخترتها في <span dir="ltr">{formatDay(b.chosenOn)}</span> · اجتزت {b.rule.passed} من {b.rule.needed}
+                      </p>
+                    )}
+                    {b.passed.length > 0 && !b.earnedOn && (
+                      <p className="text-xs text-brand-ink/55">المتطلبات المجتازة: {b.passed.map((p) => p.number).join("، ")}</p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {myBadges.medals.length > 0 && (
+            <p className="mt-4 text-sm text-brand-ink/80">
+              أوسمتي:{" "}
+              {myBadges.medals.map((m, i) => (
+                <span key={m.groupId}>
+                  {i > 0 && "، "}
+                  {m.name ?? m.label} (<span dir="ltr">{formatDay(m.earnedOn)}</span>)
+                </span>
+              ))}
+            </p>
           )}
         </Section>
       )}

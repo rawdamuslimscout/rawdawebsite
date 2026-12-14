@@ -42,6 +42,8 @@ export const PERMISSIONS = [
   // Activities (later)
   "activities.manage",
   "attendance.record",
+  // Members' badges (increment 8b): choosing, requirements passed, earning, presenting, removing
+  "badges.manage",
   // Configuration
   "reference-data.manage",
   "profile-config.edit",

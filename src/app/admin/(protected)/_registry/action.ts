@@ -152,6 +152,18 @@ const FIELD_LABELS: Record<string, string> = {
   passCount: "عدد المتطلبات المطلوب",
   textAr: "نصّ المتطلب",
   items: "البنود",
+  // Members' badges (increment 8b)
+  badgeId: "الشارة",
+  chosenOn: "تاريخ الاختيار",
+  earnedOn: "تاريخ الحصول",
+  stoppedOn: "تاريخ التوقّف",
+  presentedOn: "تاريخ التسليم",
+  presentedAt: "مناسبة التسليم",
+  passedOn: "تاريخ الاجتياز",
+  examiner: "الفاحص",
+  simplifiedNote: "كيف بُسِّط",
+  requirementIds: "المتطلبات",
+  memberBadgeIds: "الشارات",
 };
 
 function invalidMessage(fields: string[]): string {

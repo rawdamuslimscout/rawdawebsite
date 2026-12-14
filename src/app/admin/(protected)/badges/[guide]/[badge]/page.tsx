@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
-import { getBadgeScreen } from "@/modules/registry";
+import { getBadgeHolders, getBadgeScreen } from "@/modules/registry";
+import { formatDay } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { Check, TextField } from "../../../_registry/profile-fields";
@@ -47,6 +48,7 @@ export default async function BadgePage({ params }: { params: Promise<{ guide: s
   const actor = await requireActor();
   const { guide: guideKey, badge: slug } = await params;
   const { guide, badge, requirements, requiredBy, options, can } = await load(() => getBadgeScreen(actor, guideKey, slug));
+  const holders = await load(() => getBadgeHolders(actor, badge.id));
   const path = [badge.id, guide.key, badge.slug] as const;
   const passOptions = Array.from({ length: Math.max(badge.activeRequirements, badge.passCount ?? 0) }, (_, i) => i + 1);
 
@@ -161,6 +163,30 @@ export default async function BadgePage({ params }: { params: Promise<{ guide: s
               </li>
             ))}
           </ul>
+        </Section>
+      )}
+
+      {holders && (
+        <Section
+          title={`حصلوا عليها (${holders.earned.length})`}
+          description={`بين الأعضاء الذين تطّلع على ملفاتهم.${holders.inProgress ? ` يعمل عليها الآن ${holders.inProgress}.` : ""}`}
+        >
+          {holders.earned.length === 0 ? (
+            <Empty>لم يحصل عليها أحد بعد.</Empty>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {holders.earned.map((m) => (
+                <li key={m.id} className="flex items-center justify-between gap-2 rounded-xl border border-brand-purple/10 px-3 py-2 text-sm">
+                  <Link href={`/admin/members/${m.id}/badges`} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">
+                    {m.fullName}
+                  </Link>
+                  <span className="text-xs text-brand-ink/55" dir="ltr">
+                    {formatDay(m.earnedOn)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       )}
 

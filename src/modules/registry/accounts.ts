@@ -371,6 +371,36 @@ export async function setRolePermissions(actor: Actor, input: z.input<typeof set
   });
 }
 
+const togglePermissionInput = z.object({ roleId: idSchema, permission: z.string().trim().max(60), allowed: z.boolean() });
+
+/**
+ * Adds or removes one permission of a role, with the rules and the audit
+ * entry of setRolePermissions: roles.manage, and holding the permission
+ * yourself for the whole troop (or roles.grant.health for a protected one).
+ * The badge settings use it (D108: the unit leaders and secretaries may give
+ * their unit's members badges).
+ */
+export async function setRolePermission(actor: Actor, input: z.input<typeof togglePermissionInput>) {
+  const { roleId, permission, allowed } = parseInput(togglePermissionInput, input);
+  const [p] = catalogPermissions([permission]);
+  return inTransaction(async (tx) => {
+    const grants = await authorize(tx, actor, "roles.manage", ORG);
+    const role = await tx.role.findUnique({ where: { id: roleId }, ...roleWithPermissions });
+    if (!role) fail("ROLE_NOT_FOUND");
+    assertCanConfer(grants, { grantsAll: false }, [p]);
+    if (permissionsOf(role).includes(p) === allowed) return { changed: false };
+    if (allowed) await tx.rolePermission.create({ data: { roleId: role.id, permission: p } });
+    else await tx.rolePermission.deleteMany({ where: { roleId: role.id, permission: p } });
+    await auditTx(tx, actor, "role.permissions", { resource: "role", id: role.id }, {
+      key: role.key,
+      added: allowed ? p : undefined,
+      removed: allowed ? undefined : p,
+      protected: isProtected(p),
+    });
+    return { changed: true };
+  });
+}
+
 /** Roles with their permissions and how many active grants each has (for the administration screens). */
 export async function listRoles(actor: Actor) {
   return read(async (db) => {

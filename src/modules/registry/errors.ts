@@ -217,6 +217,38 @@ const MESSAGES = {
   BADGE_RULE_TOO_FEW: "العدد المطلوب من المتطلبات أكبر من عدد متطلبات الشارة غير المخفيّة: خفّض العدد أو اختر «كلّ المتطلبات» أوّلًا.",
   BADGE_RULE_COMPULSORY: "المتطلبات الإلزامية أكثر من العدد المطلوب للحصول على الشارة: ارفع العدد، أو ألغِ صفة الإلزام عن أحدها.",
   BADGE_RULE_IMPOSSIBLE: "لا يمكن الحصول على الشارة بهذه القاعدة: تحقّق من عدد المتطلبات المطلوب ومن المتطلبات الإلزامية.",
+  BADGE_REQUIREMENT_IN_USE: "اجتاز عضوٌ هذا المتطلب: لا يتغيّر نصّه ولا بنوده ولا صفة الإلزام فيه ولا الشارة التي يطلبها. أخفِه وأضف متطلبًا جديدًا.",
+
+  // Members' badges (increment 8b)
+  MEMBER_BADGE_NOT_FOUND: "هذه الشارة غير موجودة في ملف العضو.",
+  MEMBER_BADGE_REMOVED: "هذه الشارة محذوفة من ملف العضو، وتبقى للاطّلاع فقط.",
+  BADGE_PASS_NOT_FOUND: "هذا المتطلب غير مسجَّل للعضو.",
+  BADGE_ALREADY_CHOSEN: "اختار العضو هذه الشارة من قبل، وهي قيد العمل أو مكتسبة.",
+  BADGE_NO_UNIT: "العضو ليس في وحدة: تُختار الشارة من دليل وحدته. أدخِله في وحدة أوّلًا، أو أدخِل شارة سابقة.",
+  BADGE_NOT_UNIT_GUIDE: "هذه الشارة ليست من دليل وحدة العضو.",
+  BADGE_WITHDRAWN: "هذه الشارة أو دليلها مخفيّ: لا تُختار.",
+  BADGE_MEMBER_ENDED: "انتهت عضوية هذا العضو: لا تُسجَّل له شارات ولا أوسمة جديدة.",
+  BADGE_FUTURE: "لا يُسجَّل تاريخ في المستقبل.",
+  BADGE_FROZEN: "لا تتغيّر متطلبات شارة مكتسبة أو متوقّفة أو أُدخلت لاحقًا: ألغِ المنح أو استأنف الشارة أوّلًا.",
+  BADGE_PASSED_BEFORE_CHOSEN: "تاريخ اجتياز المتطلب قبل تاريخ اختيار الشارة.",
+  BADGE_PASSED_DATE: "بين المتطلبات المجتازة ما تاريخه قبل اختيار الشارة أو بعد الحصول عليها: صحّح التاريخ.",
+  BADGE_DATES_ORDER: "التواريخ بغير ترتيبها: الاختيار، ثمّ الحصول، ثمّ التسليم؛ والتوقّف بعد الاختيار.",
+  BADGE_REQUIREMENT_WITHDRAWN: "هذا المتطلب مخفيّ من الدليل: لا يُسجَّل اجتيازه.",
+  BADGE_REQUIREMENT_ALREADY_PASSED: "سُجّل اجتياز هذا المتطلب للعضو من قبل.",
+  BADGE_REQUIREMENT_OTHER_BADGE: "هذا المتطلب ليس من متطلبات هذه الشارة.",
+  BADGE_NOT_MET: "لم تكتمل قاعدة الشارة بعد: لا تُمنح.",
+  BADGE_NOT_EARNED: "لم تُمنح هذه الشارة بعد.",
+  BADGE_ALREADY_EARNED: "هذه الشارة ممنوحة.",
+  BADGE_PRESENTED_FIRST: "سُجّل تسليم هذه الشارة: احذف تاريخ التسليم أوّلًا، ثمّ ألغِ المنح.",
+  BADGE_ALREADY_PRESENTED: "سُجّل تسليم هذه الشارة من قبل.",
+  BADGE_STOPPED: "هذه الشارة متوقّفة: استأنفها أوّلًا.",
+  BADGE_NOT_STOPPED: "هذه الشارة ليست متوقّفة.",
+  BADGE_ENTERED_LATER: "شارة سابقة أُدخلت لاحقًا: لها تاريخ الحصول وحده، دون متطلبات.",
+  MEDAL_NONE: "ليس لهذه المجموعة وسام.",
+  MEDAL_NOT_EARNED: "لم يحصل العضو بعد على عدد شارات المجموعة اللازم للوسام.",
+  MEDAL_BEFORE_EARNED: "تاريخ تسليم الوسام قبل حصول العضو عليه.",
+  MEDAL_ALREADY_PRESENTED: "سُجّل تسليم هذا الوسام من قبل.",
+  MEDAL_NOT_FOUND: "تسليم الوسام هذا غير موجود.",
 } as const;
 
 export type RegistryErrorCode = keyof typeof MESSAGES;
@@ -325,6 +357,21 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_ATTENDANCE_FUTURE: "ATTENDANCE_FUTURE",
   RF_ATTENDANCE_MEMBER_ENDED: "ATTENDANCE_MEMBER_ENDED",
   RF_BADGE_RULE: "BADGE_RULE_IMPOSSIBLE",
+  RF_BADGE_REQUIREMENT_IN_USE: "BADGE_REQUIREMENT_IN_USE",
+  RF_BADGE_FUTURE: "BADGE_FUTURE",
+  RF_BADGE_MEMBER_ENDED: "BADGE_MEMBER_ENDED",
+  RF_BADGE_CHOOSE_FIRST: "INVALID_INPUT",
+  RF_BADGE_NO_UNIT: "BADGE_NO_UNIT",
+  RF_BADGE_WITHDRAWN: "BADGE_WITHDRAWN",
+  RF_BADGE_NOT_UNIT_GUIDE: "BADGE_NOT_UNIT_GUIDE",
+  RF_BADGE_FROZEN: "BADGE_FROZEN",
+  RF_BADGE_PASSED_BEFORE_CHOSEN: "BADGE_PASSED_BEFORE_CHOSEN",
+  RF_BADGE_REQUIREMENT_WITHDRAWN: "BADGE_REQUIREMENT_WITHDRAWN",
+  RF_BADGE_PASSED_DATE: "BADGE_PASSED_DATE",
+  RF_BADGE_NOT_MET: "BADGE_NOT_MET",
+  RF_MEDAL_NONE: "MEDAL_NONE",
+  RF_MEDAL_NOT_EARNED: "MEDAL_NOT_EARNED",
+  RF_MEDAL_BEFORE_EARNED: "MEDAL_BEFORE_EARNED",
 };
 
 /**
@@ -358,6 +405,9 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "AttendanceRecord", column: "memberId", code: "ATTENDANCE_ALREADY_RECORDED" }, // AttendanceRecord_one_per_day
   { model: "ScoutingActivityType", column: "", code: "LIST_NAME_TAKEN" }, // ScoutingActivityType_label_unique
   { model: "Badge", column: "", code: "BADGE_NAME_TAKEN" }, // Badge_name_unique (its key is generated)
+  { model: "MemberBadge", column: "badgeId", code: "BADGE_ALREADY_CHOSEN" }, // MemberBadge_open_unique
+  { model: "MemberBadgeRequirement", column: "requirementId", code: "BADGE_REQUIREMENT_ALREADY_PASSED" }, // MemberBadgeRequirement_open_unique
+  { model: "MemberMedal", column: "groupId", code: "MEDAL_ALREADY_PRESENTED" }, // MemberMedal_open_unique
 ];
 
 /** CHECK constraints whose violation the reader can fix (the others mean a bug and stay errors). */
@@ -396,6 +446,13 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   Badge_pass_count: "INVALID_INPUT",
   BadgeRequirement_required: "INVALID_INPUT",
   BadgeRequirement_not_itself: "BADGE_REQUIRES_ITSELF",
+  MemberBadge_dates: "BADGE_DATES_ORDER",
+  MemberBadge_text: "INVALID_INPUT",
+  MemberBadge_steps: "INVALID_INPUT",
+  MemberBadge_earned_or_stopped: "BADGE_STOPPED",
+  MemberBadgeRequirement_simplified: "INVALID_INPUT",
+  MemberBadgeRequirement_text: "INVALID_INPUT",
+  MemberMedal_text: "INVALID_INPUT",
 };
 
 /** Turns a database error into a RegistryError when it is one of our rules; otherwise returns it unchanged. */
