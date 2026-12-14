@@ -1,0 +1,202 @@
+# 10 — Reports and exports: design
+
+**Status: proposed 2026-12-14, waiting for the troop's answers
+([questions-reports-ar.md](questions-reports-ar.md)). No code yet.** This is the last of the
+four parts the user chose to build before the import (06, increments 7–10).
+
+Today every list in the system is on a screen, and nothing can be downloaded:
+- the members list (search, unit, group, current or former, verification), general
+  columns only;
+- the attendance summary (7b), the badges follow-up (8b) and the applications' counts
+  (9a);
+- the home page's counts.
+
+The permissions for reports and exports exist since increment 2 (`reports.view`,
+`reports.export`, `members.export`, and the protected `members.export.health`), but no screen
+uses them yet. The roadmap asks for "lists and statistics, exported with each field's
+export permission" (06, item 10; D68's «يُصدَّر» switch on each custom field).
+
+Until the import (6), production has one member, so most reports will show little; they are
+built and tested on sample data, and become useful when the members are entered.
+
+Contents: [1 Scope](#1-scope) · [2 The reports](#2-the-reports) · [3 Downloads](#3-downloads) ·
+[4 Permissions](#4-permissions) · [5 Screens](#5-screens) · [6 Privacy and audit](#6-privacy-and-audit) ·
+[7 Model](#7-model) · [8 Increments](#8-increments)
+
+---
+
+## 1. Scope
+
+**In:**
+- a «التقارير» page: each report with its filters, shown on the screen, printable from the
+  browser, and downloadable as Excel or CSV by those allowed;
+- statistics (counts, no names) for the troop and for what the association asks (question 2);
+- member lists with columns chosen by the reader, among the fields they may read and that
+  may be exported;
+- downloads of the screens that already exist (the attendance summary, the badges
+  follow-up, the applications).
+
+**Out:**
+- reports sent by email or on a schedule (the system sends no messages, D28);
+- statistics on the public website (question 11);
+- charts beyond simple bars on the screen;
+- an API for other systems;
+- health values anywhere except the health sheet of §2 F (04 §5), if the troop wants it
+  (question 7);
+- the import (6).
+
+## 2. The reports
+
+Each report reads the existing tables when it is opened; nothing is stored. Every report is
+limited to the reader's scope, with the same query as the members list: a unit leader sees
+their unit, a group leader their groups, the troop's roles the whole troop. Filters only
+narrow it. The data classes are those of 02 §6: G general, P personal, R restricted, H health.
+
+Which reports come first is question 1. Proposed:
+
+**A. Statistics** (counts only; built from G data):
+- **A1. The troop today**: current members by unit, stage and gender; leaders (members
+  holding a position) and members; suspended members apart. On a chosen date, today by
+  default.
+- **A2. The year's movement**: joined, membership ended (by reason), suspended and
+  reactivated, by stage and unit, over a scouting year (question 3) or two dates.
+- **A3. Ages**: members by age in whole years on a date, and by stage.
+- **A4. The association's census**, in the association's own columns, if it asks for one
+  (question 2).
+
+**B. Member lists** (one line per member):
+- **B1. The members list**: the list of the «الأعضاء» screen, with its filters, and the
+  columns the reader chooses (§3).
+- **B2. Contacts**: per unit, each member with the parents' phones and the emergency
+  contacts (P).
+- **B3. Moving up**: members whose age on a date is past their stage's ages (or below),
+  with their stage and age in years (G, as on the applications' list; not the date of
+  birth). A list for the leaders to decide; the system moves nobody (question 9).
+- **B4. Files to complete**: members whose file is not verified, by section missing or
+  awaiting review (02 §9), to chase.
+
+**C. Progression and training:**
+- **C1. Ranks**: each member's latest rank in their stage, and members without one.
+- **C2. Badges**: badges given in a period, by unit and badge (totals; the follow-up stays
+  as it is).
+- **C3. Leaders' training**: courses, studies and wood badge levels held by those with a
+  position. Lists only: which training a position requires is not a rule the system knows.
+- **C4. Positions**: who holds which position (troop, unit, group), since when; positions
+  with nobody.
+
+**D. Activities:**
+- **D1. Attendance**: the summary of 7b, by unit and period, downloadable.
+- **D2. An activity's sheet**: the names expected at an activity, to print and fill by hand
+  where there is no phone or network.
+
+**E. Join applications:**
+- **E1. Applications**: by month received, step, stage, «كيف عرفتم بالفوج», accepted, and
+  fees not paid. Erased applications are counted (their line is kept, 09 §8) without any
+  personal data.
+
+**F. Health** (H; question 7):
+- **F1. An activity's health sheet**: for the members expected at an activity (a camp, a
+  trip): blood type, chronic diseases, regular medication, medication allergies, glasses,
+  and the emergency contacts. On the screen and printed, by those who read health data for
+  those members (the unit leader for their unit, the troop secretary, the unit and group
+  secretaries, a health officer); each opening logged per member, as for the health tab.
+  Downloading it needs `members.export.health`, which no role holds and only a system
+  administrator can grant, with a purpose written each time (04 §5).
+
+## 3. Downloads
+
+- **Formats**: Excel (`.xlsx`, the sheet right to left, a header row with the Arabic
+  labels, dates as dates) and CSV (UTF-8 with a byte order mark, so Excel shows Arabic).
+  No PDF: the screen's report prints from the browser with its own print style (question 4).
+- **Columns of a member list**: chosen from the published profile, by each field's key
+  (03 §3: relabelling a field never breaks a saved choice). A field is offered only if
+  the reader may read it (its class, and its access rules, 03 §7) and if it may be exported:
+  core fields always, custom fields when «يُصدَّر» is on. P and R columns also need
+  `members.export`; H columns are never offered in a list (only F1).
+- **Rows**: the reader's scope and the filters, as on the screen. Former members only for
+  those who read them (`members.former.read`).
+- **The file is made on request and sent straight to the browser**: never stored (not in
+  R2, not on the server), no link to share, not cached (`Cache-Control: no-store`). Its name
+  is the report and the date, never a person's name.
+- **Inside the file**: an Excel file has a second sheet «معلومات»: the report, its filters,
+  when it was made and by whom, the number of rows, and «يحتوي بيانات شخصية: لا تشاركه
+  خارج الفوج» when it holds P or R columns (question 8). A CSV holds the table only.
+- **Values a spreadsheet would run as a formula** (starting with `=`, `+`, `-` or `@`) are
+  written as text.
+- **No new dependency proposed**: an `.xlsx` is a zip of a few XML files, which the code
+  can write with Node's own compression; tested by reading the files back. If that proves
+  fragile, a maintained library (ExcelJS) instead, as a decision at build time.
+
+## 4. Permissions
+
+The existing permissions, with one meaning each:
+
+| Permission | Allows | Holders today |
+|---|---|---|
+| `reports.view` | «التقارير»: the statistics and reports on the screen, in the reader's scope | troop leader, troop secretary, registry officer, unit leader, unit admin, viewer |
+| `reports.export` | downloading statistics and reports without personal data (counts, G lists) | troop leader |
+| `members.export` | downloading lists with personal (P) or restricted (R) columns, as far as the reader may read them | troop leader, troop secretary, registry officer |
+| `members.export.health` 🔒 | downloading the health sheet, with a purpose | nobody (a system administrator may grant it) |
+
+Each report also needs the reading permission of what it shows (`members.read`,
+`members.personal.read`, `applications.read`; activities and attendance as their screens
+already allow, 07 §5) in the reader's scope.
+The system administrator holds all of them except the protected one.
+
+Two gaps in today's roles (question 5 and 6):
+- the troop secretary may download member lists but not the statistics (`reports.export`);
+  probably an oversight of increment 2. **Proposed:** give it to them;
+- unit leaders see their unit's reports but download nothing. 02 §6 proposed exports of their
+  own unit (G and P) for the unit admin role; nobody holds that role on production.
+  **Proposed:** unchanged until the troop says otherwise.
+
+Any change to a role is a small configuration migration, logged as in 7a and 8b.
+
+## 5. Screens
+
+- **«التقارير»** (`/admin/reports`), in the menu and on the home page for `reports.view`:
+  the reports grouped (الإحصاء، الأعضاء، التقدّم والتدريب، الأنشطة، الطلبات، الصحّة),
+  each one offered only to those who may open it.
+- **A report's page**: its filters at the top (date or period, unit, stage, gender…), the
+  table, the totals, and the buttons «تنزيل Excel» and «تنزيل CSV» for those allowed; a
+  print style without the menu.
+- **The members list**: a «تنزيل» button (with `members.export` or `reports.export`) opening
+  the column chooser: the fields grouped by section, P and R marked, the current filters
+  kept.
+- **The attendance summary, the badges follow-up and the applications**: a «تنزيل» button
+  on each.
+- Checked at a computer's and a phone's width, as before.
+
+## 6. Privacy and audit
+
+- Every download writes `report.export`: the report, the filters, the columns' keys, the
+  number of rows and the format. **Never a value.** A health sheet also writes, per member,
+  the health read of 04 §5 (who, when, which member) and the purpose given.
+- No report, list, statistic or count shows health values, except F1.
+- Counts are for the troop's users only; small numbers can point to a person (a unit with
+  one girl), so no statistic leaves the system unless someone downloads it.
+- An applicant's personal data never appears in a report once erased (09 §8).
+- Downloads open only to signed-in users on `mis`; nothing public.
+
+## 7. Model
+
+**No table is needed**: reports read the existing tables, and the audit log records the
+downloads. A migration only if the troop changes who may download (§4), or wants saved
+column choices («قوالب التصدير», question 10: proposed not now).
+
+Rules the code keeps, tested at the service level like the rest of the registry: the scope
+of every query, the class of every column, the «يُصدَّر» switch, the former members, the
+erased applications, the protected health permission.
+
+## 8. Increments
+
+- **10a, statistics and reports on the screen**: «التقارير» and the reports the troop
+  chooses first (question 1), with their downloads of counts and G lists
+  (`reports.export`); the downloads of the existing screens.
+- **10b, member lists with chosen columns**: the column chooser, P and R columns
+  (`members.export`), the «معلومات» sheet, the audit.
+- **10c, the health sheet** (F1), if the troop wants it, as answered in question 7.
+
+Each one as before: tests, a local smoke test, a rehearsal on a copy of production's data
+(with the rollback, if there is a migration), the docs, then production only with the
+user's approval. Then the import (6).
