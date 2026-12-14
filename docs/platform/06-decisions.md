@@ -448,7 +448,7 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
    following up (live on production since 2026-12-14, migration
    `20261214220000_join_applications`, the form closed until the troop opens it; tests in
    `tests/integration/join-applications.int.ts` and `tests/join-rules.test.ts`), 9b accepting
-   with the four stages (built, D110: migrations `20261215100000_four_stages` and
+   with the four stages (built, D110; live on production since 2026-12-14: migrations `20261215100000_four_stages` and
    `20261215110000_join_accepting`; tests in `tests/integration/joining-accepted.int.ts` and
    `tests/stage-ages.test.ts`).
 10. **Reports and exports**: lists and statistics, exported with each field's export
