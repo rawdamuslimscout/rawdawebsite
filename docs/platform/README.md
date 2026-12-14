@@ -330,6 +330,9 @@ database holds the steps, who changes what and when, and nothing deleted. Proven
 updated `authorization.int.ts`; checked on a local copy of the app, and rehearsed on a
 local restore of the production backup, rollback and re-apply included. Design in
 [09-join-applications.md](09-join-applications.md); applying it is in the runbook (§4).
+Afterwards, at the user's request (2026-12-14, no migration): the form no longer asks
+about earlier scouting, and the form and both system screens were redesigned (09 §7; the
+runbook's "Deploying the join applications' redesign").
 
 **Not built yet**, in the order the user chose on 2026-12-10:
 - accepting a join application into the registry, with the fee's follow-up (9b); the

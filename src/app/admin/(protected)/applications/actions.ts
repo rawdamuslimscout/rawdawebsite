@@ -10,7 +10,7 @@ import {
   takeJoinApplication,
   updateJoinSettings,
 } from "@/modules/registry";
-import { nullableText, optionalNumber, registryAction, text } from "../_registry/action";
+import { nullableText, registryAction, text } from "../_registry/action";
 import type { ActionResult } from "../_registry/types";
 
 /*
@@ -56,7 +56,10 @@ export async function removeApplicationNoteAction(id: string, noteId: string, fo
   return registryAction((actor) => removeJoinNote(actor, { noteId, reason: text(form, "reason") }), { revalidate: [detail(id)] });
 }
 
-/** The child's data, as the correction form sends it: every field, "" for an empty optional one. */
+/**
+ * The child's data, as the correction form sends it: every field, "" for an empty optional one.
+ * Earlier scouting is no longer asked (2026-12-14): left out here, the service keeps what is stored.
+ */
 export async function correctApplicationAction(id: string, form: FormData): Promise<ActionResult> {
   return registryAction(
     (actor) =>
@@ -68,9 +71,6 @@ export async function correctApplicationAction(id: string, form: FormData): Prom
         isRawdaPupil: text(form, "isRawdaPupil") === "yes",
         school: text(form, "school"),
         schoolClass: text(form, "schoolClass"),
-        previousTroopId: nullableText(form, "previousTroopId"),
-        previousTroopOther: text(form, "previousTroopOther"),
-        scoutingSinceYear: optionalNumber(form, "scoutingSinceYear"),
         relativesInTroop: text(form, "relativesInTroop"),
       }),
     { revalidate: paths(id) },

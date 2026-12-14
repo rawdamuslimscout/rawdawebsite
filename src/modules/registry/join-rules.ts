@@ -92,21 +92,5 @@ export function reasonRequired(from: JoinStatus, to: JoinStatus): boolean {
 
 // ------------------------------------------------------------------ ages
 
-/** Whole years of age on a day (both dates at UTC midnight, as Prisma reads @db.Date). */
-export function ageOn(dateOfBirth: Date, day: Date): number {
-  let years = day.getUTCFullYear() - dateOfBirth.getUTCFullYear();
-  const beforeBirthday =
-    day.getUTCMonth() < dateOfBirth.getUTCMonth() ||
-    (day.getUTCMonth() === dateOfBirth.getUTCMonth() && day.getUTCDate() < dateOfBirth.getUTCDate());
-  if (beforeBirthday) years -= 1;
-  return Math.max(0, years);
-}
-
-/** «9 سنوات»، «سنة واحدة»… for the lists. */
-export function ageText(years: number): string {
-  if (years === 0) return "أقلّ من سنة";
-  if (years === 1) return "سنة واحدة";
-  if (years === 2) return "سنتان";
-  if (years <= 10) return `${years} سنوات`;
-  return `${years} سنة`;
-}
+// In their own module (no server-only import), so the public form can use them too.
+export { ageOn, ageText } from "./join-age";

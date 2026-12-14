@@ -318,7 +318,11 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
         where.submission = { OR: [{ fatherPhoneE164: e164 }, { motherPhoneE164: e164 }, { fillerPhoneE164: e164 }] };
       } else where.fullName = { contains: query, mode: "insensitive" };
     }
-    const [total, rows, byStep] = await Promise.all([
+    // A new application nobody has taken after the days promised to the family is late.
+    const settings = await db.joinSettings.findUnique({ where: { id: "join" }, select: { replyDays: true } });
+    const replyDays = settings?.replyDays ?? 7;
+    const lateBefore = new Date(Date.now() - replyDays * 86_400_000);
+    const [total, rows, byStep, late, oldestNew] = await Promise.all([
       db.joinApplication.count({ where }),
       db.joinApplication.findMany({
         where,
@@ -341,6 +345,8 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
         },
       }),
       db.joinApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+      db.joinApplication.count({ where: { status: "NEW", createdAt: { lt: lateBefore } } }),
+      db.joinApplication.findFirst({ where: { status: "NEW" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     ]);
     const today = beirutToday();
     const counts = Object.fromEntries(STEPS.map((s) => [s, 0])) as Record<JoinStatus, number>;
@@ -352,6 +358,9 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
       pageSize: PAGE_SIZE,
       total,
       counts,
+      replyDays,
+      late,
+      oldestNewAt: oldestNew?.createdAt ?? null,
       canProcess: mayProcess(grants),
       rows: rows.map((r) => ({
         id: r.id,
@@ -365,6 +374,7 @@ export async function listJoinApplications(actor: Actor, input: z.input<typeof l
         isRawdaPupil: r.isRawdaPupil,
         status: r.status as JoinStatus,
         receivedAt: r.createdAt,
+        late: r.status === "NEW" && r.createdAt < lateBefore,
         erased: r.erasedAt !== null,
         assignedTo: r.assignedTo?.displayName ?? null,
       })),
@@ -401,12 +411,14 @@ export async function getJoinApplication(actor: Actor, id: string) {
       ...row.statusChanges.map((c) => c.changedById),
     ]);
     const lookups = canProcess ? await getJoinFormLookups() : null;
+    const settings = await db.joinSettings.findUnique({ where: { id: "join" }, select: { replyDays: true } });
     const today = beirutToday();
     const status = row.status as JoinStatus;
     const s = row.submission;
     return {
       canProcess,
       today,
+      replyDays: settings?.replyDays ?? 7,
       application: {
         id: row.id,
         position: row.position,
