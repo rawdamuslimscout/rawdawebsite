@@ -160,12 +160,14 @@ function BirthDate({ p, today, error }: { p: string; today: string; error?: stri
   const age = valid ? ageOn(utcDay(value), utcDay(today)) : null;
   const thisYear = Number(today.slice(0, 4));
   const years = Array.from({ length: 81 }, (_, i) => thisYear - i);
-  const select = `${inputClass} px-3`;
+  // Less padding, and widths that keep «اليوم», «السنة», a chosen year and the longest month's name whole on a
+  // 360px phone; below that the year moves under the others rather than being cut.
+  const select = `${inputClass.replace("px-4", "ps-2 pe-1")} min-w-0`;
   const errorId = `${p}dateOfBirth-error`;
   return (
     <fieldset aria-describedby={error ? errorId : undefined}>
       <legend className={labelClass}>تاريخ الميلاد</legend>
-      <div className="grid grid-cols-[1fr_1.7fr_1.2fr] gap-2">
+      <div className="flex flex-wrap gap-2">
         <select
           aria-label="اليوم"
           name={`${p}dobDay`}
@@ -173,7 +175,7 @@ function BirthDate({ p, today, error }: { p: string; today: string; error?: stri
           onChange={(e) => setDay(e.target.value)}
           data-field={`${p}dateOfBirth`}
           aria-invalid={!!error || undefined}
-          className={select}
+          className={`${select} flex-[1_1_4.5rem]`}
         >
           <option value="">اليوم</option>
           {Array.from({ length: 31 }, (_, i) => (
@@ -182,7 +184,7 @@ function BirthDate({ p, today, error }: { p: string; today: string; error?: stri
             </option>
           ))}
         </select>
-        <select aria-label="الشهر" name={`${p}dobMonth`} value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={!!error || undefined} className={select}>
+        <select aria-label="الشهر" name={`${p}dobMonth`} value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={!!error || undefined} className={`${select} flex-[2_1_7.25rem]`}>
           <option value="">الشهر</option>
           {MONTHS.map((m, i) => (
             <option key={m} value={String(i + 1)}>
@@ -190,7 +192,7 @@ function BirthDate({ p, today, error }: { p: string; today: string; error?: stri
             </option>
           ))}
         </select>
-        <select aria-label="السنة" name={`${p}dobYear`} value={year} onChange={(e) => setYear(e.target.value)} aria-invalid={!!error || undefined} className={select}>
+        <select aria-label="السنة" name={`${p}dobYear`} value={year} onChange={(e) => setYear(e.target.value)} aria-invalid={!!error || undefined} className={`${select} flex-[1_1_4.5rem]`}>
           <option value="">السنة</option>
           {years.map((y) => (
             <option key={y} value={String(y)}>
@@ -445,8 +447,9 @@ function Success({ reference, replyDays, names, whatsappHref }: { reference: str
       <h2 className="mt-5 font-display text-2xl font-bold text-brand-ink sm:text-3xl">وصل طلبكم، شكرًا لكم</h2>
       {names.length > 0 && <p className="mt-2 text-sm text-brand-ink/65">طلب انتساب {names.join(" و")}</p>}
       <p className="mt-6 text-sm font-semibold text-brand-ink/70">رقم الطلب</p>
-      <div className="mt-2 inline-flex items-center gap-3 rounded-2xl border-2 border-dashed border-brand-purple/25 bg-brand-purple-tint px-5 py-3">
-        <span dir="ltr" className="font-display text-3xl font-bold tracking-wider text-brand-purple">
+      <div className="mt-2 inline-flex max-w-full flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-brand-purple/25 bg-brand-purple-tint px-5 py-3">
+        {/* One line on every phone: broken at the hyphen, the reference reads backwards. */}
+        <span dir="ltr" className="whitespace-nowrap font-display text-2xl font-bold tracking-wider text-brand-purple sm:text-3xl">
           {reference}
         </span>
         <button

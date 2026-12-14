@@ -1762,6 +1762,18 @@ a phone's and a computer's width, the page never wider than the phone. The one
 application already received (through the old form, being followed up) is unchanged:
 the redesign wrote nothing. Not yet done: step 3, signed in.
 
+Follow-up, found on the live form the same day (no migration, nothing written): on a
+phone 360px wide (many Android phones) the date of birth's menus cut the chosen day and
+year («015» for 2015) and the month's name, and the confirmation's reference broke at
+its hyphen and read backwards. The menus now have less padding and widths that keep
+«اليوم», «السنة», a year and «تشرين الثاني» whole at 360px; narrower, the year moves
+under the others. The reference stays on one line (a size smaller on phones), the copy
+button under it when there is no room. Checked: typecheck, lint, the 184 unit tests,
+the production build; the menus measured at 320, 360, 375, 390 and 1280px, empty and
+with the longest month; the whole form sent at 320, 360 and 390px, the confirmation
+whole. Deploying: merge to `main`; then on a phone, `/join/apply`, pick 28 تشرين الثاني
+2015 and see the three whole.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
