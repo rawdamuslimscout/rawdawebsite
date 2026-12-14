@@ -2,7 +2,8 @@
 
 **Status: the essential questions of [questions-badges-ar.md](questions-badges-ar.md)
 were answered on 2026-12-12 (06 D106); the other questions keep their proposals until
-answered. 8a, the catalogue, is built (06 D107); 8b, the members' progress, is next.**
+answered. 8a, the catalogue, is live on production since 2026-12-14 (06 D107); 8b, the
+members' progress, is next.**
 This is the second of the four parts the user chose to build before the import (06,
 increments 7–10).
 
@@ -228,7 +229,7 @@ transparent.
 
 ## 10. Increments
 
-- **8a, the catalogue** (built, 06 D107): migration `20261214120000_badge_catalogue`
+- **8a, the catalogue** (live on production since 2026-12-14, 06 D107): migration `20261214120000_badge_catalogue`
   with the tables of §3 for the catalogue and the unit's guide, seeded from
   `catalogue.json` by `scripts/badge-catalogue-sql.mjs`; the pictures; «دليل الشارات»;
   editing the catalogue (D106); the unit's guide on its page. Tests in

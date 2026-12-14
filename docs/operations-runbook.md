@@ -1403,6 +1403,30 @@ Checked before merging, 2026-12-14:
   refused, the badge hidden from readers and kept for the secretary; the audit entries;
   the public pages answering 200.
 
+**Done on production, 2026-12-14.** Before applying, a read-only JSON snapshot of every
+table was taken in `../rawda-backups/2026-12-14-before-badges` (94 tables). The
+precheck passed:
+- the last migration was `20261211120000_secretaries_read_members`, none unfinished,
+  and this one not recorded;
+- no badge table, column, enum or function yet; the stages `cubs`, `scouts` and
+  `rovers` and the four guard functions the migration uses present;
+- 6 units, no unit profile; 94 tables, RLS on every one; 95 `rf_*` triggers.
+
+Steps 3–4 passed, then `main` was deployed. Results:
+- no drift;
+- every existing table's contents identical to the snapshot, apart from
+  `_prisma_migrations` (+1);
+- the catalogue: 4 guides, 30 groups, 10 medals, 271 badges, 1,778 requirements, 16
+  naming a badge, 43 compulsory, no troop or withdrawn badge; the guides' stages
+  `cubs=cubs scouts=scouts advanced=- rovers=rovers`;
+- the units by guide, from their stage: 2 on the cubs' guide, 4 on the scouts'; none
+  with a guide of its own;
+- 98 tables, RLS on every one; 107 `rf_*` triggers; no `rf_*` function without its
+  `search_path`.
+
+Step 6 signed in is for the system administrator: «دليل الشارات», and on the advanced
+scouts' unit page, setting its guide to the advanced guide (D106).
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
