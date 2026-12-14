@@ -452,4 +452,6 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
    `20261215110000_join_accepting`; tests in `tests/integration/joining-accepted.int.ts` and
    `tests/stage-ages.test.ts`).
 10. **Reports and exports**: lists and statistics, exported with each field's export
-    permission (D68's "exportable" flag).
+    permission (D68's "exportable" flag). Design proposed 2026-12-14 in
+    [10-reports-exports.md](10-reports-exports.md), with the troop's questions in
+    [questions-reports-ar.md](questions-reports-ar.md); no code until they answer.
