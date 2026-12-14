@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, TableProperties } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { getMembersScreen } from "@/modules/registry";
 import { ACTIVITY_STATUS_LABELS, MEMBERSHIP_STATUS_LABELS, REGISTRY_STATUS_LABELS } from "@/modules/registry/labels";
@@ -43,6 +43,12 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     const s = next.toString();
     return s ? `/admin/members?${s}` : "/admin/members";
   };
+  // The same filters, for «قائمة الأعضاء» (10b): columns to choose, print and download.
+  const listQuery = new URLSearchParams(
+    Object.entries({ q: params.q, unit: params.unit, group: params.group, status: params.status, verification: params.verification }).filter(
+      (e): e is [string, string] => !!e[1],
+    ),
+  ).toString();
 
   return (
     <div>
@@ -50,6 +56,12 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         title="الأعضاء"
         subtitle="تظهر لك الأعضاء الذين تشملهم أدوارك. ابحث بالاسم أو برقم العضوية (مثل RF-1234-5678)."
       >
+        {screen.can.listReport && (
+          <Link href={`/admin/reports/members${listQuery ? `?${listQuery}` : ""}`} className={buttonClass("secondary")}>
+            <TableProperties className="h-4 w-4" aria-hidden="true" />
+            قائمة بأعمدة تختارونها
+          </Link>
+        )}
         {screen.can.create && (
           <Link href="/admin/members/new" className={buttonClass("primary")}>
             <Plus className="h-4 w-4" aria-hidden="true" />

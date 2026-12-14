@@ -110,8 +110,9 @@ after(async () => {
 });
 
 test("the migration: the troop secretary downloads reports too, logged; nobody else gained it", async () => {
+  // The shipped roles (other test files make roles of their own in the shared database).
   const holders = (
-    await prisma.rolePermission.findMany({ where: { permission: "reports.export" }, select: { role: { select: { key: true } } } })
+    await prisma.rolePermission.findMany({ where: { permission: "reports.export", role: { isSystem: true } }, select: { role: { select: { key: true } } } })
   ).map((r) => r.role.key);
   assert.deepEqual(holders.sort(), ["troop_leader", "troop_secretary"]);
   const audit = await prisma.auditLog.findMany({ where: { id: { startsWith: "audit_d111_" } } });
@@ -136,10 +137,11 @@ test("who sees «التقارير»: reports.view in any scope; each report as t
   await rejectsWith(runReport(editor, "troop"), "FORBIDDEN");
 
   const keys = (groups: Awaited<ReturnType<typeof getReportsIndex>>) => groups.flatMap((g) => g.reports.map((r) => r.key));
-  assert.deepEqual(keys(await getReportsIndex(troopLeader)), ["troop", "movement", "moving-up", "files", "positions", "attendance", "applications"]);
-  assert.deepEqual(keys(await getReportsIndex(secretary)), ["troop", "movement", "moving-up", "files", "positions", "attendance", "applications"]);
+  const all = ["troop", "movement", "members", "moving-up", "files", "positions", "attendance", "applications"];
+  assert.deepEqual(keys(await getReportsIndex(troopLeader)), all);
+  assert.deepEqual(keys(await getReportsIndex(secretary)), all);
   // The applications are the troop's (applications.read at troop level): not a unit leader's.
-  assert.deepEqual(keys(await getReportsIndex(unitLeader)), ["troop", "movement", "moving-up", "files", "positions", "attendance"]);
+  assert.deepEqual(keys(await getReportsIndex(unitLeader)), all.filter((k) => k !== "applications"));
   await rejectsWith(runReport(unitLeader, "applications"), "FORBIDDEN");
   await rejectsWith(runReport(troopLeader, "nothing-here"), "REPORT_NOT_FOUND");
   await rejectsWith(runReport(troopLeader, "troop", { date: "2026-02-30" }), "INVALID_INPUT");

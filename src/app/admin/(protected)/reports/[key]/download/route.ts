@@ -37,7 +37,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ key:
   if (format !== "xlsx" && format !== "csv") return refusal(404, "صيغة الملفّ غير معروفة.");
   const table = sp.get("table") ?? "0";
   if (!/^\d{1,2}$/.test(table)) return refusal(404, "هذا الجدول غير موجود في التقرير.");
-  const filters = Object.fromEntries(["date", "from", "to", "year", "unit"].flatMap((k) => (sp.has(k) ? [[k, sp.get(k)]] : [])));
+  const filters = Object.fromEntries(
+    ["date", "from", "to", "year", "unit", "group", "status", "verification", "q", "cols"].flatMap((k) => (sp.has(k) ? [[k, sp.get(k)]] : [])),
+  );
   try {
     const file = await exportReport({ userId }, key, filters, format, Number(table));
     return new NextResponse(new Uint8Array(file.body), {

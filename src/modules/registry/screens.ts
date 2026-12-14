@@ -276,6 +276,8 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
         create: holdsAt(grants, "members.create", ORGANIZATION),
         createWithBirthDate: holdsAt(grants, "members.personal.write", ORGANIZATION),
         seeFormer: holdsAt(grants, "members.former.read", ORGANIZATION) || grants.grants.some((g) => g.scope.type === "UNIT"),
+        /** «قائمة الأعضاء» with chosen columns (10b), under «التقارير»: whoever holds reports.view; the report checks its own scope. */
+        listReport: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },
     };
   });

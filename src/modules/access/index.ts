@@ -22,6 +22,7 @@ export {
   holdsAllAtOrganization,
   evaluate,
   resolveTarget,
+  memberTargetOf,
   userCan,
   memberScopeWhere,
   type Grant,

@@ -2,7 +2,8 @@
 
 **Status: proposed 2026-12-14; the proposals adopted as the answers the same day (06 D111:
 the user, "make what you see is better"). 10a built 2026-12-15 (§9), its migration
-applied to production and deployed the same day, with the user's approval.** This is the last of the four parts
+applied to production and deployed the same day, with the user's approval. 10b built
+2026-12-15 (§10), without a migration; deployed only with the user's approval.** This is the last of the four parts
 the user chose to build before the import (06, increments 7–10).
 
 Today every list in the system is on a screen, and nothing can be downloaded:
@@ -22,7 +23,8 @@ built and tested on sample data, and become useful when the members are entered.
 
 Contents: [1 Scope](#1-scope) · [2 The reports](#2-the-reports) · [3 Downloads](#3-downloads) ·
 [4 Permissions](#4-permissions) · [5 Screens](#5-screens) · [6 Privacy and audit](#6-privacy-and-audit) ·
-[7 Model](#7-model) · [8 Increments](#8-increments) · [9 10a as built](#9-10a-as-built-2026-12-15)
+[7 Model](#7-model) · [8 Increments](#8-increments) · [9 10a as built](#9-10a-as-built-2026-12-15) ·
+[10 10b as built](#10-10b-as-built-2026-12-15)
 
 ---
 
@@ -275,3 +277,69 @@ read back) and `tests/integration/reports.int.ts` (the migration; who sees what;
 report's figures on sample members; the scopes of a unit leader and a group's viewer;
 downloads refused, made and logged), with the updated `authorization.int.ts`,
 `portal.int.ts` and `join-applications.int.ts`. Applying it is in the runbook (§4).
+
+## 10. 10b as built (2026-12-15)
+
+**The list.** «قائمة الأعضاء» (`/admin/reports/members`), first among the reports, for
+every holder of `reports.view`, over the members they see with `members.read` (the members
+list's own filter, as in 10a). The «الأعضاء» screen links to it («قائمة بأعمدة
+تختارونها») for the same readers, keeping its filters. Its filters are the members
+screen's: a name or member code, the unit, the group (when the reader sees any), current,
+former or all members (former ones only for those who read them), and the file's status.
+Members are listed by name.
+
+**Columns** (06 D113). Every list starts with the full name and the member code; the
+reader adds columns in «الأعمدة»:
+- the list's own (G): the unit, the stage, the groups, the positions, the membership
+  status, the activity status, the file's status, the day they joined the troop (10a's
+  rule, D112) and the age in whole years today;
+- the published profile's fields, by section and in the form's order, by their key (03 §3).
+  A field is offered if it is enabled, is not a file, is not health data (in any section:
+  health stays for 10c), may be exported (core fields always; the troop's own fields when
+  «يُصدَّر» is on, so a field that may not be exported is absent from the screen too, and
+  the screen and its file always match), and the reader may read its class through its
+  access rules for some member. P and R columns are marked «شخصية» and «مقيّدة».
+
+With no column chosen, the list shows the members screen's columns (unit, gender,
+membership, file status) and the chooser is open; once columns are chosen it is folded.
+The columns follow the order chosen. The address holds the keys (`c=` once per column, or
+`cols=` separated by commas), so a list can be kept as a bookmark; a key the reader may
+not choose, or no longer in the form, is dropped, with a note saying how many; a key that
+is not a key is refused; 60 columns at most.
+
+**Cells.** Each cell is checked again on its member. A reader whose roles differ from one
+unit to another (the troop's general data, and the personal data of their own unit) sees
+«غير متاح» where they may not read the field, explained under the table. Values read as on
+the member's file: the options' labels, «غير معروف» and «لا ينطبق» as recorded, a field
+that its conditions do not ask of this member left blank, dates as dates and numbers as
+numbers. A phone shows where it comes from («03 123 456 (رقم الأب)»), or «لا يوجد رقم».
+Records are summed up in one cell: the current address, each emergency contact as «name
+(relationship): phone», the current job, the latest rank recorded (by the day attained),
+degrees, courses and studies with their year, wood badge levels, the leadership bodies they sit on
+today, languages and hobbies. A former member's unit reads «<unit> (سابقًا)»; one never
+placed, «على مستوى الفوج (بلا وحدة)». Days, phones and member codes are isolated left to
+right after Arabic text (the Unicode bidirectional rules), and a code never breaks at its
+hyphens.
+
+**Downloads** (§3, D111 question 5): Excel and CSV, as in 10a. A list of G columns needs
+`reports.export` or `members.export`; a list with a P or R column needs `members.export`
+(the troop leader, the troop secretary and the registry officer). The file holds the
+members over whom the reader has that permission; unit leaders download nothing. A reader
+who may download G lists but chose a P column is told to remove it to download. The
+«معلومات» sheet adds the columns and, when the list holds P or R columns, «تنبيه: يحتوي
+بيانات شخصية: لا تشاركه خارج الفوج.» (otherwise «للاستعمال داخل الفوج.»). Each download
+writes `report.export` with the format, the number of rows, the filters and the columns'
+keys; a search is written as «(بحث)» only, since it can be a name; never a value. A
+refusal writes nothing.
+
+**Not built**: saved column sets (question 10); B2 «جهات الاتصال» as its own report (this
+list with the phone and emergency contact columns gives it); the health sheet (10c).
+
+**Proven by** `tests/member-lists.test.ts` (which fields may be columns, by class, access
+rules and «يُصدَّر»; the catalogue by section; a custom field's cell; the columns read
+from the address and refused) and `tests/integration/member-lists.int.ts` (the list in
+the index and from the members screen; the columns offered to each reader, never health
+or a file; filters and scope; every kind of value, conditions, recorded answers, records,
+health asked for and dropped; «غير متاح»; who may download what; the Excel file's sheet
+and the audit without values), with the updated `reports.int.ts`. No migration; deploying
+it is in the runbook (§4).

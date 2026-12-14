@@ -17,6 +17,8 @@ import { enabledSections, loadConfig } from "./config";
 import { fail } from "./errors";
 import { ageOn } from "./join-age";
 import { END_REASON_LABELS, JOIN_STATUS_LABELS, POSITION_LEVEL_LABELS, REGISTRY_STATUS_LABELS } from "./labels";
+import { DEFAULT_COLUMNS, FIXED_COLUMNS, listColumns, MAX_COLUMNS, memberListRows, WITHHELD, type ListClass } from "./member-lists";
+import { parseMemberCode } from "./member-code";
 import {
   addDays,
   beirutDayOf,
@@ -47,6 +49,8 @@ import { sectionShown } from "./verification";
  * rows, is made on request and never kept, and is logged without a value.
  * No report of 10a shows personal (P), restricted (R) or health (H) data:
  * the ages of «الانتقال بين المراحل» are whole years, never a date of birth.
+ * «قائمة الأعضاء» (10b, member-lists.ts) shows the columns the reader
+ * chooses, P and R included for those who read them; never H.
  */
 
 // ================================================================ catalogue
@@ -60,6 +64,11 @@ export const REPORT_GROUPS = [
 ] as const;
 
 export const REPORTS = {
+  members: {
+    group: "members",
+    title: "قائمة الأعضاء",
+    summary: "الأعضاء بالأعمدة التي تختارونها من ملفّاتهم، بتصفية «الأعضاء» نفسها، لتُطبع أو تُنزَّل.",
+  },
   troop: {
     group: "stats",
     title: "الفوج اليوم",
@@ -103,7 +112,22 @@ export const isReportKey = (value: string): value is ReportKey => Object.prototy
 // ==================================================================== types
 
 /** The filters a report reads from the address (each optional; a report ignores those it doesn't use). */
-export type ReportFilters = { date?: string; from?: string; to?: string; year?: string; unit?: string };
+export type ReportFilters = {
+  date?: string;
+  from?: string;
+  to?: string;
+  year?: string;
+  unit?: string;
+  /** «قائمة الأعضاء» (10b): the members list's own filters, and the chosen columns' keys (comma-separated). */
+  group?: string;
+  status?: "current" | "former" | "all";
+  verification?: string;
+  q?: string;
+  cols?: string;
+};
+
+/** A column the reader may choose for «قائمة الأعضاء». */
+export type ReportColumnChoice = { key: string; label: string; cls: ListClass; chosen: boolean };
 
 export type ReportColumn = { label: string; kind?: "text" | "number" | "date" | "percent" };
 
@@ -125,10 +149,23 @@ type Body = {
   filters: ReportFilters;
   /** The same, in words. */
   applied: { label: string; value: string }[];
-  options: { units?: { id: string; title: string }[]; years?: { value: string; label: string }[] };
+  options: {
+    units?: { id: string; title: string }[];
+    years?: { value: string; label: string }[];
+    groups?: { id: string; title: string }[];
+    /** Whether former members may be asked for («قائمة الأعضاء»). */
+    seeFormer?: boolean;
+    columns?: { key: string; label: string; columns: ReportColumnChoice[] }[];
+  };
   tables: ReportTable[];
   notes: string[];
   canExport: boolean;
+  /** What a download logs instead of the filters (no search text), and the columns' keys. */
+  audit?: { filters: Record<string, string>; columns: string };
+  /** Lines added to the «معلومات» sheet. */
+  info?: [string, string][];
+  /** Whether the file holds personal or restricted columns: its warning says so. */
+  personal?: boolean;
 };
 
 export type ReportResult = Body & { key: ReportKey; title: string; summary: string; group: string };
@@ -438,6 +475,122 @@ async function movementReport(ctx: Ctx): Promise<Body> {
       SCOPE_NOTE,
     ],
     canExport: exportsMembers(ctx.grants),
+  };
+}
+
+// ===================================================== B1 the members list
+
+const LIST_STATUS_LABELS = { current: "الأعضاء الحاليّون", former: "الأعضاء السابقون", all: "الجميع" } as const;
+
+/** Either scope (null when both are). */
+function eitherScope(a: Prisma.MemberWhereInput | null, b: Prisma.MemberWhereInput | null): Prisma.MemberWhereInput | null {
+  if (!a) return b;
+  if (!b) return a;
+  return { OR: [a, b] };
+}
+
+/**
+ * «قائمة الأعضاء» (10b; 10 §2 B1, §3; D113): the members list's filters and
+ * the columns the reader chooses among those they may read (member-lists.ts).
+ * A download needs, over each row, members.export when a personal or
+ * restricted column is chosen, else reports.export or members.export.
+ */
+async function membersReport(ctx: Ctx): Promise<Body> {
+  const base = memberScope(ctx.grants, false);
+  if (!base) fail("FORBIDDEN");
+  const config = await loadConfig(ctx.db, "published");
+  const catalogue = listColumns(config, ctx.grants);
+  const offeredColumns = catalogue.flatMap((g) => g.columns);
+  const requested = ctx.filters.cols !== undefined ? ctx.filters.cols.split(",").filter(Boolean) : DEFAULT_COLUMNS;
+  // In the order asked for (the form's boxes follow the chooser); those not offered to the reader are dropped.
+  const byKey = new Map(offeredColumns.map((c) => [c.key, c]));
+  let wanted = new Set(requested);
+  let columns = [...wanted].flatMap((k) => byKey.get(k) ?? []);
+  const dropped = wanted.size - columns.length;
+  if (!columns.length) {
+    wanted = new Set(DEFAULT_COLUMNS);
+    columns = DEFAULT_COLUMNS.flatMap((k) => byKey.get(k) ?? []);
+  }
+  const personal = columns.some((c) => c.cls !== "G");
+  const anyExport = eitherScope(memberScopeWhere(ctx.grants, "reports.export"), memberScopeWhere(ctx.grants, "members.export"));
+  const exportScope = personal ? memberScopeWhere(ctx.grants, "members.export") : anyExport;
+  if (ctx.forExport && !exportScope) fail("FORBIDDEN");
+
+  const units = await loadUnits(ctx);
+  const unit = chosenUnit(ctx, units.visible);
+  const groups = (
+    await ctx.db.scoutGroup.findMany({ where: { isActive: true }, select: { id: true, name: true, unitId: true }, orderBy: [{ name: "asc" }] })
+  ).filter((g) => viewsAt(ctx.grants, { kind: "group", unitId: g.unitId, groupId: g.id }));
+  const chosenGroup = ctx.filters.group ? (groups.find((g) => g.id === ctx.filters.group) ?? fail("FORBIDDEN")) : null;
+  const seeFormer = holdsAt(ctx.grants, "members.former.read", ORGANIZATION) || ctx.grants.grants.some((g) => g.scope.type === "UNIT");
+  const status = ctx.filters.status ?? "current";
+  const verification = ctx.filters.verification as RegistryStatus | undefined;
+  const q = ctx.filters.q;
+
+  const where: Prisma.MemberWhereInput[] = [base];
+  if (ctx.forExport) where.push(exportScope!);
+  if (status === "current") where.push({ membershipStatus: { not: "ENDED" } });
+  if (status === "former") where.push({ membershipStatus: "ENDED" });
+  if (unit) where.push({ unitMemberships: { some: { unitId: unit.id, endDate: null } } });
+  if (chosenGroup) where.push({ groupMemberships: { some: { groupId: chosenGroup.id, endDate: null } } });
+  if (verification) where.push({ registryStatus: verification });
+  if (q) {
+    const code = parseMemberCode(q);
+    where.push(code ? { memberCode: code } : { fullName: { contains: q, mode: "insensitive" } });
+  }
+  const list = await memberListRows(ctx.db, { where: { AND: where }, columns, config, grants: ctx.grants, today: ctx.today, forExport: ctx.forExport });
+
+  const keys = columns.map((c) => c.key).join(",");
+  const kept: ReportFilters = {
+    ...(status !== "current" ? { status } : {}),
+    ...(unit ? { unit: unit.id } : {}),
+    ...(chosenGroup ? { group: chosenGroup.id } : {}),
+    ...(verification ? { verification } : {}),
+  };
+  return {
+    filters: { ...kept, ...(q ? { q } : {}), cols: keys },
+    applied: [
+      { label: "الأعضاء", value: LIST_STATUS_LABELS[status] },
+      unitApplied(unit),
+      // No group to choose from (a unit with no groups, or none the reader sees): the line says nothing about groups.
+      ...(groups.length > 0 ? [{ label: "المجموعة", value: chosenGroup?.name ?? "كلّ المجموعات" }] : []),
+      { label: "حالة الملفّ", value: verification ? REGISTRY_STATUS_LABELS[verification] : "كلّ الحالات" },
+      ...(q ? [{ label: "البحث", value: q }] : []),
+    ],
+    options: {
+      units: units.visible.map(unitOption),
+      groups: groups.map((g) => ({ id: g.id, title: g.name })),
+      seeFormer,
+      columns: catalogue.map((g) => ({
+        key: g.key,
+        label: g.label,
+        columns: g.columns.map((c) => ({ key: c.key, label: c.label, cls: c.cls, chosen: wanted.has(c.key) })),
+      })),
+    },
+    tables: [
+      {
+        title: "قائمة الأعضاء",
+        columns: [...FIXED_COLUMNS, ...columns.map((c) => ({ label: c.label, kind: c.kind }))],
+        rows: list.rows,
+        memberIds: list.memberIds,
+        empty: "لا يوجد أعضاء مطابقون.",
+      },
+    ],
+    notes: [
+      "يظهر في القائمة من تشملهم أدوارك اليوم، بالتصفية المختارة، مرتّبين بالاسم.",
+      "الأعمدة الشخصية والمقيّدة تظهر لمن يحقّ له قراءتها، ولا تُنزَّل إلّا لمن يملك صلاحية تصدير بيانات الأعضاء. لا تظهر البيانات الصحية في أيّ قائمة.",
+      "خانة فارغة: لا قيمة في الملفّ، أو حقل لا يُسأل عنه هذا العضو بحسب شروطه. «غير معروف» و«لا ينطبق» كما سُجّلا في الملفّ.",
+      ...(list.withheld ? [`«${WITHHELD}»: خانة لا يحقّ لك قراءتها لهذا العضو.`] : []),
+      ...(wanted.has("list.age") ? ["العمر بالسنوات الكاملة اليوم."] : []),
+      ...(dropped ? [`أُهمل ${dropped} من الأعمدة المطلوبة: لم تعد في الملفّ، أو لا يحقّ لك اختيارها.`] : []),
+      ...(personal && !exportScope && anyExport
+        ? ["لا يُنزَّل ملفّ فيه أعمدة شخصية أو مقيّدة إلّا لمن يملك صلاحية تصدير بيانات الأعضاء: أزيلوا هذه الأعمدة لتنزيل القائمة."]
+        : []),
+    ],
+    canExport: exportScope !== null,
+    audit: { filters: { ...(kept as Record<string, string>), ...(q ? { q: "(بحث)" } : {}) }, columns: keys },
+    info: [["الأعمدة", [...FIXED_COLUMNS.map((c) => c.label), ...columns.map((c) => c.label)].join("، ")]],
+    personal,
   };
 }
 
@@ -957,6 +1110,7 @@ async function applicationsReport(ctx: Ctx): Promise<Body> {
 // ===================================================================== entry
 
 const BUILDERS: Record<ReportKey, (ctx: Ctx) => Promise<Body>> = {
+  members: membersReport,
   troop: troopReport,
   movement: movementReport,
   "moving-up": movingUpReport,
@@ -1006,14 +1160,43 @@ export function parseReportFilters(input: Record<string, unknown>): ReportFilter
     if (/^\d{4}$/.test(year) && Number(year) >= 1950 && Number(year) <= 2100) out.year = year;
     else bad.push("year");
   }
-  const unit = text(input.unit);
-  if (unit !== undefined) {
-    if (unit.length <= 64) out.unit = unit;
-    else bad.push("unit");
+  for (const k of ["unit", "group"] as const) {
+    const v = text(input[k]);
+    if (v === undefined) continue;
+    if (v.length <= 64) out[k] = v;
+    else bad.push(k);
+  }
+  const status = text(input.status);
+  if (status !== undefined) {
+    if (status === "current" || status === "former" || status === "all") out.status = status;
+    else bad.push("status");
+  }
+  const verification = text(input.verification);
+  if (verification !== undefined) {
+    if ((FILE_STATUSES as string[]).includes(verification)) out.verification = verification;
+    else bad.push("verification");
+  }
+  const q = text(input.q);
+  if (q !== undefined) {
+    if (q.length <= 100) out.q = q;
+    else bad.push("q");
+  }
+  // Columns: `cols` (a download's address, comma-separated) and `c` (the form's boxes, repeated).
+  if (input.cols !== undefined || input.c !== undefined) {
+    const listed = [
+      ...(typeof input.cols === "string" ? input.cols.split(",") : []),
+      ...(Array.isArray(input.c) ? input.c : typeof input.c === "string" ? [input.c] : []),
+    ];
+    const keys = [...new Set(listed.map((k) => (typeof k === "string" ? k.trim() : "\u0000")).filter(Boolean))];
+    if (keys.length > MAX_COLUMNS || keys.some((k) => !COLUMN_KEY.test(k))) bad.push("cols");
+    else out.cols = keys.join(",");
   }
   if (bad.length) fail("INVALID_INPUT", { fields: bad });
   return out;
 }
+
+/** A column's key: a field's (`section.name`) or the list's own (`list.name`). */
+const COLUMN_KEY = /^[a-z]+\.[A-Za-z0-9_]{1,61}$/;
 
 async function build(db: Tx, actor: Actor, key: string, input: Record<string, unknown>, forExport: boolean): Promise<ReportResult> {
   if (!isReportKey(key)) fail("REPORT_NOT_FOUND");
@@ -1080,9 +1263,10 @@ export async function exportReport(
       ...report.applied.map((a) => [a.label, a.value]),
       ["أُعِدّ في", `${made.replace(",", "")} (بتوقيت بيروت)`],
       ["أعدّه", user?.displayName ?? ""],
+      ...(report.info ?? []),
       ...report.tables.map((t) => [`عدد الصفوف: ${t.title}`, t.rows.length]),
       ...report.notes.map((n) => ["ملاحظة", n]),
-      ["تنبيه", "للاستعمال داخل الفوج."],
+      ["تنبيه", report.personal ? "يحتوي بيانات شخصية: لا تشاركه خارج الفوج." : "للاستعمال داخل الفوج."],
     ];
     const sheets: Sheet[] = [
       ...report.tables.map((t) => ({ name: t.title, header: sheetHeader(t.columns), rows: allRows(t), rtl: true })),
@@ -1099,7 +1283,8 @@ export async function exportReport(
       format,
       table: format === "csv" ? table : null,
       rows,
-      filters: JSON.stringify(report.filters),
+      filters: JSON.stringify(report.audit?.filters ?? report.filters),
+      columns: report.audit?.columns,
     }),
   );
   return file;
