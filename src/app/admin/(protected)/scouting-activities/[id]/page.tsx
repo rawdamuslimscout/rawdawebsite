@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { HeartPulse } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { getActivityScreen } from "@/modules/registry";
 import { ATTENDANCE_STATUS_LABELS, formatDateTime, formatDay } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
+import { buttonClass } from "../../_registry/buttons";
 import { ActionForm, Disclosure } from "../../_registry/forms";
 import { Badge, Empty, Facts, Field, FieldGrid, inputClass, PageHeader, Section, Table } from "../../_registry/ui";
 import {
@@ -124,7 +126,14 @@ export default async function ActivityPage({ params, searchParams }: { params: P
             {a.cancelled && <Badge tone="gray">ملغى</Badge>}
           </span>
         }
-      />
+      >
+        {can.healthSheet && (
+          <Link href={`/admin/scouting-activities/${a.id}/health${day ? `?day=${day}` : ""}`} className={buttonClass("secondary")}>
+            <HeartPulse className="h-4 w-4" aria-hidden="true" />
+            الورقة الصحية
+          </Link>
+        )}
+      </PageHeader>
 
       <Section title="تفاصيل النشاط">
         <Facts

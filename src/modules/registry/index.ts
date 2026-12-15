@@ -262,3 +262,4 @@ export {
   type ReportColumnChoice,
 } from "./reports";
 export { listColumns, listable, readableSomewhere, customCell, WITHHELD, type ListColumn, type ListClass } from "./member-lists";
+export { getHealthSheet, activityDays, sheetDay, onHealthSheet, healthAnswer, type HealthLine, type HealthAnswer } from "./health-sheet";

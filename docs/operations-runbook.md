@@ -2096,6 +2096,62 @@ Checked before merging, 2026-12-15:
   past a phone's width (now wraps); the chooser now folds once columns are chosen; the
   group filter is not named when there is no group to choose.
 
+**Done on production, 2026-12-15**, with the user's approval: merged to `main` (`db50ad2`)
+and deployed by Vercel; nothing applied to the database. Step 2 after the deploy:
+`mis…/admin/reports/members`, its Excel and CSV download addresses, «التقارير» and
+«الأعضاء» sent to the sign-in page; `www…/admin/reports/members` sent to `mis`; the
+website's home page, `/join`, `/join/apply` and `mis`'s sign-in page answered 200. Step 3
+is the system administrator's to do.
+
+### Deploying increment 10c: an activity's health sheet
+
+No migration: the sheet reads the existing tables (activities, attendance, memberships,
+health profiles and emergency contacts), and no role changes. Deploying is merging to
+`main`; nothing to apply to the database, no setting or variable to change.
+
+What it adds (06 D114): «الورقة الصحية» (`/admin/scouting-activities/<activity>/health`)
+with a button on the activity's page for readers of health data, and a «الصحّة» entry in
+«التقارير» pointing to the activities. Shown and printed only: there is no download.
+
+1. Merge to `main` (Vercel deploys it).
+2. Signed out: `mis…/admin/scouting-activities/<any id>/health` goes to the sign-in page;
+   the website's home page and `/join` answer 200.
+3. Smoke test, once someone holds a role that reads health data (the troop secretary, a
+   unit leader, a unit or group secretary, a health officer) and an activity exists: the
+   button «الورقة الصحية» on the activity; the sheet lists the expected members with their
+   answers, marks unfilled health sections, and prints without the menu; the audit log has
+   one `member.health.read` per member shown, with `via` `health_sheet`. The system
+   administrator does not see the button and is refused the sheet: as shipped they read no
+   health data (04 §5).
+
+Rollback: Vercel → promote the previous deployment. Nothing is written apart from the
+openings' audit entries, which stay (the log is append-only).
+
+Checked before merging, 2026-12-15:
+- 210 unit tests (4 new: an activity's days, the day shown, who is on the sheet, how an
+  answer reads) and 205 integration tests (5 new in `health-sheet.int.ts`: who may open it
+  and the button, refusals logging nothing, no report and no download; who is on the sheet
+  before a camp and after a trip with attendance; the values, a removed contact and the
+  operations left out, the contacts withheld from the health officer; a unit leader's and
+  a group secretary's members, the others counted; one entry per member shown and per
+  opening, a cancelled activity), with `reports.int.ts` updated (the index's «الصحّة»
+  entry); typecheck, lint, the production build.
+- The built app ran locally on sample data (a winter camp of a unit in three days' time, a
+  troop trip the day before with attendance), signed in as the troop leader, the troop
+  secretary and a unit leader, and signed out (20 checks): the button only for readers of
+  health data; the troop leader refused; the camp's first day by default and its three
+  days offered; every answer, the unfilled sections, the contacts with their phones left to
+  right; the operations and the suspended member left out; the trip without the absent
+  member and with the one added by name; the unit leader's own members, the others counted;
+  no download address (404), the page not cached; «التقارير» pointing to it; the openings
+  logged per member with the activity and the day, refusals not, no value in the log.
+  Pages checked at a computer's width and at 360 pixels, and printed to A4 (Chrome): no
+  menu or buttons, the whole table, and every day, code and phone in its left-to-right
+  order, measured on the screen and in print.
+- Found and fixed while testing: on a phone, a member whose health section was never filled
+  showed six empty lines (now the badge and the contacts only, each label beside its
+  value); member codes now sit on their own line under the name.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

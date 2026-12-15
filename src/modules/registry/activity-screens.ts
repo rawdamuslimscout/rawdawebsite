@@ -162,8 +162,8 @@ function heldDays(start: Date, end: Date | null, today: Date) {
   return days;
 }
 
-/** The members expected at an activity on a day: its unit's (or group's, or troop activity's units') members that day. */
-async function expectedMembers(db: Tx, activity: { level: ScoutingActivityLevel; unitId: string | null; groupId: string | null }, unitIds: string[], day: Date) {
+/** The members expected at an activity on a day: its unit's (or group's, or troop activity's units') members that day. Also the health sheet's (10c). */
+export async function expectedMembers(db: Tx, activity: { level: ScoutingActivityLevel; unitId: string | null; groupId: string | null }, unitIds: string[], day: Date) {
   const valid = { startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] };
   if (activity.level === "GROUP" && activity.groupId) {
     return (await db.groupMembership.findMany({ where: { groupId: activity.groupId, ...valid }, select: { memberId: true } })).map((m) => m.memberId);
@@ -301,6 +301,8 @@ export async function getActivityScreen(actor: Actor, activityId: string, dayPar
         cancel: manage && !activity.cancelledAt && !hasRecords,
         record: lines.some((l) => l.canRecord) || candidates.length > 0,
         guests: guestsAllowed && !activity.cancelledAt,
+        /** «الورقة الصحية» (10c): for readers of health data; the sheet checks each member again. */
+        healthSheet: !activity.cancelledAt && grants.grants.some((g) => roleGrants(g, "members.health.read")),
       },
     };
   });

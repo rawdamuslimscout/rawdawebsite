@@ -124,11 +124,14 @@ can(user, permission, target):
   administrator, and can't deactivate one.
 * The database keeps at least one active system administrator at all times (revoking the
   last grant or deactivating the last holder is refused, race-free).
-* Every health read (profile view with the health tab, medical document access, export)
-  writes an audit entry: who, when, which member, and for exports the stated purpose
-  (with the health section, increment 4; no health data is stored yet).
+* Every health read (profile view with the health tab, medical document access, an
+  activity's health sheet, export) writes an audit entry: who, when, which member, and for
+  exports the stated purpose (with the health section, increment 4; the health sheet since
+  10c writes one entry per member shown, 06 D114). No export of health data exists: the
+  health sheet is shown and printed only (06 D111, question 7 (أ)).
 * No report, list, search or dashboard statistic shows health values unless it is the
-  dedicated health report behind `members.health.read`.
+  dedicated health report behind `members.health.read`: an activity's health sheet (10c,
+  06 D114), each member's line behind that permission on that member.
 
 ## 6. Default roles (seeded; editable except system flags)
 

@@ -3,7 +3,9 @@
 **Status: proposed 2026-12-14; the proposals adopted as the answers the same day (06 D111:
 the user, "make what you see is better"). 10a built 2026-12-15 (§9), its migration
 applied to production and deployed the same day, with the user's approval. 10b built
-2026-12-15 (§10), without a migration; deployed only with the user's approval.** This is the last of the four parts
+2026-12-15 (§10), without a migration, and deployed the same day with the user's
+approval. 10c built 2026-12-15 (§11), without a migration; deployed only with the user's
+approval.** This is the last of the four parts
 the user chose to build before the import (06, increments 7–10).
 
 Today every list in the system is on a screen, and nothing can be downloaded:
@@ -24,7 +26,7 @@ built and tested on sample data, and become useful when the members are entered.
 Contents: [1 Scope](#1-scope) · [2 The reports](#2-the-reports) · [3 Downloads](#3-downloads) ·
 [4 Permissions](#4-permissions) · [5 Screens](#5-screens) · [6 Privacy and audit](#6-privacy-and-audit) ·
 [7 Model](#7-model) · [8 Increments](#8-increments) · [9 10a as built](#9-10a-as-built-2026-12-15) ·
-[10 10b as built](#10-10b-as-built-2026-12-15)
+[10 10b as built](#10-10b-as-built-2026-12-15) · [11 10c as built](#11-10c-as-built-2026-12-15)
 
 ---
 
@@ -343,3 +345,58 @@ or a file; filters and scope; every kind of value, conditions, recorded answers,
 health asked for and dropped; «غير متاح»; who may download what; the Excel file's sheet
 and the audit without values), with the updated `reports.int.ts`. No migration; deploying
 it is in the runbook (§4).
+
+## 11. 10c as built (2026-12-15)
+
+**The sheet** (F1; D111 question 7 (أ); 06 D114). «الورقة الصحية»
+(`/admin/scouting-activities/<activity>/health`) opens from the activity's page, by a
+button shown to readers of health data (`members.health.read`) on an activity that is not
+cancelled. «التقارير» lists it under «الصحّة» for the same readers, pointing to the
+activities, since it belongs to an activity and is not a report of its own.
+
+**Who.** A reader of health data who sees the activity (07 §5): the troop secretary, a
+unit leader, a unit or group secretary, a health officer. Each member's line only if the
+reader reads that member's health data; the others are counted, without their names. The
+troop leader, the registry officer and the system administrator (who holds every
+permission but the protected ones, 04 §5) are refused.
+
+**Which day.** One of the activity's days, chosen above the sheet: by default today during
+the activity, its first day before it (a camp's sheet is printed beforehand) and its last
+day after it.
+
+**Who is on it.** The members expected that day as on the attendance sheet (07 §2: the
+unit's, the group's, or the troop activity's units' members that day), and those added to
+that day's sheet by name. Not those set apart there (suspended, «غير ناشط», «مسافر»),
+counted under the sheet; nor former members; nor, once attendance is taken, those marked
+absent or excused.
+
+**What it shows**, as the troop's question lists it: the blood type, chronic diseases,
+regular medication, medication allergies and glasses (each «نعم» with its details, in red;
+«لا»; «غير معروف»; «—» when not given), and the current emergency contacts with their
+phones. Not the vaccines, operations, the troop's own health fields or medical documents.
+A member whose health section was never filled is marked «القسم الصحي لم يُملأ». The
+emergency contacts are personal data (P): a reader who does not read that member's
+personal data sees «غير متاح» (the health officer as shipped reads general data only).
+Each line says the member's unit and group that day; one added by name is marked so.
+
+**On the screen and printed only.** «طباعة» prints it from the browser without the menu,
+the day's choice or the buttons; a computer shows a table, a phone a card per member. The
+page warns «بيانات صحية سرّية: لا تُشارَك إلّا مع من يحتاجها في هذا النشاط…» and names who
+opened it and when, on the screen and on paper. There is no download in any format, and
+no address that makes a file of it; the page is never cached (`Cache-Control: no-store`).
+`members.export.health` stays unused (D111 question 7 (أ) chose no download).
+
+**The log.** Each opening writes `member.health.read` for each member shown, as the
+member's health page does (04 §5), with `via: health_sheet`, the activity and the day; in
+the same transaction, before anything is returned. Never a health value. A refusal, a
+cancelled activity or a member not shown writes nothing. Printing is not a new opening.
+
+**No migration**: the sheet reads the existing tables, and no role changes.
+
+**Proven by** `tests/health-sheet.test.ts` (the activity's days, the day shown, who is on
+the sheet, how an answer reads) and `tests/integration/health-sheet.int.ts` (who may open
+it and the button; refusals logging nothing; no report and no download; who is on the
+sheet before a camp and after a trip with attendance; the values, a removed contact and
+the operations left out; the contacts withheld from the health officer; a unit leader's
+and a group secretary's members; one entry per member shown and per opening; a cancelled
+activity), with the updated `reports.int.ts`. Deploying it is in the runbook (§4).
