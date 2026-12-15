@@ -423,7 +423,8 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
    finished before the members are entered.
    Design proposed 2026-12-15, once 7–10 were live, in [11-import.md](11-import.md) (it updates
    02 §10), with the troop's questions in [questions-import-ar.md](questions-import-ar.md);
-   nothing built until they answer.
+   nothing built until they answer. **Postponed again by the user on 2026-12-15**, to the
+   very end: the offices (11 below) come first.
 7. **Activities and attendance** (design answered 2026-12-10, D99–D102:
    [07-activities-attendance.md](07-activities-attendance.md)): 7a the activities and the
    attendance sheet (built, D103; live on production since 2026-12-11:
@@ -471,3 +472,11 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
     with the user's approval; 10c, an activity's health sheet on the screen and printed only,
     built 2026-12-15 (D114; no migration; tests in `tests/integration/health-sheet.int.ts` and
     `tests/health-sheet.test.ts`).
+11. **The troop's offices (الأمانات) and their records**, asked for by the user on
+    2026-12-15: the leaders, the secretary, treasurer and equipment officer of the troop,
+    of each unit and of each group, and the councils, each managing their own registers
+    from «كتاب العريف ونظام الطلائع» (letters, minutes, the fund, dues, the store, loans,
+    an activity's budget and report), with access following the appointment. Design
+    proposed 2026-12-15 in [12-offices.md](12-offices.md), with the troop's questions in
+    [questions-offices-ar.md](questions-offices-ar.md); increments 12a–12e, named after
+    the design's file. Nothing built until they answer. Built before the import (6).
