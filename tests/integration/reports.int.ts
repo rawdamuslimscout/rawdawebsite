@@ -139,9 +139,10 @@ test("who sees «التقارير»: reports.view in any scope; each report as t
   const keys = (groups: Awaited<ReturnType<typeof getReportsIndex>>) => groups.flatMap((g) => g.reports.map((r) => r.key));
   const all = ["troop", "movement", "members", "moving-up", "files", "positions", "attendance", "applications"];
   assert.deepEqual(keys(await getReportsIndex(troopLeader)), all);
-  assert.deepEqual(keys(await getReportsIndex(secretary)), all);
+  // Readers of health data also find the activity's health sheet (10c), which opens from the activity.
+  assert.deepEqual(keys(await getReportsIndex(secretary)), [...all, "health-sheet"]);
   // The applications are the troop's (applications.read at troop level): not a unit leader's.
-  assert.deepEqual(keys(await getReportsIndex(unitLeader)), all.filter((k) => k !== "applications"));
+  assert.deepEqual(keys(await getReportsIndex(unitLeader)), [...all.filter((k) => k !== "applications"), "health-sheet"]);
   await rejectsWith(runReport(unitLeader, "applications"), "FORBIDDEN");
   await rejectsWith(runReport(troopLeader, "nothing-here"), "REPORT_NOT_FOUND");
   await rejectsWith(runReport(troopLeader, "troop", { date: "2026-02-30" }), "INVALID_INPUT");

@@ -31,7 +31,7 @@ export default async function ReportsPage() {
               {g.reports.map((r) => (
                 <Link
                   key={r.key}
-                  href={`/admin/reports/${r.key}`}
+                  href={r.href}
                   className="flex items-start justify-between gap-3 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
                 >
                   <span>

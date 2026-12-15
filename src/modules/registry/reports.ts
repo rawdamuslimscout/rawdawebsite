@@ -1136,10 +1136,28 @@ export async function getReportsIndex(actor: Actor) {
     const grants = await actorGrants(db, actor);
     if (!grants.grants.some((g) => roleGrants(g, "reports.view"))) fail("FORBIDDEN");
     const keys = await offered(db, grants);
-    return REPORT_GROUPS.map((g) => ({
+    const groups: { key: string; label: string; reports: { key: string; title: string; summary: string; href: string }[] }[] = REPORT_GROUPS.map((g) => ({
       ...g,
-      reports: keys.filter((k) => REPORTS[k].group === g.key).map((k) => ({ key: k, title: REPORTS[k].title, summary: REPORTS[k].summary })),
+      reports: keys
+        .filter((k) => REPORTS[k].group === g.key)
+        .map((k) => ({ key: k, title: REPORTS[k].title, summary: REPORTS[k].summary, href: `/admin/reports/${k}` })),
     })).filter((g) => g.reports.length > 0);
+    // F1 (10c) is not a report here: it opens from its activity, on the screen and printed only, never downloaded.
+    if (grants.grants.some((g) => roleGrants(g, "members.health.read")) && (await activityScopes(db, grants))) {
+      groups.push({
+        key: "health",
+        label: "الصحّة",
+        reports: [
+          {
+            key: "health-sheet",
+            title: "الورقة الصحية لنشاط",
+            summary: "تُفتح من صفحة النشاط: لكلّ عضو متوقَّع فيه فئة الدم والأمراض والأدوية والحساسية والنظّارات وجهات الاتصال في الطوارئ. تُعرض وتُطبع فقط، ويُسجَّل كلّ فتح لها.",
+            href: "/admin/scouting-activities",
+          },
+        ],
+      });
+    }
+    return groups;
   });
 }
 
