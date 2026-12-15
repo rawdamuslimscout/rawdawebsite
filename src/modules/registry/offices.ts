@@ -323,6 +323,8 @@ export async function getOfficesScreen(actor: Actor, input: z.input<typeof offic
           id: true,
           key: true,
           level: true,
+          category: true,
+          order: true,
           office: true,
           titleAr: true,
           titles: { select: { stageId: true, titleAr: true } },
@@ -369,6 +371,8 @@ export async function getOfficesScreen(actor: Actor, input: z.input<typeof offic
       },
       positions: positions
         .filter((p) => groupOfficeAllowed(p, unit?.stage))
+        // The leaders from the top down, then the others in their order.
+        .sort((a, b) => Number(b.category === "LEADERSHIP") - Number(a.category === "LEADERSHIP") || (a.category === "LEADERSHIP" ? b.order - a.order : 0))
         .map((p) => {
           const role = p.role?.permissions.map((x) => x.permission) ?? [];
           const now = withOfficeOptions(p, role, choices.filter((c) => c.positionId === p.id));

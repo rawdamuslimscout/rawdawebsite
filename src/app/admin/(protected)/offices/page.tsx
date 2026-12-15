@@ -3,7 +3,7 @@ import { requireActor } from "@/lib/session";
 import { getOfficesScreen } from "@/modules/registry";
 import { OFFICE_ACCESS_LABELS } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
-import { ActionForm } from "../_registry/forms";
+import { ActionForm, Disclosure } from "../_registry/forms";
 import { buttonClass } from "../_registry/buttons";
 import { Badge, Empty, Field, PageHeader, Section, inputClass } from "../_registry/ui";
 import { setOfficeOptionsAction } from "./actions";
@@ -85,35 +85,43 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
           {p.options.length === 0 ? (
             <p className="mt-3 text-sm text-brand-ink/60">صلاحيات هذه المهمّة ثابتة.</p>
           ) : (
-            <div className="mt-4">
-              {/* Keyed by what is on, so the boxes show the saved state (with what an option needs) after each save. */}
-              <ActionForm
-                key={p.options.map((o) => (o.on ? 1 : 0)).join("")}
-                action={setOfficeOptionsAction.bind(null, p.id, at)}
-                submitLabel="حفظ"
-                success="حُفظت الصلاحيات، وتسري فورًا على من يتولّى هذه المهمّة هنا."
-                reset={false}
-              >
-                <fieldset>
-                  <legend className="sr-only">{`صلاحيات «${p.title}»`}</legend>
-                  <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-                    {p.options.map((o) => {
-                      const disabled = !o.on && !o.mayTurnOn;
-                      return (
-                        <label key={o.permission} className={`flex items-start gap-2 text-sm leading-6 ${disabled ? "opacity-60" : ""}`}>
-                          <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-brand-purple" />
-                          <span>
-                            {o.label}
-                            {o.byDefault && <span className="text-xs text-brand-ink/50"> (من صلاحياتها الأصلية)</span>}
-                            {disabled && <span className="block text-xs text-brand-ink/60">لا تملكها أنت هنا، فلا يمكنك إعطاؤها.</span>}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              </ActionForm>
-            </div>
+            <>
+              <p className="mt-3 text-sm leading-6">
+                <span className="text-brand-ink/60">تستطيع الآن: </span>
+                {p.options.some((o) => o.on) ? p.options.flatMap((o) => (o.on ? [o.label] : [])).join(" · ") : "الدخول إلى البوابة فقط"}
+              </p>
+              <div className="mt-3">
+                <Disclosure label="ضبط الصلاحيات">
+                  {/* Keyed by what is on, so the boxes show the saved state (with what an option needs) after each save. */}
+                  <ActionForm
+                    key={p.options.map((o) => (o.on ? 1 : 0)).join("")}
+                    action={setOfficeOptionsAction.bind(null, p.id, at)}
+                    submitLabel="حفظ"
+                    success="حُفظت الصلاحيات، وتسري فورًا على من يتولّى هذه المهمّة هنا."
+                    reset={false}
+                  >
+                    <fieldset className="mb-5">
+                      <legend className="sr-only">{`صلاحيات «${p.title}»`}</legend>
+                      <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                        {p.options.map((o) => {
+                          const disabled = !o.on && !o.mayTurnOn;
+                          return (
+                            <label key={o.permission} className={`flex items-start gap-2 text-sm leading-6 ${disabled ? "opacity-60" : ""}`}>
+                              <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-brand-purple" />
+                              <span>
+                                {o.label}
+                                {o.byDefault && <span className="text-xs text-brand-ink/50"> (من صلاحياتها الأصلية)</span>}
+                                {disabled && <span className="block text-xs text-brand-ink/60">لا تملكها أنت هنا، فلا يمكنك إعطاؤها.</span>}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  </ActionForm>
+                </Disclosure>
+              </div>
+            </>
           )}
         </Section>
       ))}
