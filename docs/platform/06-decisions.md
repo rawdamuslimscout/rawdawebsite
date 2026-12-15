@@ -421,6 +421,9 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
 6. **Import** of the existing ~150 members; application → member workflow (test 11).
    **Postponed by the user on 2026-12-10** until the parts below are built: the system is
    finished before the members are entered.
+   Design proposed 2026-12-15, once 7–10 were live, in [11-import.md](11-import.md) (it updates
+   02 §10), with the troop's questions in [questions-import-ar.md](questions-import-ar.md);
+   nothing built until they answer.
 7. **Activities and attendance** (design answered 2026-12-10, D99–D102:
    [07-activities-attendance.md](07-activities-attendance.md)): 7a the activities and the
    attendance sheet (built, D103; live on production since 2026-12-11:
