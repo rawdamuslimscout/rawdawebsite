@@ -227,6 +227,15 @@ export const VACCINES = [
   { key: "otherVaccines", label: "لقاحات أخرى" },
 ] as const;
 
+/** The access of a current appointment (12-offices.md §4), beside it. */
+export const OFFICE_ACCESS_LABELS = {
+  NONE: "بلا صلاحيات في البوابة",
+  NO_ACCOUNT: "لا حساب له",
+  WAITING: "صلاحياتها بانتظار التأكيد",
+  LATER: "تسري صلاحياتها يوم البدء",
+  LIVE: "صلاحياتها سارية",
+} as const;
+
 /** The permission catalog, grouped and named for the roles screen (04-authorization §2). */
 export const PERMISSION_GROUPS: { label: string; permissions: { key: string; label: string }[] }[] = [
   {
@@ -271,6 +280,8 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
       { key: "positions.manage", label: "إدارة قائمة المهامّ" },
       { key: "appointments.manage", label: "التكليف بالمهامّ وإنهاؤه" },
       { key: "records.write", label: "تسجيل الشارات والدورات" },
+      { key: "courses.write", label: "الدورات والدراسات ومن شارك فيها (قائد التدريب)" },
+      { key: "offices.manage", label: "ضبط صلاحيات المهامّ في مستواه" },
     ],
   },
   {

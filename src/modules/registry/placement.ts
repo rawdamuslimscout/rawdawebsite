@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { GroupMembership, OfficialAssignment, UnitMembership } from "@prisma/client";
+import type { Grants } from "@/modules/access";
 import { authorize, type Actor, type Target } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, sameOrAfter, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
+import { giveOfficeAccess, groupOfficeAllowed, type OfficeAccessState } from "./offices";
 import { loadUnit, type UnitContext } from "./structure";
 
 /**
@@ -318,6 +320,10 @@ const appointInput = z.object({
  * member's current membership of the given group (GROUP positions), their
  * current unit membership (UNIT positions), none (TROOP positions). An
  * appointment never creates a membership.
+ *
+ * A member who has an account gets the position's access with it (12-offices.md
+ * §4): at once when the actor may give all of it, else once someone who may
+ * confirms it. `access` says which.
  */
 export async function appoint(actor: Actor, input: z.input<typeof appointInput>) {
   const data = parseInput(appointInput, input);
@@ -329,6 +335,7 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
     // Scope first (from stored data), authorization next, details after: an
     // unauthorised caller learns nothing about the member's placement.
     let scope: Target;
+    let grants: Grants;
     let anchor: { groupMembershipId?: string; unitMembershipId?: string } = {};
     let anchorStart: Date | null = null;
     if (position.level === "GROUP") {
@@ -336,7 +343,8 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
       const group = await tx.scoutGroup.findUnique({ where: { id: data.groupId }, select: { id: true, unitId: true } });
       if (!group) fail("GROUP_NOT_FOUND");
       scope = { kind: "group", unitId: group.unitId, groupId: group.id };
-      await authorize(tx, actor, "appointments.manage", scope);
+      grants = await authorize(tx, actor, "appointments.manage", scope);
+      if (!groupOfficeAllowed(position, (await loadUnit(tx, group.unitId)).stage)) fail("GROUP_OFFICES_NOT_USED");
       const gm = await tx.groupMembership.findFirst({ where: { memberId: member.id, groupId: group.id, endDate: null } });
       if (!gm) fail("NEEDS_GROUP_MEMBERSHIP");
       if (position.unitId && position.unitId !== gm.unitId) fail("POSITION_OF_ANOTHER_UNIT");
@@ -346,7 +354,7 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
       if (data.groupId) fail("POSITION_LEVEL_ANCHOR");
       const um = await currentUnitMembership(tx, member.id);
       scope = um ? { kind: "unit", unitId: um.unitId } : { kind: "organization" };
-      await authorize(tx, actor, "appointments.manage", scope);
+      grants = await authorize(tx, actor, "appointments.manage", scope);
       if (!um) fail("NEEDS_UNIT_MEMBERSHIP");
       if (position.unitId && position.unitId !== um.unitId) fail("POSITION_OF_ANOTHER_UNIT");
       anchor = { unitMembershipId: um.id };
@@ -354,7 +362,7 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
     } else {
       if (data.groupId) fail("POSITION_LEVEL_ANCHOR");
       scope = { kind: "organization" };
-      await authorize(tx, actor, "appointments.manage", scope);
+      grants = await authorize(tx, actor, "appointments.manage", scope);
     }
     if (member.membershipStatus === "ENDED") fail("MEMBERSHIP_ENDED");
     if (!position.isActive) fail("POSITION_ARCHIVED");
@@ -408,13 +416,14 @@ export async function appoint(actor: Actor, input: z.input<typeof appointInput>)
       unitId: scope.kind !== "organization" ? scope.unitId : undefined,
       startDate: isoDay(data.startDate),
     });
-    return assignment;
+    const [access = "NONE"] = await giveOfficeAccess(tx, actor, grants, { appointmentId: assignment.id });
+    return { ...assignment, access: access as OfficeAccessState };
   });
 }
 
 const endAssignmentInput = z.object({ assignmentId: idSchema, date: dateSchema, reason: textSchema(300).default("") });
 
-/** Ends an appointment; the record stays in the member's history. */
+/** Ends an appointment; the record stays in the member's history. The access it gave ends with it (database). */
 export async function endAssignment(actor: Actor, input: z.input<typeof endAssignmentInput>) {
   const { assignmentId, date, reason } = parseInput(endAssignmentInput, input);
   return inTransaction(async (tx) => {

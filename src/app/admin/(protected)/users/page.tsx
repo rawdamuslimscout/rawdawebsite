@@ -7,6 +7,7 @@ import { load } from "../_registry/load";
 import { ActionForm, Disclosure } from "../_registry/forms";
 import { buttonClass } from "../_registry/buttons";
 import { Badge, Empty, Field, FieldGrid, PageHeader, Pager, Section, Table, inputClass } from "../_registry/ui";
+import { WaitingAccess } from "../_registry/waiting-access";
 import { createUserAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <div>
       <PageHeader
         title="الحسابات"
-        subtitle="الحساب هو وسيلة الدخول إلى البوابة، والدور هو ما يسمح به. حسابات الأعضاء تُنشأ من صفحة العضو؛ وهنا حسابات من ليس لهم ملفّ في السجلّ."
+        subtitle="الحساب هو وسيلة الدخول إلى البوابة، والدور هو ما يسمح به. صلاحيات المهامّ تأتي مع التكليف، والأدوار الأخرى تُمنح هنا. حسابات الأعضاء تُنشأ من صفحة العضو؛ وهنا حسابات من ليس لهم ملفّ في السجلّ."
       >
         <Disclosure label="حساب جديد" variant="primary">
           <ActionForm action={createUserAction} submitLabel="إنشاء" success="أُنشئ الحساب. أصدر له رابط التفعيل." redirectTo="/admin/users/">
@@ -50,6 +51,15 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </ActionForm>
         </Disclosure>
       </PageHeader>
+
+      {screen.waiting.length > 0 && (
+        <Section
+          title={`صلاحيات بانتظار التأكيد (${screen.waiting.length})`}
+          description="كُلّف هؤلاء بمهامّ صلاحياتها أوسع من صلاحيات من كلّفهم. تسري بعد تأكيدها هنا، وتنتهي بانتهاء المهمّة."
+        >
+          <WaitingAccess rows={screen.waiting} />
+        </Section>
+      )}
 
       <Section title="بحث">
         <form action="/admin/users" className="flex flex-wrap gap-3">
@@ -100,7 +110,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   <div className="flex flex-wrap gap-1">
                     {u.roles.map((r) => (
                       <Badge key={r.id}>
-                        {r.roleName} — {r.scope}
+                        {r.office?.title ?? r.roleName} — {r.scope}
                       </Badge>
                     ))}
                   </div>

@@ -17,7 +17,7 @@ import {
   RESPONSE_STATE_LABELS,
 } from "./labels";
 import { joinedOn } from "./report-rules";
-import { positionTitle } from "./structure";
+import { positionTitle, TITLE_STAGE_SELECT, type TitleUnit } from "./structure";
 
 /**
  * The members list with columns the reader chooses (increment 10b; 10 §2 B1,
@@ -284,7 +284,12 @@ export async function memberListRows(
   ] = await Promise.all([
     db.orgNode.findMany({
       where: { kind: "unit" },
-      select: { id: true, title: true, stage: { select: { registryStage: { select: { id: true, labelAr: true, isActive: true } } } } },
+      select: {
+        id: true,
+        title: true,
+        unitProfile: { select: { gender: true } },
+        stage: { select: { registryStage: { select: { ...TITLE_STAGE_SELECT, labelAr: true, isActive: true } } } },
+      },
     }),
     has("list.groups") ? db.scoutGroup.findMany({ select: { id: true, name: true } }) : Promise.resolve([]),
     when(has("list.positions"), () =>
@@ -438,6 +443,7 @@ export async function memberListRows(
     const target = memberTargetOf(m);
     const current = m.unitMemberships.find((p) => p.endDate === null) ?? null;
     const stage = stageOf(current?.unitId ?? null);
+    const titles: TitleUnit = { gender: (current && unitById.get(current.unitId)?.unitProfile?.gender) ?? null, stage };
     const exportsG = !forExport || evaluate(grants, "reports.export", target) || evaluate(grants, "members.export", target);
     const exportsPR = !forExport || evaluate(grants, "members.export", target);
     const customValues = new Map((byCustom.get(m.id) ?? []).map((r) => [r.fieldId, r]));
@@ -467,7 +473,7 @@ export async function memberListRows(
         case "list.groups":
           return joined(m.groupMemberships.map((g) => groupName.get(g.groupId)), "، ");
         case "list.positions":
-          return joined((byAssignment.get(m.id) ?? []).map((a) => positionTitle(a.position, stage?.id)), "، ");
+          return joined((byAssignment.get(m.id) ?? []).map((a) => positionTitle(a.position, titles)), "، ");
         case "list.membershipStatus":
           return MEMBERSHIP_STATUS_LABELS[m.membershipStatus];
         case "list.activityStatus":

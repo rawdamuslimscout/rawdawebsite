@@ -33,7 +33,9 @@ export const cleanListName = (name: string) => name.trim().replace(/\s+/g, " ");
 const nameSchema = requiredTextSchema(200).transform(cleanListName);
 const listNotes = textSchema(500).optional();
 
-const troopLevel = (grants: Grants) => holdsAt(grants, "records.write", ORGANIZATION);
+/** The troop's records staff, or the training leader (courses.write, D115). */
+export const keepsCourses = (grants: Grants) => holdsAt(grants, "records.write", ORGANIZATION) || holdsAt(grants, "courses.write", ORGANIZATION);
+const troopLevel = keepsCourses;
 
 async function courseTypeByName(tx: Tx, name: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ScoutingCourseType" WHERE rf_list_name_key("name") = rf_list_name_key(${name})`;

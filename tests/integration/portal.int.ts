@@ -213,7 +213,8 @@ test("my account: a member sees their own record (personal data included), witho
   // Every section closed, except the badge catalogue every account reads (increment 8a).
   const { badges, ...registrySections } = workspace.sections;
   assert.equal(badges, true);
-  assert.deepEqual(Object.values(registrySections), [false, false, false, false, false, false, false, false, false, false, false, false]);
+  assert.deepEqual(Object.entries(registrySections).filter(([, open]) => open), []);
+  assert.equal(registrySections.offices, false, "offices are set by the leaders (D115)");
 
   const noMember = await getMyAccount(troopLeader);
   assert.equal(noMember.record, null);
@@ -236,7 +237,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   assert.deepEqual((await getUnitsScreen(unitLeaderA)).map((u) => u.id), [org.scoutsA.id]);
   await rejectsWith(getUnitScreen(unitLeaderA, org.scoutsB.id), "FORBIDDEN");
   const unitA = await getUnitScreen(unitLeaderA, org.scoutsA.id);
-  assert.deepEqual(unitA.can, { manageGroups: false, managePositions: true, setGender: false, setBadgeGuide: false });
+  assert.deepEqual(unitA.can, { manageGroups: false, managePositions: true, setOffices: true, setGender: false, setBadgeGuide: false });
 
   // A member's page.
   await rejectsWith(getMemberScreen(unitLeaderA, mB1.id), "FORBIDDEN");
@@ -287,6 +288,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     positions: true,
     users: true,
     roles: true,
+    offices: true,
     site: true,
     profileConfig: true,
     documentRetention: true,
@@ -302,6 +304,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     positions: false,
     users: false,
     roles: false,
+    offices: true, // their group's (D115)
     site: false,
     profileConfig: false,
     documentRetention: false,

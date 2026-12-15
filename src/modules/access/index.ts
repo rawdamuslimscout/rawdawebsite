@@ -15,8 +15,18 @@ export {
   type Permission,
 } from "./permissions";
 export {
+  OFFICE_OPTIONS,
+  neededToGive,
+  officeOptionsOf,
+  withNeeded,
+  withOfficeOptions,
+  type OfficeLevel,
+  type OfficeOptionDef,
+} from "./office-options";
+export {
   ORGANIZATION,
   loadGrants,
+  loadOfficeChoices,
   roleGrants,
   holdsAt,
   holdsAllAtOrganization,

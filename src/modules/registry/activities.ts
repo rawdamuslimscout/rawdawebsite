@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma, ScoutingActivityLevel } from "@prisma/client";
+import { beirutToday } from "@/lib/beirut-day";
 import { evaluate, holdsAt, ORGANIZATION, roleGrants, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, type Actor } from "./access";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
@@ -37,11 +38,7 @@ type At = { unitId: string | null; groupId: string | null };
 /** Readers of activities: whoever reads members, manages activities or records attendance somewhere. */
 export const ACTIVITY_READ_PERMISSIONS: readonly Permission[] = ["members.read", "activities.manage", "attendance.record"];
 
-/** Today in Beirut, as a date at UTC midnight (how @db.Date values are compared). */
-export function beirutToday(now = new Date()): Date {
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  return new Date(`${day}T00:00:00.000Z`);
-}
+export { beirutToday };
 
 /** The target an activity's management is checked against. */
 export function placeTarget(p: Place): ResolvedTarget {

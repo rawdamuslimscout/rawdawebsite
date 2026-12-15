@@ -1,6 +1,7 @@
 import { holdsAt, ORGANIZATION, type Permission } from "@/modules/access";
 import { allowed, authorize, type Actor } from "./access";
 import { idSchema, parseInput, read, type Tx } from "./common";
+import { keepsCourses } from "./course-lists";
 import { fail } from "./errors";
 import { loadMemberRecord } from "./history";
 import { memberTarget } from "./placement";
@@ -279,6 +280,9 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
     const record = await loadMemberRecord(db, id, false);
     const sections = await loadScoutingSections(db, id, true);
     const troopLevelRecords = holdsAt(grants, "records.write", ORGANIZATION);
+    // Courses and studies: the records' writers, and the training leader (courses.write, D115).
+    const writeCourses = writeRecords || (await may("courses.write"));
+    const troopLevelCourses = keepsCourses(grants);
 
     const ranks = writeRecords
       ? await db.rank.findMany({ where: listWhere(sections.ranks.map((r) => r.rankId)), select: { ...OPTION, stageId: true }, orderBy: ORDER })
@@ -311,10 +315,10 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
         ? await db.leadershipBody.findMany({ where: listWhere(sections.leadershipMemberships.map((l) => l.bodyId)), select: OPTION, orderBy: ORDER })
         : [],
       /** The lists of courses and studies (active, and those this member's sessions use), for a new session. */
-      courseTypes: writeRecords
+      courseTypes: writeCourses
         ? await db.scoutingCourseType.findMany({ where: inUse(sections.courses.map((c) => c.course.typeId)), select: LIST, orderBy: { name: "asc" } })
         : [],
-      studyTypes: writeRecords
+      studyTypes: writeCourses
         ? await db.leadershipStudyType.findMany({
             where: inUse(sections.studies.map((s) => s.study.typeId)),
             select: { ...LIST, track: true },
@@ -322,14 +326,14 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
           })
         : [],
       /** Existing sessions, newest year first, to add a participant to the same one. */
-      courses: writeRecords
+      courses: writeCourses
         ? await db.scoutingCourse.findMany({
             select: { id: true, typeId: true, name: true, year: true, level: true, location: true, startDate: true },
             orderBy: [{ year: "desc" }, { startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
             take: 500,
           })
         : [],
-      studies: writeRecords
+      studies: writeCourses
         ? await db.leadershipStudy.findMany({
             select: { id: true, typeId: true, name: true, track: true, year: true, location: true, startDate: true },
             orderBy: [{ year: "desc" }, { startDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
@@ -369,10 +373,12 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
         editRecords: writeRecords,
         /** Removing a wrong record: troop-level records staff only (02 §8). */
         removeEntries: writeRecords && troopLevelRecords,
+        editCourses: writeCourses,
+        removeCourses: writeCourses && troopLevelCourses,
         /** Courses and studies are shared by their participants. */
-        editShared: writeRecords && troopLevelRecords,
-        /** Adding a name to the lists of courses and studies while recording a session: troop-level records staff. */
-        addListNames: writeRecords && troopLevelRecords,
+        editShared: writeCourses && troopLevelCourses,
+        /** Adding a name to the lists of courses and studies while recording a session: their keepers for the troop. */
+        addListNames: writeCourses && troopLevelCourses,
         viewProfile: readP || readR,
         viewHealth: readH,
         /** The documents page, where each record's documents are. */

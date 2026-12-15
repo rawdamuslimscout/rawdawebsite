@@ -25,7 +25,7 @@ export default async function PositionsPage() {
     <div>
       <PageHeader
         title="المهامّ والمراحل"
-        subtitle="المهامّ على مستوى الفوج متاحة في كلّ الوحدات، مع اسم خاصّ بكلّ مرحلة إن وُجد. مهامّ الوحدة الخاصّة تُدار من صفحة الوحدة."
+        subtitle="المهامّ على مستوى الفوج متاحة في كلّ الوحدات، مع اسم خاصّ بكلّ مرحلة إن وُجد؛ وإلّا حلّ اسم المرحلة محلّ «الوحدة» و«المجموعة» («أمين سرّ الفرقة»، «أمين صندوق الطليعة»). مهامّ الوحدة الخاصّة تُدار من صفحة الوحدة."
       />
 
       <Section
@@ -40,7 +40,7 @@ export default async function PositionsPage() {
           )
         }
       >
-        <Table head={["المهمة", "المستوى", "النوع", "الحدّ", "الحالة", ""]}>
+        <Table head={["المهمة", "المستوى", "النوع", "دورها في البوابة", "الحدّ", "الحالة", ""]}>
           {positions.map((p) => (
             <tr key={p.id} className={p.isActive ? "" : "opacity-60"}>
               <td className="px-2 py-2.5">
@@ -55,6 +55,7 @@ export default async function PositionsPage() {
               </td>
               <td className="px-2 py-2.5">{POSITION_LEVEL_LABELS[p.level]}</td>
               <td className="px-2 py-2.5">{POSITION_CATEGORY_LABELS[p.category]}</td>
+              <td className="px-2 py-2.5 text-brand-ink/70">{p.role?.nameAr ?? "—"}</td>
               <td className="px-2 py-2.5">{p.maxHolders ?? "—"}</td>
               <td className="px-2 py-2.5">
                 {p.isSystem && <Badge>أساسية</Badge>} {!p.isActive && <Badge tone="gray">مؤرشفة</Badge>}
@@ -114,6 +115,7 @@ export default async function PositionsPage() {
                 الوحدة: {s.unitTermAr}
                 {s.unitTermFemaleAr ? ` / ${s.unitTermFemaleAr}` : ""} — المجموعة: {s.groupTermAr} — العضو: {s.memberTermMaleAr} /{" "}
                 {s.memberTermFemaleAr}
+                {!s.groupOffices && " — مجموعاتها لها قائدها فقط، بلا أمناء"}
               </p>
               {can.editStages && (
                 <div className="mt-3">
@@ -151,6 +153,13 @@ export default async function PositionsPage() {
                           <input name="groupNamingHint" maxLength={120} defaultValue={s.groupNamingHint} className={inputClass} />
                         </Field>
                       </FieldGrid>
+                      <label className="flex items-start gap-2 text-sm leading-6">
+                        <input type="checkbox" name="groupOffices" value="1" defaultChecked={s.groupOffices} className="mt-1.5 accent-brand-purple" />
+                        <span>
+                          لمجموعاتها أمناء (سرّ، صندوق، تجهيزات)
+                          <span className="block text-xs text-brand-ink/55">إن أُزيلت، لا يُكلَّف أحد بهذه المهامّ في مجموعاتها بعد الآن، وتبقى التكليفات الحالية.</span>
+                        </span>
+                      </label>
                     </ActionForm>
                   </Disclosure>
                 </div>

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countNewJoinApplications, countRepeatedAbsences, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,12 +50,13 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
     load(() => countBadgeFollowUp(actor)),
     load(() => countNewJoinApplications(actor)),
+    load(() => countWaitingOfficeAccess(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -94,8 +95,17 @@ export default async function AdminHome() {
     can.reports && { href: "/admin/reports", icon: BarChart3, title: "التقارير", description: "إحصاءات الفوج وقوائم المتابعة، للطباعة أو التنزيل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },
     can.documentRetention && { href: "/admin/documents", icon: FileX2, title: "إتلاف الوثائق الطبية", description: "وثائق انتهت مدّة حفظها بعد انتهاء العضوية" },
+    // Appointments whose access someone has to confirm (increment 12a).
+    !!waitingAccess && {
+      href: "/admin/users",
+      icon: KeyRound,
+      title: "صلاحيات بانتظار التأكيد",
+      description: "مهامّ كُلّف بها أصحابها، ولم تسرِ صلاحياتها في البوابة بعد",
+      count: waitingAccess,
+    },
     can.users && { href: "/admin/users", icon: KeyRound, title: "الحسابات", description: "إنشاء الحسابات، روابط التفعيل، منح الأدوار" },
     can.roles && { href: "/admin/roles", icon: ShieldCheck, title: "الأدوار", description: "الأدوار وصلاحيات كلّ منها" },
+    can.offices && { href: "/admin/offices", icon: SlidersHorizontal, title: "صلاحيات المهامّ", description: "ما يستطيعه كلّ صاحب مهمّة في مستواك" },
   ].filter((c): c is Exclude<typeof c, false> => Boolean(c));
   const entries = Object.values(resourceRegistry).filter((r) => !r.navHidden);
 
@@ -114,7 +124,7 @@ export default async function AdminHome() {
           description={workspace.hasMemberRecord ? "بياناتي في السجلّ، وحداتي ومهامّي، وكلمة المرور" : "بيانات الحساب وكلمة المرور"}
         />
         {registryCards.map((c) => (
-          <Card key={c.href} {...c} />
+          <Card key={c.title} {...c} />
         ))}
         {can.badges && <Card href="/admin/badges" icon={Award} title="دليل الشارات" description="شارات الهواية: أسماؤها وصورها ومتطلباتها" />}
       </div>

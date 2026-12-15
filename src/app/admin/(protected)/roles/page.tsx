@@ -62,7 +62,7 @@ export default async function RolesPage() {
     <div>
       <PageHeader
         title="الأدوار"
-        subtitle="كلّ دور مجموعة صلاحيات تُمنح لحساب في الفوج كلّه أو في وحدة أو مجموعة. الصلاحيات الصحية محميّة: لا يشملها «كلّ الصلاحيات»، ولا يمنحها إلّا من يملك صلاحية منح الأدوار الصحية."
+        subtitle="كلّ دور مجموعة صلاحيات في الفوج كلّه أو في وحدة أو مجموعة. أدوار المهامّ تأتي مع التكليف بها وتنتهي معه، ويضبط كلّ قائد تفاصيلها لمستواه في «صلاحيات المهامّ»؛ وما سواها يُمنح يدويًّا من صفحة الحساب. الصلاحيات الصحية محميّة: لا يشملها «كلّ الصلاحيات»، ولا يمنحها إلّا من يملك صلاحية منح الأدوار الصحية."
       >
         {can.manageRoles && (
           <Disclosure label="دور جديد" variant="primary">
@@ -100,12 +100,16 @@ export default async function RolesPage() {
           actions={
             <div className="flex flex-wrap gap-1.5">
               {role.isSystem && <Badge>أساسي</Badge>}
+              {role.retiredAt && <Badge tone="red">لم يعد يُمنح</Badge>}
               {role.grantsAll && <Badge tone="amber">كلّ الصلاحيات (عدا الصحية)</Badge>}
               <Badge tone="gray">{role.scopeTypes.map((t) => SCOPE_TYPE_LABELS[t]).join("، ")}</Badge>
               <Badge tone="gray">ممنوح لـ {role.activeGrants}</Badge>
             </div>
           }
         >
+          {role.givenWith.length > 0 && (
+            <p className="mb-3 text-sm text-brand-ink/70">يأتي مع: {role.givenWith.join("، ")}.</p>
+          )}
           {role.permissions.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5">
               {role.permissions.map((p) => (

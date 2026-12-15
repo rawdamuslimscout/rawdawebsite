@@ -173,7 +173,34 @@ test("reference data: four stages with their terms and ages (D110), the principa
     ],
   );
   const system = await prisma.position.findMany({ where: { isSystem: true }, include: { titles: { include: { stage: true } } } });
-  assert.equal(system.length, 11);
+  // The offices of each level (D115, question 1), with the role each appointment gives.
+  assert.deepEqual(
+    Object.fromEntries(system.sort((a, b) => a.key.localeCompare(b.key)).map((p) => [p.key, [p.level, p.roleId, p.office]])),
+    {
+      assistant_moaawen: ["UNIT", "role_unit_assistant", null],
+      assistant_mosaed: ["UNIT", "role_unit_assistant", null],
+      deputy_troop_leader: ["TROOP", "role_deputy_troop_leader", null],
+      group_leader: ["GROUP", "role_group_leader", null],
+      group_quartermaster: ["GROUP", "role_group_quartermaster", "QUARTERMASTER"],
+      group_secretary: ["GROUP", "role_group_secretary", "SECRETARY"],
+      group_treasurer: ["GROUP", "role_group_treasurer", "TREASURER"],
+      senior_patrol_leader: ["UNIT", "role_unit_assistant", null],
+      troop_council_member: ["TROOP", "role_troop_council_member", null],
+      troop_leader: ["TROOP", "role_troop_leader", null],
+      troop_media: ["TROOP", "role_site_editor", null],
+      troop_quartermaster: ["TROOP", "role_troop_quartermaster", "QUARTERMASTER"],
+      troop_secretary: ["TROOP", "role_troop_secretary", "SECRETARY"],
+      troop_training_leader: ["TROOP", "role_training_leader", null],
+      troop_treasurer: ["TROOP", "role_troop_treasurer", "TREASURER"],
+      unit_council_member: ["UNIT", "role_unit_council_member", null],
+      unit_leader: ["UNIT", "role_unit_leader", null],
+      unit_quartermaster: ["UNIT", "role_unit_quartermaster", "QUARTERMASTER"],
+      unit_secretary: ["UNIT", "role_unit_secretary", "SECRETARY"],
+      unit_treasurer: ["UNIT", "role_unit_treasurer", "TREASURER"],
+    },
+  );
+  // The cubs' groups have a leader only (question 2).
+  assert.deepEqual(stages.filter((s) => !s.groupOffices).map((s) => s.key), ["cubs"]);
   const unitLeader = system.find((p) => p.key === "unit_leader")!;
   assert.deepEqual(
     Object.fromEntries(unitLeader.titles.map((t) => [t.stage.key, t.titleAr])),

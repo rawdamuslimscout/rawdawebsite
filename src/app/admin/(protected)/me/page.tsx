@@ -288,7 +288,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
         )}
       </Section>
 
-      <Section title="أدواري" description="الأدوار تحدّد الأقسام التي تراها في لوحة التحكم. يمنحها مسؤول الحسابات في الفوج.">
+      <Section title="أدواري" description="الأدوار تحدّد الأقسام التي تراها في لوحة التحكم. يأتي بعضها مع مهامّك وينتهي معها، والباقي يمنحه مسؤول الحسابات في الفوج.">
         {roles.length === 0 ? (
           <Empty>لا توجد لحسابك أدوار إدارية.</Empty>
         ) : (
@@ -296,7 +296,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
             {roles.map((r) => (
               <li key={r.id}>
                 <Badge>
-                  {r.roleName} — {r.scope}
+                  {r.office?.title ?? r.roleName} — {r.scope}
                 </Badge>
               </li>
             ))}

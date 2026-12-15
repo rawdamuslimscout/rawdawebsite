@@ -144,11 +144,11 @@ export async function leaveGroupAction(groupMembershipId: string, memberId: stri
   }, { revalidate: paths(memberId) });
 }
 
-export async function appointAction(memberId: string, form: FormData): Promise<ActionResult> {
+export async function appointAction(memberId: string, form: FormData): Promise<ActionResult<{ warnings: { message: string }[] }>> {
   return registryAction(async (actor) => {
     // "positionId|groupId": the group is set for group-level positions only.
     const [positionId, groupId] = text(form, "position").split("|");
-    await appoint(actor, {
+    const { access } = await appoint(actor, {
       memberId,
       positionId: positionId ?? "",
       groupId: groupId || undefined,
@@ -157,7 +157,7 @@ export async function appointAction(memberId: string, form: FormData): Promise<A
       appointmentRef: text(form, "appointmentRef"),
       notes: text(form, "notes"),
     });
-    return undefined;
+    return { warnings: access === "WAITING" ? [{ message: "صلاحيات المهمّة في البوابة بانتظار تأكيد مسؤول الحسابات." }] : [] };
   }, { revalidate: paths(memberId) });
 }
 

@@ -89,6 +89,7 @@ export async function updateStageTermsAction(stageId: string, form: FormData): P
       unitTermAr: text(form, "unitTermAr"),
       unitTermFemaleAr: nullableText(form, "unitTermFemaleAr"),
       groupTermAr: text(form, "groupTermAr"),
+      groupOffices: form.get("groupOffices") === "1",
       unitNamingHint: text(form, "unitNamingHint"),
       groupNamingHint: text(form, "groupNamingHint"),
     });

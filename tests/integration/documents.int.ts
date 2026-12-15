@@ -54,7 +54,7 @@ const store = new MemoryStore();
 let org: Org;
 let admin: Actor; // system_admin: everything but health
 let registry: Actor; // upload P/R, verify, read P/R
-let secretary: Actor; // registry + health read: verifies medical documents
+let secretary: Actor; // registry + health (read and, since D115, write): adds and verifies medical documents
 let unitAdminA: Actor; // upload P for unit A only
 let groupLeader: Actor; // general data only
 let medic: Actor; // health officer + registry officer: can upload medical documents
@@ -162,9 +162,11 @@ test("classes: identity documents are restricted at least, medical ones health; 
   await rejectsWith(start(unitAdminA, mA, pdf(), { category: "IDENTITY_BUNDLE" }), "FORBIDDEN");
   await rejectsWith(start(unitAdminA, mB, pdf(), { category: "STUDY_CERTIFICATE" }), "FORBIDDEN");
   await upload(unitAdminA, mA, pdf(), { category: "STUDY_CERTIFICATE" });
-  // Medical documents need the health write permission AND documents.upload (no default role has both).
+  // Medical documents need the health write permission AND documents.upload: the troop secretary has both (D115, question 8).
   await rejectsWith(start(registry, mA, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
-  await rejectsWith(start(secretary, mA, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
+  await rejectsWith(start(unitAdminA, mA, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
+  const medical = (await upload(secretary, mA, pdf(), { category: "MEDICAL" })).documentId;
+  assert.equal((await doc(medical)).sensitivity, "HEALTH");
   await upload(medic, mA, pdf(), { category: "MEDICAL" });
   await rejectsWith(start(groupLeader, mA, pdf(), { category: "OTHER_OFFICIAL" }), "FORBIDDEN");
 });

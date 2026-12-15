@@ -38,7 +38,7 @@ import {
 } from "./report-rules";
 import { sectionViewsOf } from "./sections";
 import { inStage, stageAgesText, stageForAge } from "./stage-ages";
-import { positionTitle } from "./structure";
+import { positionTitle, TITLE_STAGE_SELECT, type TitleUnit } from "./structure";
 import { sectionShown } from "./verification";
 
 /**
@@ -191,9 +191,11 @@ const unitTarget = (unitId: string): ResolvedTarget => ({ kind: "unit", unitId }
 const viewsAt = (grants: Grants, target: ResolvedTarget) => VIEW.every((p) => evaluate(grants, p, target));
 
 type Stage = { id: string; labelAr: string; fromAge: number | null; untilAge: number | null; order: number };
-type Unit = { id: string; title: string; stage: Stage | null; whole: boolean };
+type UnitStage = Stage & NonNullable<TitleUnit["stage"]>;
+type Unit = { id: string; title: string; gender: Gender | null; stage: UnitStage | null; whole: boolean };
 
 const STAGE_SELECT = { id: true, labelAr: true, fromAge: true, untilAge: true, order: true, isActive: true } as const;
+const UNIT_STAGE_SELECT = { ...STAGE_SELECT, ...TITLE_STAGE_SELECT } as const;
 
 /**
  * Every unit (for titles and stages, in the troop's order) and those the
@@ -203,14 +205,19 @@ async function loadUnits(ctx: Ctx) {
   const [units, groups] = await Promise.all([
     ctx.db.orgNode.findMany({
       where: { kind: "unit" },
-      select: { id: true, title: true, stage: { select: { registryStage: { select: STAGE_SELECT } } } },
+      select: {
+        id: true,
+        title: true,
+        unitProfile: { select: { gender: true } },
+        stage: { select: { registryStage: { select: UNIT_STAGE_SELECT } } },
+      },
       orderBy: [{ order: "asc" }, { title: "asc" }],
     }),
     ctx.db.scoutGroup.findMany({ select: { id: true, unitId: true } }),
   ]);
   const all: Unit[] = units.map((u) => {
     const s = u.stage?.registryStage;
-    return { id: u.id, title: u.title, stage: s && s.isActive ? s : null, whole: viewsAt(ctx.grants, unitTarget(u.id)) };
+    return { id: u.id, title: u.title, gender: u.unitProfile?.gender ?? null, stage: s && s.isActive ? s : null, whole: viewsAt(ctx.grants, unitTarget(u.id)) };
   });
   const visible = all.filter(
     (u) => u.whole || groups.some((g) => g.unitId === u.id && viewsAt(ctx.grants, { kind: "group", unitId: u.id, groupId: g.id })),
@@ -641,7 +648,7 @@ async function movingUpReport(ctx: Ctx): Promise<Body> {
     if (inStage(stage, age)) continue;
     const above = stage.untilAge !== null && age >= stage.untilAge;
     const suits = stageForAge(stages, age);
-    const tasks = m.assignments.map((a) => positionTitle(a.position, stage.id)).join("، ");
+    const tasks = m.assignments.map((a) => positionTitle(a.position, u)).join("، ");
     out.push({
       unit: u,
       id: m.id,
@@ -837,8 +844,9 @@ async function positionsReport(ctx: Ctx): Promise<Body> {
         groupMembership: { select: { unitId: true, group: { select: { name: true } } } },
       },
     }),
+    // A council has as many members as the troop wants: never a vacancy.
     ctx.db.position.findMany({
-      where: { isActive: true, level: { in: ["TROOP", "UNIT"] } },
+      where: { isActive: true, level: { in: ["TROOP", "UNIT"] }, key: { notIn: ["troop_council_member", "unit_council_member"] } },
       select: { id: true, titleAr: true, level: true, unitId: true, order: true, titles: { select: { stageId: true, titleAr: true } } },
       orderBy: [{ order: "asc" }, { titleAr: "asc" }],
     }),
@@ -875,7 +883,7 @@ async function positionsReport(ctx: Ctx): Promise<Body> {
   for (const u of vacancyUnits) {
     for (const p of positions.filter((p) => p.level === "UNIT" && (p.unitId === null || p.unitId === u.id))) {
       const filled = held.some((h) => h.positionId === p.id && (h.unitMembership?.unitId ?? h.position.unitId) === u.id);
-      if (!filled) vacant.push([POSITION_LEVEL_LABELS.UNIT, u.title, positionTitle(p, u.stage?.id)]);
+      if (!filled) vacant.push([POSITION_LEVEL_LABELS.UNIT, u.title, positionTitle(p, u)]);
     }
   }
 
@@ -891,7 +899,7 @@ async function positionsReport(ctx: Ctx): Promise<Body> {
           POSITION_LEVEL_LABELS[a.level],
           u?.title ?? "—",
           a.groupMembership?.group.name ?? null,
-          positionTitle(a.position, u?.stage?.id),
+          positionTitle(a.position, u),
           a.member.fullName,
           a.member.memberCode,
           a.startDate,

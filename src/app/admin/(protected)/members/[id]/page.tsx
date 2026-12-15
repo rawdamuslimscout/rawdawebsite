@@ -6,6 +6,7 @@ import {
   END_REASON_LABELS,
   GENDER_LABELS,
   MEMBERSHIP_STATUS_LABELS,
+  OFFICE_ACCESS_LABELS,
   REGISTRY_STATUS_LABELS,
   formatDateTime,
   formatDay,
@@ -68,7 +69,7 @@ const statusTone = (s: string) => (s === "ACTIVE" ? "green" : s === "SUSPENDED" 
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { record, can, options, account, appointmentDocuments, joinedVia } = await load(() => getMemberScreen(actor, id));
+  const { record, can, options, account, appointmentDocuments, officeAccess, joinedVia } = await load(() => getMemberScreen(actor, id));
   const { member, current, history } = record;
   const today = todayInBeirut();
   const ended = member.membershipStatus === "ENDED";
@@ -419,7 +420,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         </div>
       </Section>
 
-      <Section title="المهامّ" description="التكليف بمهمة لا يمنح أيّ صلاحية في البوابة: الأدوار تُمنح من صفحة الحسابات.">
+      <Section
+        title="المهامّ"
+        description="من كُلّف بمهمة وله حساب في البوابة نال صلاحياتها في مكانها (الفوج أو وحدته أو مجموعته)، وتنتهي بانتهائها. إن كانت أوسع من صلاحياتك، انتظرت تأكيد مسؤول الحسابات."
+      >
         {current.appointments.length === 0 ? (
           <Empty>لا توجد مهامّ حالية.</Empty>
         ) : (
@@ -433,6 +437,16 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     منذ <span dir="ltr">{formatDay(a.startDate)}</span>
                   </span>
                   {a.appointingAuthority && <span className="text-xs text-brand-ink/50">— {a.appointingAuthority}</span>}
+                  {officeAccess[a.id] && officeAccess[a.id] !== "NONE" && (
+                    <Badge tone={officeAccess[a.id] === "LIVE" ? "green" : officeAccess[a.id] === "WAITING" ? "amber" : "gray"}>
+                      {OFFICE_ACCESS_LABELS[officeAccess[a.id]]}
+                    </Badge>
+                  )}
+                  {officeAccess[a.id] === "WAITING" && can.manageAccount && account && (
+                    <Link href={`/admin/users/${account.id}`} className="text-xs font-semibold text-brand-turquoise-dark hover:underline">
+                      التأكيد من صفحة الحساب
+                    </Link>
+                  )}
                 </div>
                 {can.viewDocuments && (
                   <div className="mt-2">

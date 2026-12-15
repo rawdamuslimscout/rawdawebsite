@@ -148,9 +148,9 @@ test("#5 several appointments follow the configured rules (different positions, 
   await rejectsWith(appoint(actor, { memberId: other.id, positionId: groupLeader.id, groupId: g1.id, startDate: "2026-02-01" }), "MAX_HOLDERS");
   await appoint(actor, { memberId: other.id, positionId: groupLeader.id, groupId: g2.id, startDate: "2026-02-01" });
 
-  // Titles follow the unit's stage: أكيلا and سادوس in a cubs unit.
+  // Titles follow the unit's stage: أكيلا and سادوس in a cubs unit, and «الوحدة» becomes the stage's own word (D115).
   const record = await getMemberRecord(actor, akela.id);
-  assert.deepEqual(record.current.appointments.map((a) => a.title).sort(), ["أكيلا", "أمين تجهيزات الوحدة", "سادوس"].sort());
+  assert.deepEqual(record.current.appointments.map((a) => a.title).sort(), ["أكيلا", "أمين تجهيزات القطيع", "سادوس"].sort());
 
   // A unit's own position: usable in that unit only, listed with the unit's positions.
   const own = await createPosition(actor, { unitId: org.cubs.id, titleAr: "مسؤول الإسعاف", category: "ADMINISTRATIVE", level: "UNIT" });

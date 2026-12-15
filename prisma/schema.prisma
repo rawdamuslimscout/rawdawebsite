@@ -312,6 +312,7 @@ model OrgNode {
   scoutGroups       ScoutGroup[]
   unitPositions     Position[]
   roleAssignments   RoleAssignment[]
+  officeOptions     OfficeOption[]
   /// The form's "previous troop" entries that stand for this node (increment 4b).
   troops            Troop[]
   // Activities and attendance (increment 7a).
@@ -457,6 +458,8 @@ model StageDefinition {
   scoutStage         ScoutStage?     @relation(fields: [scoutStageId], references: [id], onDelete: SetNull)
   order              Int             @default(0)
   isActive           Boolean         @default(true)
+  /// Whether this stage's groups have offices (أمين سرّ، صندوق، تجهيزات). The cubs' سداسيات don't (D115).
+  groupOffices       Boolean         @default(true)
   positionTitles     PositionTitle[]
   ranks              Rank[]
   rankRecords        RankRecord[]
@@ -628,6 +631,7 @@ model ScoutGroup {
   archivedAt        DateTime?
   memberships       GroupMembership[]
   roleAssignments   RoleAssignment[]
+  officeOptions     OfficeOption[]
   // Activities and attendance (increment 7a).
   activities        ScoutingActivity[]
   attendanceRecords AttendanceRecord[]
@@ -662,8 +666,17 @@ model GroupMembership {
   @@index([unitMembershipId])
 }
 
+/// What an office keeps (increment 12a; docs/platform/12-offices.md §4).
+enum PositionOffice {
+  SECRETARY
+  TREASURER
+  QUARTERMASTER
+}
+
 /// A position (مهمة). The principal ones are seeded as system positions shared by
 /// every unit; a unit can add its own (unitId set), usable only inside that unit.
+/// Whoever is appointed and has an account gets the position's role at the
+/// appointment's place (D115); the grant ends with the appointment (database).
 model Position {
   id          String               @id @default(cuid())
   key         String               @unique
@@ -679,14 +692,46 @@ model Position {
   maxHolders  Int?
   order       Int                  @default(0)
   isActive    Boolean              @default(true) /// archived positions keep their history
+  /// The role its holders get. NULL: none. Never an "all permissions" role (trigger rf_position_role_guard).
+  roleId      String?
+  role        Role?                @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  /// Set for the offices of a level: secretary, treasurer, quartermaster.
+  office      PositionOffice?
   createdById String?
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
   titles      PositionTitle[]
   assignments OfficialAssignment[]
+  options     OfficeOption[]
 
   @@unique([id, level])
   @@index([unitId])
+  @@index([roleId])
+}
+
+/// What a level's leader changed in what one of its offices may do (D115,
+/// question 9): only the differences from the position's role. The options are
+/// a fixed list per level in src/modules/access/office-options.ts; the database
+/// refuses health, accounts, roles, appointments and the options themselves.
+model OfficeOption {
+  id          String        @id @default(cuid())
+  positionId  String
+  level       PositionLevel
+  position    Position      @relation(fields: [positionId, level], references: [id, level], onDelete: Cascade, onUpdate: Restrict)
+  /// The unit (UNIT and GROUP levels) and the group (GROUP level) it applies to.
+  unitId      String?
+  unitKind    String        @default("unit") /// CHECK = 'unit'
+  unit        OrgNode?      @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId     String?
+  group       ScoutGroup?   @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  permission  String
+  allowed     Boolean
+  updatedById String?
+  updatedAt   DateTime      @updatedAt
+
+  @@index([positionId])
+  @@index([unitId])
+  @@index([groupId])
 }
 
 /// Stage-specific title of a position (e.g. unit leader → أكيلا / قائد / شيخ عشيرة).
@@ -725,6 +770,8 @@ model OfficialAssignment {
   createdAt           DateTime         @default(now())
   endedById           String?
   endedAt             DateTime?
+  /// The access this appointment gave (one live at a time); it ends with it (trigger).
+  roleAssignments     RoleAssignment[]
 
   @@index([positionId, endDate])
   @@index([memberId, endDate])
@@ -2054,8 +2101,12 @@ model Role {
   grantsAll   Boolean           @default(false)
   /// The scopes this role may be granted at (e.g. the unit leader role only at a unit).
   scopeTypes  ScopeType[]
+  /// Set: kept with its history, not granted again (D115).
+  retiredAt   DateTime?
   permissions RolePermission[]
   assignments RoleAssignment[]
+  /// The positions whose holders get this role (increment 12a).
+  positions   Position[]
   fieldRules  FieldAccessRule[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
@@ -2072,26 +2123,32 @@ model RolePermission {
 
 /// A role granted to a user at a scope. Never deleted: revoking sets revokedAt (history).
 model RoleAssignment {
-  id           String      @id @default(cuid())
-  userId       String
-  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roleId       String
-  role         Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  scopeType    ScopeType
+  id                   String              @id @default(cuid())
+  userId               String
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roleId               String
+  role                 Role                @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  scopeType            ScopeType
   /// Set exactly for UNIT scope.
-  unitId       String?
-  unitKind     String      @default("unit") /// CHECK = 'unit'
-  unit         OrgNode?    @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  unitId               String?
+  unitKind             String              @default("unit") /// CHECK = 'unit'
+  unit                 OrgNode?            @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
   /// Set exactly for GROUP scope.
-  groupId      String?
-  group        ScoutGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
-  note         String      @default("")
-  grantedById  String?
-  grantedAt    DateTime    @default(now())
-  revokedById  String?
-  revokedAt    DateTime?
-  revokeReason String      @default("")
+  groupId              String?
+  group                ScoutGroup?         @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  note                 String              @default("")
+  grantedById          String?
+  grantedAt            DateTime            @default(now())
+  revokedById          String?
+  revokedAt            DateTime?
+  revokeReason         String              @default("")
+  /// The appointment that gave it (increment 12a); NULL: granted by hand. It must match the
+  /// appointment (its position's role, its member's account, its place) and is revoked when the
+  /// appointment ends or the account is no longer that member's (triggers).
+  officialAssignmentId String?
+  officialAssignment   OfficialAssignment? @relation(fields: [officialAssignmentId], references: [id], onDelete: Restrict)
 
+  @@index([officialAssignmentId])
   @@index([userId, revokedAt])
   @@index([roleId])
   @@index([unitId])

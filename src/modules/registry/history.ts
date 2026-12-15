@@ -2,7 +2,7 @@ import { allowed, authorize, type Actor } from "./access";
 import { idSchema, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
 import { memberTarget } from "./placement";
-import { positionTitle } from "./structure";
+import { positionTitle, TITLE_STAGE_SELECT, TITLE_UNIT_SELECT, titleUnit } from "./structure";
 import { readMemberView } from "./views";
 
 /**
@@ -33,7 +33,8 @@ export async function loadMemberRecord(db: Tx, id: string, personal: boolean) {
     select: {
       id: true,
       title: true,
-      stage: { select: { registryStage: { select: { id: true, labelAr: true } } } },
+      ...TITLE_UNIT_SELECT,
+      stage: { select: { registryStage: { select: { ...TITLE_STAGE_SELECT, labelAr: true } } } },
     },
   } as const;
   const member = await db.member.findUniqueOrThrow({
@@ -58,8 +59,8 @@ export async function loadMemberRecord(db: Tx, id: string, personal: boolean) {
     },
   });
 
-  // Stage of each unit the member was in, to title group-level appointments too.
-  const stageOfUnit = new Map(member.unitMemberships.map((um) => [um.unitId, um.unit.stage?.registryStage?.id ?? null]));
+  // The stage's terms of each unit the member was in, to title group-level appointments too.
+  const titleOfUnit = new Map(member.unitMemberships.map((um) => [um.unitId, titleUnit(um.unit)]));
 
   const unitPeriods = member.unitMemberships.map((um) => ({
     id: um.id,
@@ -91,7 +92,7 @@ export async function loadMemberRecord(db: Tx, id: string, personal: boolean) {
       level: a.level,
       /** Leadership (المهمة الكشفية القيادية) or administrative (مهمة إدارية). */
       category: a.position.category,
-      title: positionTitle(a.position, unitId ? stageOfUnit.get(unitId) : null),
+      title: positionTitle(a.position, unitId ? titleOfUnit.get(unitId) : null),
       groupName: a.groupMembership?.group.name ?? null,
       unitId,
       startDate: a.startDate,

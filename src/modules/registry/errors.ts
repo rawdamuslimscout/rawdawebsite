@@ -80,11 +80,19 @@ const MESSAGES = {
   ROLE_ASSIGNMENT_NOT_FOUND: "منح الدور هذا غير موجود.",
   ROLE_ALREADY_GRANTED: "هذا الدور ممنوح لهذا الحساب في النطاق نفسه.",
   ROLE_ALREADY_REVOKED: "سُحب هذا الدور سابقًا.",
+  ROLE_RETIRED: "هذا الدور لم يعد يُمنح: لا مهمّة في الفوج تقابله.",
   ROLE_SCOPE_NOT_ALLOWED: "لا يُمنح هذا الدور في هذا النطاق (مثلًا: دور قائد الوحدة يُمنح على وحدة).",
   LAST_SYSTEM_ADMIN: "لا يمكن إزالة آخر مدير للنظام. امنح الدور لشخص آخر أولًا.",
   UNKNOWN_PERMISSION: "صلاحية غير معروفة.",
   HEALTH_GRANT_REQUIRED: "الصلاحيات الصحية محميّة: منحها أو سحبها أو تعديل الأدوار التي تتضمّنها يتطلّب صلاحية «منح الأدوار الصحية».",
   PRIVILEGE_ESCALATION: "لا يمكنك منح صلاحية لا تملكها أنت على مستوى الفوج.",
+
+  // Offices and their access (increment 12a)
+  GROUP_OFFICES_NOT_USED: "مجموعات هذه المرحلة لها قائدها فقط، بلا أمناء.",
+  OFFICE_OPTIONS_FIXED: "صلاحيات هذه المهمّة ثابتة ولا تُضبط هنا.",
+  OFFICE_OPTION_NOT_YOURS: "لا يمكنك إعطاء صلاحية لا تملكها أنت: الاطّلاع على بيانات لا تطّلع عليها، أو أيّ صلاحية جديدة لمهمّة تتولّاها بنفسك.",
+  OFFICE_OPTIONS_CHANGED: "عُدّلت هذه الصلاحيات للتوّ من حساب آخر. حدّث الصفحة ثم أعد المحاولة.",
+  OFFICE_ACCESS_NONE: "لا صلاحيات تنتظر التأكيد لهذه المهمّة: ربّما أُكّدت، أو انتهت المهمّة، أو لا حساب فعّالًا للعضو.",
 
   // Passwords and one-time links
   PASSWORD_INVALID: "يجب أن تتكوّن كلمة المرور من 12 حرفًا على الأقل (يمكن أن تكون عدّة كلمات متتالية).",
@@ -337,6 +345,9 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_RA_INSERTED_REVOKED: "INVALID_INPUT",
   RF_RA_SCOPE_NOT_ALLOWED: "ROLE_SCOPE_NOT_ALLOWED",
   RF_RA_GROUP_ARCHIVED: "GROUP_ARCHIVED",
+  RF_RA_APPOINTMENT_ENDED: "OFFICE_ACCESS_NONE",
+  RF_RA_APPOINTMENT_MISMATCH: "INVALID_INPUT",
+  RF_POSITION_ROLE: "INVALID_INPUT",
   RF_LAST_SYSTEM_ADMIN: "LAST_SYSTEM_ADMIN",
   RF_LINK_INSERTED_CLOSED: "INVALID_INPUT",
   RF_LINK_EXPIRED: "LINK_INVALID",
@@ -434,6 +445,8 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "User", column: "memberId", code: "MEMBER_HAS_ACCOUNT" },
   { model: "Role", column: "key", code: "ROLE_KEY_TAKEN" },
   { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
+  { model: "RoleAssignment", column: "officialAssignmentId", code: "OFFICE_ACCESS_NONE" }, // RoleAssignment_one_live_per_appointment
+  { model: "OfficeOption", column: "permission", code: "OFFICE_OPTIONS_CHANGED" }, // OfficeOption_one_per_place
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
   { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
   { model: "CourseParticipation", column: "courseId", code: "ALREADY_IN_COURSE" }, // CourseParticipation_one_per_member
