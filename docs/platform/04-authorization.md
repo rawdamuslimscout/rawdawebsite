@@ -24,10 +24,9 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 * **System roles ≠ scouting positions.** Being «قائد فرقة» grants nothing in the software.
   An administrator grants roles explicitly. (Suggesting a role when a position is
   assigned is possible later, but it will always need a human to confirm.)
-  **Proposed change (2026-12-15, [12-offices.md](12-offices.md) §4, waiting for the
-  troop's answer):** each office position names a role, an appointment gives it at the
-  appointment's scope, confirmed by someone who may grant it, and ending the appointment
-  ends it.
+  **Changed by D115 (2026-12-15), from increment 12a ([12-offices.md](12-offices.md) §4):**
+  each office position names a role. An appointment gives it at the appointment's scope, at
+  once or after someone who may grant it confirms, and ending the appointment ends it.
 
 ## 2. Permission catalog (defined in code)
 
