@@ -2152,6 +2152,14 @@ Checked before merging, 2026-12-15:
   showed six empty lines (now the badge and the contacts only, each label beside its
   value); member codes now sit on their own line under the name.
 
+**Done on production, 2026-12-15**, with the user's approval: merged to `main` (`542daf0`)
+and deployed by Vercel; nothing applied to the database. Step 2 after the deploy:
+`mis…/admin/scouting-activities/<id>/health` (and a download address under it, which does
+not exist), the activities, «التقارير» and «قائمة الأعضاء» sent to the sign-in page;
+`www…/admin/scouting-activities/<id>/health` sent to `mis`; the website's home page,
+`/join`, `/join/apply` and `mis`'s sign-in page answered 200. Step 3 waits for someone
+who reads health data: nobody holds such a role on production yet.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

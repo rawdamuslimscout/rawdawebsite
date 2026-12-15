@@ -501,6 +501,9 @@ Appointments belong to no section.
 
 ## 10. Migration and import plan
 
+> **Updated 2026-12-15** by [11-import.md](11-import.md), which reflects the configurable
+> form, the four stages and the reports; where the two differ, 11 is the current plan.
+
 **Sources:** the official form's response sheet (CSV/XLSX export), any existing troop lists,
 and the current `OrgPerson` leader profiles.
 
