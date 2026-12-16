@@ -294,6 +294,8 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     documentRetention: true,
     badges: true,
     applications: true,
+    // Health edits are the troop secretary's and the units' secretaries' (12a2): the system administrator holds no health permission.
+    healthEdits: false,
     reports: true,
   });
   assert.deepEqual((await getWorkspace(groupLeaderA1)).sections, {
@@ -311,6 +313,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     badges: true,
     // Join applications are read for the whole troop only (9a).
     applications: false,
+    healthEdits: false,
     // A group leader holds no reports.view (10a).
     reports: false,
   });

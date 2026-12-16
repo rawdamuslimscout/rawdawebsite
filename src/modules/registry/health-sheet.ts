@@ -7,6 +7,8 @@ import { auditTx, idSchema, inTransaction, isoDay, parseInput } from "./common";
 import { liveFields, loadConfig } from "./config";
 import { fieldAccess } from "./custom-fields";
 import { fail } from "./errors";
+import { waitingQuestions } from "./health-edits";
+import type { HealthField } from "./health-rules";
 import { BLOOD_TYPE_LABELS } from "./labels";
 
 /**
@@ -90,6 +92,8 @@ export type HealthLine = {
   regularMedication: HealthAnswer;
   medicationAllergies: HealthAnswer;
   medicalGlasses: HealthAnswer;
+  /** The questions a proposed change waits for (increment 12a2): the answers above don't have it yet. */
+  waiting: HealthField[];
   /** null: the reader may not read this member's personal data («غير متاح»). */
   contacts: string[] | null;
 };
@@ -179,7 +183,7 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
     const places = await placesOnDay(tx, shown.filter((m) => !rowOf.has(m)), day, activity.groupId);
     const atOf = (memberId: string) => rowOf.get(memberId) ?? places.get(memberId) ?? { unitId: null, groupId: null };
     const readContacts = new Set(shown.filter((m) => contactsField !== null && fieldAccess(grants, members.get(m)!.target, contactsField, "VIEW")));
-    const [profiles, contacts, unitRows, groupRows] = await Promise.all([
+    const [profiles, contacts, unitRows, groupRows, waiting] = await Promise.all([
       tx.memberHealthProfile.findMany({
         where: { memberId: { in: shown } },
         select: {
@@ -202,6 +206,7 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
       }),
       tx.orgNode.findMany({ where: { id: { in: shown.map((m) => atOf(m).unitId).filter((u): u is string => !!u) } }, select: { id: true, title: true } }),
       tx.scoutGroup.findMany({ where: { id: { in: shown.map((m) => atOf(m).groupId).filter((g): g is string => !!g) } }, select: { id: true, name: true } }),
+      waitingQuestions(tx, shown),
     ]);
     const profileOf = new Map(profiles.map((p) => [p.memberId, p]));
     const unitTitle = new Map(unitRows.map((u) => [u.id, u.title]));
@@ -230,6 +235,7 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
         regularMedication: p ? healthAnswer(p.regularMedication, p.regularMedicationDetails) : null,
         medicationAllergies: p ? healthAnswer(p.medicationAllergies, p.medicationAllergiesDetails) : null,
         medicalGlasses: p ? healthAnswer(p.medicalGlasses, p.medicalGlassesDetails) : null,
+        waiting: waiting.get(memberId) ?? [],
         contacts: readContacts.has(memberId) ? (contactsOf.get(memberId) ?? []) : null,
       };
     });

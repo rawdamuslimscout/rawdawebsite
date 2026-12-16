@@ -227,6 +227,24 @@ export const VACCINES = [
   { key: "otherVaccines", label: "لقاحات أخرى" },
 ] as const;
 
+/** Every health question, in the form's order. */
+export const HEALTH_FIELD_LABELS = {
+  bloodType: "فئة الدم",
+  ...(Object.fromEntries([...VACCINES, ...HEALTH_QUESTIONS].map((q) => [q.key, q.label])) as Record<
+    (typeof VACCINES)[number]["key"] | (typeof HEALTH_QUESTIONS)[number]["key"],
+    string
+  >),
+} as const;
+
+/** The outcome of a proposed health edit (increment 12a2). */
+export const HEALTH_CHANGE_STATUS_LABELS = {
+  WAITING: "بانتظار الموافقة",
+  APPROVED: "وُوفق عليه",
+  REFUSED: "رُفض",
+  WITHDRAWN: "سُحب",
+  REPLACED: "حلّ محلّه تعديل أحدث",
+} as const;
+
 /** The access of a current appointment (12-offices.md §4), beside it. */
 export const OFFICE_ACCESS_LABELS = {
   NONE: "بلا صلاحيات في البوابة",
@@ -257,6 +275,7 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
       { key: "members.restricted.write", label: "تعديل البيانات المقيّدة" },
       { key: "members.health.read", label: "عرض البيانات الصحية (محميّة)" },
       { key: "members.health.write", label: "تعديل البيانات الصحية (محميّة)" },
+      { key: "members.health.propose", label: "اقتراح تعديل البيانات الصحية، بموافقة أمين سرّ الفوج (محميّة)" },
     ],
   },
   {

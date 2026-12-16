@@ -374,7 +374,9 @@ absent or excused.
 regular medication, medication allergies and glasses (each «نعم» with its details, in red;
 «لا»; «غير معروف»; «—» when not given), and the current emergency contacts with their
 phones. Not the vaccines, operations, the troop's own health fields or medical documents.
-A member whose health section was never filled is marked «القسم الصحي لم يُملأ». The
+A member whose health section was never filled is marked «القسم الصحي لم يُملأ». Since 12a2
+(06 D117) a member with a change waiting for the troop secretary is marked «تعديل صحي ينتظر
+الموافقة», and so is each question concerned; the answer shown is the current one. The
 emergency contacts are personal data (P): a reader who does not read that member's
 personal data sees «غير متاح» (the health officer as shipped reads general data only).
 Each line says the member's unit and group that day; one added by name is marked so.

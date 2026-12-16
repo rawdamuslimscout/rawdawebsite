@@ -258,6 +258,14 @@ const MESSAGES = {
   MEDAL_ALREADY_PRESENTED: "سُجّل تسليم هذا الوسام من قبل.",
   MEDAL_NOT_FOUND: "تسليم الوسام هذا غير موجود.",
 
+  // The units' secretaries' health edits (increment 12a2, D117)
+  HEALTH_STALE: "تغيّرت البيانات الصحية لهذا العضو، أو التعديل المقترح لها، بعد فتح الصفحة. حدّث الصفحة وراجعها ثم أعد المحاولة.",
+  HEALTH_EDITS_OFF: "تعديل البيانات الصحية لأمين سرّ الفوج وحده الآن: لم يسمح لأمناء سرّ الوحدات باقتراح التعديلات.",
+  HEALTH_CHANGE_NONE: "لم يتغيّر شيء عن البيانات الحالية. عدّل إجابة واحدة على الأقلّ.",
+  HEALTH_CHANGE_NOT_FOUND: "هذا التعديل المقترح غير موجود.",
+  HEALTH_CHANGE_CLOSED: "لم يعد هذا التعديل ينتظر: وُوفق عليه أو رُفض، أو سُحب، أو حلّ محلّه تعديل أحدث. حدّث الصفحة.",
+  HEALTH_CHANGE_OWN: "أنت من اقترح هذا التعديل، فيوافق عليه أو يرفضه غيرك.",
+
   // Online join applications (increment 9a, D109)
   JOIN_APPLICATION_NOT_FOUND: "طلب الانتساب غير موجود.",
   JOIN_NOTE_NOT_FOUND: "هذه الملاحظة غير موجودة.",
@@ -410,6 +418,11 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_MEDAL_NONE: "MEDAL_NONE",
   RF_MEDAL_NOT_EARNED: "MEDAL_NOT_EARNED",
   RF_MEDAL_BEFORE_EARNED: "MEDAL_BEFORE_EARNED",
+  // The units' secretaries' health edits (increment 12a2)
+  RF_HEALTH_EDITS_OFF: "HEALTH_EDITS_OFF",
+  RF_HEALTH_CHANGE_CLOSED: "HEALTH_CHANGE_CLOSED",
+  RF_HEALTH_CHANGE_STARTS_WAITING: "INVALID_INPUT",
+  RF_HEALTH_CHANGE_VALUES: "INVALID_INPUT",
   // Online join applications (increment 9a)
   RF_JOIN_INSERTED_DECIDED: "INVALID_INPUT",
   RF_JOIN_LATE_CHILD: "INVALID_INPUT",
@@ -447,6 +460,7 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "RoleAssignment", column: "roleId", code: "ROLE_ALREADY_GRANTED" }, // RoleAssignment_no_duplicate_active
   { model: "RoleAssignment", column: "officialAssignmentId", code: "OFFICE_ACCESS_NONE" }, // RoleAssignment_one_live_per_appointment
   { model: "OfficeOption", column: "permission", code: "OFFICE_OPTIONS_CHANGED" }, // OfficeOption_one_per_place
+  { model: "HealthChangeRequest", column: "memberId", code: "HEALTH_STALE" }, // HealthChangeRequest_one_waiting_per_member
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
   { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
   { model: "CourseParticipation", column: "courseId", code: "ALREADY_IN_COURSE" }, // CourseParticipation_one_per_member
@@ -511,6 +525,10 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   MemberBadgeRequirement_simplified: "INVALID_INPUT",
   MemberBadgeRequirement_text: "INVALID_INPUT",
   MemberMedal_text: "INVALID_INPUT",
+  HealthChangeRequest_fields: "INVALID_INPUT",
+  HealthChangeRequest_waiting: "INVALID_INPUT",
+  HealthChangeRequest_four_eyes: "HEALTH_CHANGE_OWN",
+  HealthChangeRequest_note: "INVALID_INPUT",
   JoinSettings_values: "INVALID_INPUT",
   JoinSubmission_required: "INVALID_INPUT",
   JoinSubmission_lengths: "INVALID_INPUT",

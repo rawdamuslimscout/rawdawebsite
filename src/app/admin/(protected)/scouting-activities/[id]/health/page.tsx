@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { requireActor } from "@/lib/session";
-import { getHealthSheet, type HealthAnswer, type HealthLine } from "@/modules/registry";
+import { getHealthSheet, type HealthAnswer, type HealthField, type HealthLine } from "@/modules/registry";
 import { formatDateTime } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { Text } from "../../../_registry/ltr-text";
@@ -33,14 +33,25 @@ function Contacts({ value }: { value: string[] | null }) {
   );
 }
 
-const ITEMS: { label: string; health: boolean; cell: (l: HealthLine) => React.ReactNode }[] = [
-  { label: "فئة الدم", health: true, cell: (l) => (l.bloodType ? <bdi dir="ltr" className="font-semibold">{l.bloodType}</bdi> : NONE) },
-  { label: "الأمراض المزمنة", health: true, cell: (l) => <AnswerCell value={l.chronicDiseases} /> },
-  { label: "الأدوية الدائمة", health: true, cell: (l) => <AnswerCell value={l.regularMedication} /> },
-  { label: "الحساسية من الأدوية", health: true, cell: (l) => <AnswerCell value={l.medicationAllergies} /> },
-  { label: "النظّارات الطبّية", health: true, cell: (l) => <AnswerCell value={l.medicalGlasses} /> },
-  { label: "جهات الاتصال في الطوارئ", health: false, cell: (l) => <Contacts value={l.contacts} /> },
+/** `field`: the health question it answers; the contacts have none. */
+const ITEMS: { label: string; field?: HealthField; cell: (l: HealthLine) => React.ReactNode }[] = [
+  { label: "فئة الدم", field: "bloodType", cell: (l) => (l.bloodType ? <bdi dir="ltr" className="font-semibold">{l.bloodType}</bdi> : NONE) },
+  { label: "الأمراض المزمنة", field: "chronicDiseases", cell: (l) => <AnswerCell value={l.chronicDiseases} /> },
+  { label: "الأدوية الدائمة", field: "regularMedication", cell: (l) => <AnswerCell value={l.regularMedication} /> },
+  { label: "الحساسية من الأدوية", field: "medicationAllergies", cell: (l) => <AnswerCell value={l.medicationAllergies} /> },
+  { label: "النظّارات الطبّية", field: "medicalGlasses", cell: (l) => <AnswerCell value={l.medicalGlasses} /> },
+  { label: "جهات الاتصال في الطوارئ", cell: (l) => <Contacts value={l.contacts} /> },
 ];
+
+/** A cell of the sheet; an answer with a proposed change that waits says so under it (increment 12a2). */
+function Cell({ item, line }: { item: (typeof ITEMS)[number]; line: HealthLine }) {
+  return (
+    <>
+      {item.cell(line)}
+      {item.field && line.waiting.includes(item.field) && <span className="block text-xs font-semibold text-amber-800">تعديل ينتظر الموافقة</span>}
+    </>
+  );
+}
 
 function Who({ line }: { line: HealthLine }) {
   const place = [line.unit, line.group].filter(Boolean).join(" · ");
@@ -53,10 +64,11 @@ function Who({ line }: { line: HealthLine }) {
         </bdi>
       </span>
       {place && <span className="block text-xs text-brand-ink/60">{place}</span>}
-      {(line.addedByName || !line.filled) && (
+      {(line.addedByName || !line.filled || line.waiting.length > 0) && (
         <span className="mt-1 flex flex-wrap gap-1">
           {line.addedByName && <Badge tone="gray">أُضيف بالاسم</Badge>}
           {!line.filled && <Badge tone="amber">القسم الصحي لم يُملأ</Badge>}
+          {line.waiting.length > 0 && <Badge tone="amber">تعديل صحي ينتظر الموافقة</Badge>}
         </span>
       )}
     </>
@@ -157,12 +169,14 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                 {lines.map((l) => (
                   <li key={l.memberId} className="rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm">
                     <Who line={l} />
-                    {/* A section never filled: only its badge, and the contacts. */}
+                    {/* A section never filled: only its badge, what waits, and the contacts. */}
                     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
-                      {ITEMS.filter((it) => l.filled || !it.health).map((it) => (
+                      {ITEMS.filter((it) => l.filled || !it.field || l.waiting.includes(it.field)).map((it) => (
                         <div key={it.label} className="contents">
                           <dt className="pt-0.5 text-xs font-semibold text-brand-ink/55">{it.label}</dt>
-                          <dd className="text-brand-ink">{it.cell(l)}</dd>
+                          <dd className="text-brand-ink">
+                            <Cell item={it} line={l} />
+                          </dd>
                         </div>
                       ))}
                     </dl>
@@ -192,7 +206,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                         </td>
                         {ITEMS.map((it) => (
                           <td key={it.label} className="px-2 py-2.5">
-                            {it.cell(l)}
+                            <Cell item={it} line={l} />
                           </td>
                         ))}
                       </tr>
@@ -213,6 +227,12 @@ export default async function HealthSheetPage({ params, searchParams }: { params
               {apart > 0 && <li>لم يُدرَج من الموقوفين وغير الناشطين والمسافرين: {apart}.</li>}
               {others > 0 && <li>أعضاء آخرون في هذا اليوم لا يشملهم دورك في البيانات الصحية: {others}. يفتح ورقتهم من يقرأ بياناتهم.</li>}
               <li>«نعم» بالأحمر: يُنتبه له. «—»: لم يُذكر في الملفّ.</li>
+              {lines.some((l) => l.waiting.length > 0) && (
+                <li>
+                  «تعديل ينتظر الموافقة»: اقترح أمين سرّ الوحدة تغيير هذه الإجابة ولم يوافق عليه أمين سرّ الفوج بعد. المكتوب هنا هو الحالي، والمقترح في الملفّ الصحي
+                  للعضو: يُراجَع قبل الاعتماد عليه.
+                </li>
+              )}
               {withheld && <li>«غير متاح»: جهات الاتصال بيانات شخصية لا يشملها دورك لهذا العضو.</li>}
               <li>لا تُنزَّل هذه الورقة ملفًّا. تُطبع من المتصفّح، ويُسجَّل كلّ فتح لها لكلّ عضو فيها.</li>
             </ul>

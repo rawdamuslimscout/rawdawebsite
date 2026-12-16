@@ -2,7 +2,9 @@ import { holdsAt, ORGANIZATION, type Permission } from "@/modules/access";
 import { allowed, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
+import { loadHealthProposals } from "./health-edits";
 import { memberTarget } from "./placement";
+import { healthSeen } from "./profile";
 import { loadCustomBlocks } from "./custom-fields";
 
 /**
@@ -225,7 +227,8 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string) {
  * The health page of a member (class H, protected). Needs members.health.read
  * on the member; the reading itself is written to the audit log, in the same
  * transaction, before anything is returned. A reader without the permission
- * gets FORBIDDEN and nothing is logged as read.
+ * gets FORBIDDEN and nothing is logged as read. A waiting change proposed by
+ * the unit's secretary (increment 12a2) comes with it, to every such reader.
  */
 export async function getMemberHealthScreen(actor: Actor, memberId: string) {
   const id = parseInput(idSchema, memberId);
@@ -261,6 +264,16 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
         updatedAt: true,
       },
     });
-    return { member: head, health, custom: custom.health, can: { edit, viewProfile: readP || readR } };
+    const proposals = await loadHealthProposals(tx, actor, grants, id);
+    return {
+      member: head,
+      health,
+      /** Sent back with every change: refused when the answers are no longer the ones shown. */
+      seen: healthSeen(health),
+      custom: custom.health,
+      waiting: proposals.waiting,
+      past: proposals.past,
+      can: { edit, ...proposals.can, viewProfile: readP || readR },
+    };
   });
 }

@@ -18,6 +18,7 @@ import { assertCanManageHolder } from "./accounts";
 import { listBadgeGuides, unitBadgeGuide } from "./badges";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
+import { seesHealthEdits } from "./health-edits";
 import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
 import { groupOfficeAllowed, managesOffices, officeAccessOf, waitingOfficeAccess, type OfficeAccessState } from "./offices";
@@ -94,6 +95,8 @@ export async function getWorkspace(actor: Actor) {
         badges: true,
         /** Online join applications (increment 9a): their readers, for the whole troop (D109). */
         applications: holdsAt(grants, "applications.read", ORGANIZATION),
+        /** «التعديلات الصحية» (increment 12a2): the troop secretary, and the units' secretaries while they may propose. */
+        healthEdits: await seesHealthEdits(db, grants),
         /** «التقارير» (increment 10a): whoever holds reports.view, in any scope; each report checks its own. */
         reports: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },

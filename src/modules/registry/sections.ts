@@ -113,7 +113,9 @@ export async function recordSectionEdit(tx: Tx, actor: Actor, action: string, ta
   if (target.resource === "member") {
     const keys = sectionsOfChange(action, meta);
     if (!keys.length) return;
-    for (const key of keys) await touchSection(tx, target.id, key, actor.userId);
+    // An approved health proposal (D117) was written by whoever proposed it: they are the editor, and the approver may verify it.
+    const editor = action === "member.health.update" && typeof meta.proposedBy === "string" ? meta.proposedBy : actor.userId;
+    for (const key of keys) await touchSection(tx, target.id, key, editor);
     if (typeof meta.fields === "string" && !action.startsWith("member.field_response.")) {
       // A custom field's audit names its key; a core change names its columns.
       const fields = meta.fields.split(",").filter(Boolean);

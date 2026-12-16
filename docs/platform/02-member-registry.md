@@ -343,7 +343,7 @@ field's class, never lower it below its built-in floor ([03](03-form-builder.md)
 | **G** general | name, registry number, photo, gender, age group, unit/groups/assignments, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, tasks, activity status, languages, hobbies | `members.read` | `members.write` (records: `records.write`) |
 | **P** personal | phones, email, family, date and place of birth, marital status, addresses, education, employment, emergency contacts, certificates | `members.personal.read` | `members.personal.write` |
 | **R** restricted | nationality, civil registry number and place, identity documents | `members.restricted.read` | `members.restricted.write` |
-| **H** health | health profile, medical documents | `members.health.read` (audited on every read) | `members.health.write` |
+| **H** health | health profile, medical documents | `members.health.read` (audited on every read) | `members.health.write`; since 12a2 the unit secretary's proposals, once approved (12 §17) |
 
 Default roles (illustrative; configurable except where marked 🔒):
 

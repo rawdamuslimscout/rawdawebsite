@@ -526,7 +526,7 @@ model Member {
   email               String?
   /// R. الجنسية
   nationalityId       String?
-  nationality         Nationality?         @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
+  nationality         Nationality?          @relation(fields: [nationalityId], references: [id], onDelete: Restrict)
   /// R. The name, when the nationality is "other".
   nationalityOther    String?
   /// R. رقم السجل: never unique (not even with the place).
@@ -534,9 +534,10 @@ model Member {
   /// R. محل السجل
   civilRegistryPlace  String?
   /// P. «هل تعمل حاليًا؟» NOT_PROVIDED until answered, never assumed "no".
-  isEmployed          Answer               @default(NOT_PROVIDED)
+  isEmployed          Answer                @default(NOT_PROVIDED)
   family              MemberFamily?
   health              MemberHealthProfile?
+  healthChanges       HealthChangeRequest[]
   emergencyContacts   EmergencyContact[]
   addresses           MemberAddress[]
   education           MemberEducation[]
@@ -993,6 +994,54 @@ model MemberHealthProfile {
   updatedById                String?
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
+}
+
+/// Health edits by the units' secretaries (increment 12a2): one row ('health').
+/// Off when created: the troop secretary turns it on (D115, question 8).
+model HealthSettings {
+  id                     String   @id @default("health") /// CHECK = 'health'
+  unitSecretariesPropose Boolean  @default(false)
+  updatedById            String?
+  updatedAt              DateTime @updatedAt
+}
+
+enum HealthChangeStatus {
+  WAITING
+  APPROVED
+  REFUSED
+  /// Taken back by whoever sent it.
+  WITHDRAWN
+  /// A newer proposal took its place.
+  REPLACED
+}
+
+/// A change of a member's health data proposed by their unit's secretary (H).
+/// It changes nothing until the troop secretary approves it. At most one waits
+/// per member (partial unique index). The proposed answers are kept only while
+/// it waits: the database erases them when it is closed, and keeps the rest
+/// (which questions, who, when, the outcome). Never deleted.
+model HealthChangeRequest {
+  id           String             @id @default(cuid())
+  memberId     String
+  member       Member             @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  status       HealthChangeStatus @default(WAITING)
+  /// The questions it changes (keys only, never an answer).
+  fields       String[]
+  /// The proposed answers, by question; NULL once closed.
+  values       Json?
+  proposedById String
+  proposedBy   User               @relation("HealthChangeProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  /// Both times are set by the database (its clock, UTC).
+  proposedAt   DateTime           @default(now())
+  closedById   String?
+  closedBy     User?              @relation("HealthChangeCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  closedAt     DateTime?
+  /// Why it was refused. May say something medical: shown on the health page only.
+  note         String             @default("")
+
+  @@index([memberId, proposedAt])
+  @@index([status, proposedAt])
+  @@index([proposedById])
 }
 
 /// Section 3 (P). Moving house adds a row and closes the previous one; one current address per member.
@@ -2034,29 +2083,32 @@ enum ScopeType {
 
 /// Never deleted (a trigger refuses): deactivate instead, which keeps the audit trail and signs the user out.
 model User {
-  id                    String            @id @default(cuid())
+  id                    String                @id @default(cuid())
   /// Stored lower-case and trimmed (CHECK); sign-in is case-insensitive.
-  username              String            @unique
+  username              String                @unique
   /// For invitations and password resets. Not unique: siblings may share a parent's address.
   email                 String?
   displayName           String
   /// NULL until the user sets a password (activation link, increment 3); such a user can't sign in.
   passwordHash          String?
-  isActive              Boolean           @default(true)
+  isActive              Boolean               @default(true)
   /// Bumped on logout, password change and deactivation; sessions carrying an older value are rejected. Never decreases.
-  sessionVersion        Int               @default(0)
-  memberId              String?           @unique
-  member                Member?           @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sessionVersion        Int                   @default(0)
+  memberId              String?               @unique
+  member                Member?               @relation(fields: [memberId], references: [id], onDelete: Restrict)
   lastLoginAt           DateTime?
   deactivatedAt         DateTime?
   deactivatedById       String?
   createdById           String?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
   roleAssignments       RoleAssignment[]
   accountLinks          AccountLink[]
   /// Join applications this user took (increment 9a).
-  joinApplicationsTaken JoinApplication[] @relation("JoinApplicationAssignee")
+  joinApplicationsTaken JoinApplication[]     @relation("JoinApplicationAssignee")
+  /// Health changes this user proposed, and those they closed (increment 12a2).
+  healthChangesProposed HealthChangeRequest[] @relation("HealthChangeProposer")
+  healthChangesClosed   HealthChangeRequest[] @relation("HealthChangeCloser")
 
   @@index([email])
 }
