@@ -2396,6 +2396,71 @@ Checked before merging, 2026-12-16:
   to `mis…`, the public pages answer. The signed-in check of step 6 is the troop
   secretary's.
 
+### Applying increment 12b2: the minutes
+
+One migration, `20261217090000_meetings` (06 D119). It adds:
+- four tables (`Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem`), empty, three
+  enums, four triggers;
+- to `RegisterFile` and `RegisterUpload` (12b1), a `meetingId` column; their `letterId` may be
+  empty when it is set, and exactly one of the two must be. The letters' files aren't touched;
+- `meetings.read`, `.oversee`, `.manage` and `.approve` for 17 of the offices' roles (26 role
+  permissions), and 16 of those roles' descriptions where they still read as shipped;
+- 17 `audit_d119_` entries.
+
+The running release keeps working after the migration (letters and their files included).
+Apply the migration first, then merge. No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-minutes-apply`.
+2. Read-only precheck (`checks-12b2.cjs precheck`, counts and keys only). Expect: 39 applied,
+   the last one `20261216200000_letters`, none unfinished; none of the four tables; 162 role
+   permissions; the 16 descriptions as shipped; 112 tables with RLS; 135 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12b2.cjs verify`): no drift; 188 role permissions, each of the four with its
+   roles; no meeting; 116 tables with RLS; 139 `rf_*` triggers; the other tables' contents
+   identical to the snapshot.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/meetings` goes to the sign-in page. Signed in as the
+   troop secretary: «محاضر الجلسات» in the menu, the troop's council and each unit's. The first
+   minutes ask where the paper register stopped: give them the real next number.
+
+Rollback (rehearsed), in one transaction: `rollback-minutes.sql`, kept with the snapshot in
+`../rawda-backups/2026-12-16-before-minutes`. It takes back the permissions (and what leaders
+set for them) and the descriptions, gives the two file tables and their functions back to the
+letters alone, and drops the four tables: **the minutes are lost** (their files stay in the
+private bucket; the audit log keeps who and when; the letters and their files stay). Once the
+troop records minutes, fix forward instead. Then promote the previous deployment on Vercel at
+once: the 12b2 code doesn't run without the migration.
+
+**Rehearsal, 2026-12-16.** On a local copy: production's 39 migrations applied, then a
+read-only snapshot of production taken that day (`../rawda-backups/2026-12-16-before-minutes`)
+loaded into it:
+- the precheck and the verify scripts passed; no drift; the tables changed only as expected
+  (`AuditLog` +17, `RolePermission` 162 → 188, 16 descriptions in `Role`); the letter
+  recorded on production and its file unchanged;
+- the rollback gave back the schema identical and every table identical apart from
+  `AuditLog`; re-applying gave the same result;
+- through the new code, as production's role holders, with a made-up unit secretary and files
+  in memory: the troop secretary reads every body's minutes and writes the troop's; minutes
+  going on from the paper's number, closed with a PDF alone and approved by the troop leader,
+  their file then kept; a unit's meeting called, and its minutes hidden from the troop's
+  secretary until closed; each refused in the other's; a letter's file as before; nothing the
+  minutes say in the audit log;
+- rolled back once more after that use: the schema identical again.
+The copy was deleted afterwards.
+
+Checked before merging, 2026-12-16:
+- 234 unit tests (7 new) and 283 integration tests (26 new). Typecheck, lint, the production
+  build. One integration test of 12a ("the account: created, linked or reactivated…", in
+  `offices.int.ts`) fails now and then on the development computer: it grants and revokes
+  within two milliseconds, and a check constraint sees the second time as before the first.
+  The code it tests (`accounts.ts`) isn't changed by this increment.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as seven
+  people and signed out (143 checks): a meeting called and held; minutes uploaded as a PDF and
+  closed in one step, a wrong file refused; minutes written part by part, returned by the
+  leader, corrected, approved, the signed copy added; a task followed up; a planned activity
+  created; the search; the pages closed to others; the printed minutes; pages at a computer's
+  and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

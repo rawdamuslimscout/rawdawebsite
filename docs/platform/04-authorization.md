@@ -42,6 +42,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
+| Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level), `meetings.approve` (the leader's approval) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
 | Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read`; `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
@@ -162,8 +163,8 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | نائب عميد الفوج (deputy troop leader), since 12a | ORGANIZATION | reads what the troop leader reads: members G/P/R, former members, reports, join applications; then the troop leader's options |
 | قائد تدريب الفوج (training leader), since 12a | ORGANIZATION | members G read, `courses.write`; then the troop leader's options |
 | مساعدو قائد الوحدة (معاون، مساعد، عريف أوّل), since 12a | UNIT | members G/P read for the unit; then the unit leader's options |
-| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view`, and since 12b1 `letters.read`, until their registers (12c, 12d); then their leader's options |
-| عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view` until the minutes (12b); no options |
+| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1) and `meetings.read` (since 12b2), until their registers (12c, 12d); then their leader's options |
+| عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view`, and since 12b2 `meetings.read` for their council; no options |
 | صاحب مهمّة (office holder), since 12a | any | `dashboard.view`: the role of every position the troop or a unit adds; then its leader's options |
 
 Today's admins become `User`s with the **same ids** (the audit trail and current sessions
@@ -221,6 +222,14 @@ the deputy; `letters.oversee` by the troop leader, the deputy and the troop's se
 the level they are given at: a grant for the troop doesn't open a unit's register, and
 nobody, the system administrator included, writes in another level's. A letter's file opens
 for its register's readers and, for a letter inside the troop, for the receiver's (12 §18).
+
+The **minutes** (increment 12b2, migration `20261217090000_meetings`, 06 D119) follow the same
+rule of level. As shipped, `meetings.read` is held by each level's leader and offices, the
+units' assistants, the training leader, the council members and the deputy; `meetings.oversee`
+by the troop leader, the deputy and the troop's secretary; `meetings.manage` by the three
+secretaries; `meetings.approve` by the three leaders, and no option hands it out. While
+minutes are being written, what they say and their files open only for whoever writes or
+approves them (12 §19).
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
@@ -281,5 +290,7 @@ roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` a
 `tests/integration/offices.int.ts` (access following the appointment, the options), since
 12a2 `tests/health-rules.test.ts` and `tests/integration/health-edits.int.ts` (who proposes
 and who decides), since 12b1 `tests/letter-rules.test.ts` and
-`tests/integration/letters.int.ts` (who reads and keeps each register, and its files), plus `tests/integration/auth.int.ts` for sign-in.
+`tests/integration/letters.int.ts` (who reads and keeps each register, and its files), since 12b2 `tests/meeting-rules.test.ts`
+and `tests/integration/meetings.int.ts` (who reads, writes and approves the minutes), plus
+`tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).
