@@ -123,7 +123,7 @@ export default async function RegisterPage({
               ))}
             </select>
           </label>
-          <label className="min-w-0 flex-1 text-sm font-semibold text-brand-ink/80 sm:max-w-sm">
+          <label className="order-first min-w-0 grow basis-full text-sm font-semibold text-brand-ink/80 sm:order-none sm:max-w-sm sm:basis-0">
             بحث
             <input
               name="q"
@@ -163,7 +163,7 @@ function LetterRow({ line: l, href }: { line: Line; href: string }) {
   const incoming = l.direction === "INCOMING";
   return (
     <li>
-      <a href={href} className={`block p-4 hover:bg-brand-purple-tint/40 ${l.cancelledAt ? "opacity-65" : ""}`}>
+      <a href={href} className="block p-4 hover:bg-brand-purple-tint/40">
         <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className={`min-w-0 font-semibold text-brand-ink ${l.cancelledAt ? "line-through" : ""}`}>
             <LetterNo value={letterNumber(l)} className="me-1 text-brand-purple" /> <Text value={l.subject} />

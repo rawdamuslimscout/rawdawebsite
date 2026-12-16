@@ -156,7 +156,7 @@ export function DocumentUploadForm({
   return (
     <form
       ref={formRef}
-      className="space-y-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) void submit(new FormData(e.currentTarget));

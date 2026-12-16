@@ -186,7 +186,7 @@ export function LetterForm({
 
   return (
     <form
-      className="space-y-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) void submit(new FormData(e.currentTarget));
@@ -257,7 +257,7 @@ export function LetterForm({
         {first && <FirstNumbers year={year} />}
         {!source && <FilesInput />}
         {progress !== null && <Progress value={progress} />}
-        <button type="submit" className={buttonClass("primary")}>
+        <button type="submit" className={`${buttonClass("primary")} justify-self-start`}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {incoming ? "تسجيل في الوارد" : "تسجيل في الصادر"}
         </button>
@@ -297,7 +297,7 @@ export function AddFiles({ place, letterId }: { place: string; letterId: string 
   return (
     <form
       ref={ref}
-      className="space-y-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) void submit(new FormData(e.currentTarget));
@@ -306,7 +306,7 @@ export function AddFiles({ place, letterId }: { place: string; letterId: string 
       <fieldset disabled={busy} className="contents">
         <FilesInput required />
         {progress !== null && <Progress value={progress} />}
-        <button type="submit" className={buttonClass("primary")}>
+        <button type="submit" className={`${buttonClass("primary")} justify-self-start`}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Upload className="h-4 w-4" aria-hidden="true" />}
           رفع
         </button>

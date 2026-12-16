@@ -269,7 +269,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               {acceptance.canFee && (
                 <div className="mt-3">
                   <Disclosure label="تعديل الاشتراك">
-                    <ActionForm action={setFeeAction.bind(null, a.id)} submitLabel="حفظ" success="حُفظ الاشتراك." reset={false} className="space-y-3">
+                    <ActionForm action={setFeeAction.bind(null, a.id)} submitLabel="حفظ" success="حُفظ الاشتراك." reset={false} className="grid grid-cols-1 gap-3">
                       <Field label="الحالة">
                         <select name="paid" defaultValue={acceptance.fee.paidOn ? "yes" : "no"} className={inputClass}>
                           <option value="no">لم يُدفع بعد</option>
@@ -570,7 +570,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           <Section title="ملاحظات المتابعة" description="ما جرى مع العائلة: اتّصال، اجتماع تجريبي، أو ملاحظة. الأحدث أوّلًا.">
             {canProcess && !erased && (
               <div className="mb-5 rounded-2xl border border-brand-purple/10 bg-brand-cream/60 p-4">
-                <ActionForm action={addApplicationNoteAction.bind(null, a.id)} submitLabel="إضافة الملاحظة" success="أُضيفت الملاحظة." className="space-y-3">
+                <ActionForm action={addApplicationNoteAction.bind(null, a.id)} submitLabel="إضافة الملاحظة" success="أُضيفت الملاحظة." className="grid grid-cols-1 gap-3">
                   <fieldset>
                     <legend className="sr-only">النوع</legend>
                     <div className="flex flex-wrap gap-2">

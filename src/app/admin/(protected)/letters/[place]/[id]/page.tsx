@@ -263,7 +263,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
           </li>
         ))}
         {withdrawn.map((f) => (
-          <li key={f.id} className={`${row} opacity-75`}>
+          <li key={f.id} className={row}>
             <span className="min-w-0 text-sm">
               <bdi className="break-all line-through">{f.originalName}</bdi> <Badge tone="gray">سُحب</Badge>
               <span className="block text-xs text-brand-ink/60">
