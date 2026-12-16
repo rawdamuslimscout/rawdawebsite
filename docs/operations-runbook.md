@@ -2252,6 +2252,67 @@ there), every minute or two. Asking `mis…` every ten seconds made Vercel answe
 checking computer with its Security Checkpoint (403, `X-Vercel-Mitigated: challenge`) for
 some minutes.
 
+### Applying increment 12a2: the units' secretaries' health edits
+
+One migration, `20261216120000_health_change_requests` (06 D117). It only adds:
+- two tables (`HealthSettings`, one row, off; `HealthChangeRequest`), one enum, two triggers;
+- `members.health.propose` for the role «أمين سرّ الوحدة», with the role's description
+  updated where it still reads as shipped;
+- one `audit_d117_` entry.
+
+One check on `OfficeOption` is replaced by a stricter one: the new permission joins those a
+leader can never hand out. **Nobody can change anything by the migration alone**: the
+setting is off, and health data is untouched. The running release keeps working after the
+migration. Apply the migration first, then merge. No setting or variable changes.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-health-edits-apply`.
+2. Read-only precheck (`checks-12a2.cjs precheck`, counts and keys only). Expect: 37
+   applied, the last one `20261215180000_offices_access`, none unfinished; neither table;
+   142 role permissions; 107 tables with RLS; 130 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12a2.cjs verify`): no drift; the setting off, no proposal; 143 role
+   permissions, the new one for `unit_secretary` only; 109 tables with RLS; 132 `rf_*`
+   triggers; the other tables' contents identical to the snapshot.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/health-edits` goes to the sign-in page. Signed in as
+   the troop secretary: «التعديلات الصحية» in the menu, the setting «غير مسموح». It is theirs
+   to turn on.
+
+Rollback (rehearsed), in one transaction: `rollback-health-change-requests.sql`, kept with
+the snapshot in `../rawda-backups/2026-12-16-before-health-edits`. It takes back the
+permission, the description and the check, and drops the two tables: the waiting
+proposals, the record of past ones and the setting are lost (the audit log keeps who and
+when). The members' health data stays, approved changes included. Then promote the previous
+deployment on Vercel at once: the 12a2 code doesn't run without the migration.
+
+**Rehearsal, 2026-12-16.** On a local copy: production's 37 migrations applied, then a
+read-only snapshot of production taken that day
+(`../rawda-backups/2026-12-16-before-health-edits`) loaded into it:
+- the precheck and the verify scripts passed; no drift; the tables changed only as
+  expected (`AuditLog` +1, `RolePermission` 142 → 143, one description in `Role`);
+- the rollback gave back the schema identical and every table identical apart from
+  `AuditLog`; re-applying gave the same result;
+- through the new code, as production's troop secretary, with a made-up unit secretary and
+  member: refused while the setting is off; the setting refused to the unit secretary and
+  to the system administrator; a proposal that changed nothing until approved; refused,
+  taken back, and one left waiting with the setting off again;
+- rolled back once more after that use: the schema identical again, the approved health
+  data kept.
+The copy was deleted afterwards.
+
+Checked before merging, 2026-12-16:
+- 222 unit tests (6 new) and 236 integration tests (13 new in
+  `health-edits.int.ts`: who proposes, decides and sets; the stale page; replaced, taken
+  back, refused; two people at once; the health sheet's marks; the database's own
+  refusals). Typecheck, lint, the production build.
+- The built app ran locally on made-up data, in a browser, as eight people and signed out
+  (68 checks): the setting; a proposal sent, changed, taken back, refused and approved; what
+  each reader sees; an approval and a save from an old page refused; no medical word in the
+  audit log; pages at a computer's and a phone's width.
+- Found and fixed while testing: the new trigger function lacked the fixed `search_path`
+  every function has; in the health form's list, the blood type «A+» was shown as «+A»
+  (it was so since 4a).
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

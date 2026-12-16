@@ -1,7 +1,8 @@
 # 12 — The troop's offices (الأمانات) and their records: design
 
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
-increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
+secretaries' health edits, is built (2026-12-16, D117, §17).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -11,7 +12,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [8 Equipment](#8-equipment-أمانة-التجهيزات) · [9 An activity's budget and report](#9-an-activitys-budget-and-report) ·
 [10 Permissions](#10-permissions) · [11 Screens](#11-screens) · [12 Privacy, security and audit](#12-privacy-security-and-audit) ·
 [13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes) ·
-[16 As built: 12a](#16-as-built-12a-structure-and-access)
+[16 As built: 12a](#16-as-built-12a-structure-and-access) ·
+[17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits)
 
 ---
 
@@ -294,6 +296,7 @@ New permissions, each granted at a scope like the others (04 §3):
 |---|---|
 | `offices.manage` (12a) | choosing what the offices of a level may do (§4) |
 | `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
+| `members.health.propose` 🔒 (12a2) | proposing changes to a member's health data, while the troop secretary's setting allows it (§17) |
 | `letters.read`, `letters.manage` (12b) | the level's letters: reading; recording, numbering, files, cancelling |
 | `meetings.read`, `meetings.manage`, `meetings.approve` (12b) | minutes: reading; writing and following up; the leader's approval |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
@@ -365,7 +368,7 @@ amounts as `numeric(14,2)` with a currency:
 | Part | Tables |
 |---|---|
 | Access (12a) | `Position.roleId` and `Position.office`; `RoleAssignment.officialAssignmentId` (one live grant per appointment); `OfficeOption` (the leaders' options); `Role.retiredAt`; `StageDefinition.groupOffices`; triggers: a grant must match its appointment, and ends with it. The waiting grants are computed: the current appointments of members with an account that have no live grant |
-| Health edits (12a2) | `HealthChangeRequest`, and the setting |
+| Health edits (12a2) | `HealthChangeRequest` (the questions, the proposed answers while it waits, who and when), and the setting (`HealthSettings`, one row) |
 | Letters (12b) | `Letter` (level, direction, serial, year and number, subject, counterpart, internal twin, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
 | Minutes (12b) | `Council`, `Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up) |
 | Treasury (12c) | `Fund`, `FundEntry`, `DuesPlan`, `DuesPayment`, `DuesExemption`, `FundAudit` |
@@ -452,7 +455,47 @@ members. Council members have nothing to read until the minutes (12b), treasurer
 equipment officers until their registers (12c, 12d), beyond what their leader turns on.
 
 **Health data** is written by the troop secretary, who can therefore also add medical
-documents (04 §6). The units' secretaries' edits come with 12a2.
+documents (04 §6). The units' secretaries' edits came with 12a2 (§17).
 
 **The cubs' groups** have their سادوس only. It is a setting of the stage, in «المهامّ
 والمراحل»: turning it off for a stage stops new appointments and leaves existing ones.
+
+## 17. As built: 12a2, the units' secretaries' health edits
+
+Migration `20261216120000_health_change_requests`; code in
+`src/modules/registry/health-rules.ts` (the questions and how answers are merged) and
+`src/modules/registry/health-edits.ts`; the page «التعديلات الصحية» (`/admin/health-edits`)
+and the member's health page. The rules chosen while building are in D117.
+
+**The setting** is on «التعديلات الصحية», for the troop secretary: «السماح باقتراح التعديلات»,
+off as shipped. While it is off, the units' secretaries see neither the page nor a form.
+
+**A change, step by step:**
+
+| What happens | The member's data | Who sees what |
+|---|---|---|
+| The unit's secretary fills «اقتراح تعديل» on the health page and sends it | unchanged | «تعديل بانتظار الموافقة» on the health page, with the current and proposed answers, for everyone who reads it; a mark on those questions on the health sheet; a card on the troop secretary's home page |
+| They change it while it waits | unchanged | the newer proposal takes its place |
+| They take it back («سحب التعديل») | unchanged | nothing waits any more |
+| The troop secretary approves | the proposed answers replace those questions' | the health page shows them; the record stays below for those who propose or decide |
+| The troop secretary refuses, with a reason | unchanged | a card on the author's home page for 30 days, or until a newer proposal for that member; the reason only on the health page |
+
+**When things change meanwhile.** The page carries the state of the answers it showed. If
+they changed since (an approval, a direct change by the troop secretary, another tab), a
+proposal, an approval or a direct save is refused with a request to open the page again.
+What is approved is therefore what was on the screen. Two people acting on the same member
+at the same moment go one after the other.
+
+**Held by the database, whatever the code does:** one waiting proposal per member; none
+inserted while the setting is off; no decision by its author, and only the author takes it
+back; a reason on every refusal; the proposed answers erased on closing; nothing changed
+after that, and nothing deleted.
+
+**What the pages and the log say.** «التعديلات الصحية» lists members and questions, never an
+answer or a reason: those are on the health page, whose every opening is logged. The log
+has `health.settings.update`, `member.health.propose`, `.withdraw`, `.approve` and
+`.refuse`, with the questions' names and no answer. An approved change also writes
+`member.health.update`, naming who proposed it.
+
+**The groups' secretaries** read their group's health data as before and propose nothing:
+the question was about the units. Giving it to them later is one line in their role.

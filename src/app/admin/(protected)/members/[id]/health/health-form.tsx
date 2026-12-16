@@ -30,33 +30,36 @@ export function HealthForm({
 }) {
   return (
     <ActionForm action={action} submitLabel={submitLabel} success={success} reset={false}>
-      <FieldGrid>
-        <Field label="فئة الدم">
-          <select name="bloodType" defaultValue={answers.bloodType ?? ""} className={inputClass}>
-            <option value="">لم تُقدَّم</option>
-            {(Object.keys(BLOOD_TYPE_LABELS) as (keyof typeof BLOOD_TYPE_LABELS)[]).map((k) => (
-              <option key={k} value={k}>
-                {BLOOD_TYPE_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {VACCINES.map((v) => (
-          <Field key={v.key} label={v.label}>
-            <AnswerSelect name={v.key} value={answers[v.key]} />
+      <div className="space-y-4">
+        <FieldGrid>
+          <Field label="فئة الدم">
+            <select name="bloodType" defaultValue={answers.bloodType ?? ""} className={inputClass}>
+              <option value="">لم تُقدَّم</option>
+              {(Object.keys(BLOOD_TYPE_LABELS) as (keyof typeof BLOOD_TYPE_LABELS)[]).map((k) => (
+                <option key={k} value={k}>
+                  {/* The mark keeps the sign after the letter (A+) in a right-to-left list. */}
+                  {`${BLOOD_TYPE_LABELS[k]}\u200E`}
+                </option>
+              ))}
+            </select>
           </Field>
-        ))}
-      </FieldGrid>
-      {HEALTH_QUESTIONS.map((q) => (
-        <FieldGrid key={q.key}>
-          <Field label={q.label}>
-            <AnswerSelect name={q.key} value={answers[q.key]} />
-          </Field>
-          <Field label="التفاصيل" hint="مطلوبة عند الإجابة بـ«نعم»، وتُمحى إن تغيّرت الإجابة.">
-            <textarea name={`${q.key}Details`} rows={2} maxLength={1000} defaultValue={answers[`${q.key}Details`] ?? ""} className={inputClass} />
-          </Field>
+          {VACCINES.map((v) => (
+            <Field key={v.key} label={v.label}>
+              <AnswerSelect name={v.key} value={answers[v.key]} />
+            </Field>
+          ))}
         </FieldGrid>
-      ))}
+        {HEALTH_QUESTIONS.map((q) => (
+          <FieldGrid key={q.key}>
+            <Field label={q.label}>
+              <AnswerSelect name={q.key} value={answers[q.key]} />
+            </Field>
+            <Field label="التفاصيل" hint="مطلوبة عند الإجابة بـ«نعم»، وتُمحى إن تغيّرت الإجابة.">
+              <textarea name={`${q.key}Details`} rows={2} maxLength={1000} defaultValue={answers[`${q.key}Details`] ?? ""} className={inputClass} />
+            </Field>
+          </FieldGrid>
+        ))}
+      </div>
     </ActionForm>
   );
 }

@@ -33,7 +33,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Area | Permissions |
 |---|---|
 | Dashboard and reports | `dashboard.view`, `reports.view`, `reports.export` |
-| Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R), `members.health.read` 🔒 (H); the same with `.write` |
+| Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R), `members.health.read` 🔒 (H); the same with `.write`; `members.health.propose` 🔒 (since 12a2: a change that waits for the troop secretary's approval, 12 §17) |
 | Member lifecycle | `members.create`, `members.status` (suspend, reactivate, end, re-admit; activity status), `members.archive`, `members.verify`, `members.export`, `members.export.health` 🔒, `members.former.read` (members whose membership ended), `members.former.manage` (per departure: may the unit still see them) |
 | Placement and appointments | `placement.manage` (unit/group memberships, transfers), `groups.manage`, `positions.manage`, `appointments.manage` |
 | Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks); `courses.write` (since 12a: courses and studies only, their lists and participants, the training leader's part of it) |
@@ -115,8 +115,8 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 
 ## 5. Protected health permissions
 
-* `members.health.read/write`, `members.export.health` and `roles.grant.health` are
-  **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
+* `members.health.read/write`, `members.health.propose` (since 12a2), `members.export.health`
+  and `roles.grant.health` are **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
   health *read* (the troop's answer to question 9), and since 2026-12-11 the unit and group
   secretaries for their unit or group (06 D104); the grant of those roles is itself
   audited, and the rules below still apply. A system administrator can grant them (to others or
@@ -152,7 +152,7 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
 | أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a), `badges.manage` (since 8b, 06 D108), `applications.read` and `applications.process` (since 9a, 06 D109): with the registry officer's `members.create`, `members.personal.write` and `placement.manage`, the one who accepts a join application into the registry (9b, 06 D110); `reports.export` (since 10a, 06 D111): downloads the statistics and reports, as the troop leader does |
-| أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; no writing to member files |
+| أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; since 12a2 `members.health.propose` 🔒 for the unit; no writing to member files |
 | أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
 | عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108), `applications.process` (since 9a, 06 D109: the troop leader reads the join applications); former members, `members.former.manage` |
 | مسؤول صحي (health officer), **retired** since 12a (06 D115): not granted any more | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
@@ -208,6 +208,10 @@ above was never given `documents.upload`, and no role holds both `documents.purg
 `members.health.read`. Until the troop decides (06 D70), an account can hold two roles.
 **Since 12a** the troop secretary writes health data (06 D115, question 8), and holds
 `documents.upload`, so they also add medical documents; purging one still takes two roles.
+**Since 12a2** (migration `20261216120000_health_change_requests`, 06 D117) the units'
+secretaries propose health changes while the troop secretary's setting allows it.
+Deciding on them, and the setting, need `members.health.write` for the whole troop, and
+nobody decides on their own proposal (12 §17).
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
@@ -265,5 +269,7 @@ Built: `tests/access.test.ts` (the decision, case by case) and
 `tests/integration/authorization.int.ts` (scenarios 8, 9 and 10 of the brief, former
 members, protected permissions and the no-escalation rule, the database rules on users,
 roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` and
-`tests/integration/offices.int.ts` (access following the appointment, the options), plus `tests/integration/auth.int.ts` for sign-in.
+`tests/integration/offices.int.ts` (access following the appointment, the options), since
+12a2 `tests/health-rules.test.ts` and `tests/integration/health-edits.int.ts` (who proposes
+and who decides), plus `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).
