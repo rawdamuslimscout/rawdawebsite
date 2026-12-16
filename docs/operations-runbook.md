@@ -2313,6 +2313,17 @@ Checked before merging, 2026-12-16:
   every function has; in the health form's list, the blood type «A+» was shown as «+A»
   (it was so since 4a).
 
+**Done on production, 2026-12-16**, with the user's approval:
+- backup `../rawda-backups/2026-12-16-before-health-edits-apply` (107 tables); the precheck
+  as expected; the migration applied at 19:01 UTC; the checks as expected, no drift;
+- compared with the backup: `AuditLog` 472 → 473, `RolePermission` 142 → 143, one
+  description in `Role`, `_prisma_migrations` +1; every other table identical;
+- merged (8f97862) and pushed at 19:02 UTC; deployed by 19:06 UTC (build
+  `b5s_10c-cx7MZ_r5SLj-1`);
+- signed out: the system's pages go to the sign-in page, `www…/admin/health-edits` goes to
+  `mis…`, the public pages answer. The signed-in check of step 6 is the troop secretary's:
+  their access, waiting when 12a was applied, has been confirmed since.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
