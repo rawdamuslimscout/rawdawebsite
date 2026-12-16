@@ -11,9 +11,12 @@ const date = (iso: string) => new Date(`${iso}T00:00:00Z`);
 test("the minutes' number, and the body's name", () => {
   assert.equal(minutesNumber({ number: 5, year: 2026 }), "5/2026");
   assert.equal(minutesNumber({ number: null, year: 2026 }), null);
-  assert.equal(bodyTitle({ level: "TROOP", title: "الفوج" }), "مجلس الفوج");
-  assert.equal(bodyTitle({ level: "UNIT", title: "فرقة عمر" }), "مجلس فرقة عمر");
-  assert.equal(bodyTitle({ level: "GROUP", title: "طليعة النسر (فرقة عمر)" }), "طليعة النسر (فرقة عمر)", "a group has no council");
+  assert.equal(bodyTitle({ level: "TROOP", title: "الفوج", stage: null }), "مجلس الفوج");
+  assert.equal(bodyTitle({ level: "UNIT", title: "فرقة عمر", stage: "scouts" }), "مجلس فرقة عمر");
+  assert.equal(bodyTitle({ level: "UNIT", title: "وحدة بلا مرحلة", stage: null }), "مجلس وحدة بلا مرحلة");
+  // The cubs' units' is «مجلس الصخرة», and a group is its own council (the user, 2026-12-17; D120).
+  assert.equal(bodyTitle({ level: "UNIT", title: "قطيع النمر", stage: "cubs" }), "مجلس الصخرة (قطيع النمر)");
+  assert.equal(bodyTitle({ level: "GROUP", title: "طليعة النسر (فرقة عمر)", stage: null }), "طليعة النسر (فرقة عمر)");
 });
 
 test("one line each, without the marks people put before them", () => {

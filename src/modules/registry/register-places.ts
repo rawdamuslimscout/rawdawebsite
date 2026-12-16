@@ -18,20 +18,23 @@ export type RegisterPlace = {
   groupId: string | null;
   key: string;
   title: string;
+  /** A unit's stage, for what its council is called and who sits in it (meeting-rules.ts). */
+  stage: string | null;
   /** New entries are recorded: not in an archived group, nor in one whose stage has no offices (D115). */
   open: boolean;
 };
 
 export type PlaceIds = { level: PositionLevel; unitId: string | null; groupId: string | null };
 
-export const TROOP_PLACE: RegisterPlace = { level: "TROOP", unitId: null, groupId: null, key: "troop", title: "الفوج", open: true };
+export const TROOP_PLACE: RegisterPlace = { level: "TROOP", unitId: null, groupId: null, key: "troop", title: "الفوج", stage: null, open: true };
 
-export const unitPlace = (u: { id: string; title: string }): RegisterPlace => ({
+export const unitPlace = (u: { id: string; title: string }, stage: { key: string } | null): RegisterPlace => ({
   level: "UNIT",
   unitId: u.id,
   groupId: null,
   key: registerPlaceKey({ unitId: u.id, groupId: null }),
   title: u.title,
+  stage: stage?.key ?? null,
   open: true,
 });
 
@@ -47,6 +50,7 @@ export function groupPlace(
     groupId: g.id,
     key: registerPlaceKey({ unitId: unit.id, groupId: g.id }),
     title: `${g.name.startsWith(`${term} `) ? "" : `${term} `}${g.name} (${unit.title})`,
+    stage: null,
     open: g.isActive && unit.stage?.groupOffices !== false,
   };
 }
@@ -56,9 +60,13 @@ export async function loadRegisterPlace(db: Tx, key: string): Promise<RegisterPl
   if (!ref) fail("REGISTER_NOT_FOUND");
   if (ref.level === "TROOP") return TROOP_PLACE;
   if (ref.level === "UNIT") {
-    const unit = await db.orgNode.findFirst({ where: { id: ref.unitId, kind: "unit" }, select: { id: true, title: true } });
+    const unit = await db.orgNode.findFirst({
+      where: { id: ref.unitId, kind: "unit" },
+      select: { id: true, title: true, stage: { select: { registryStage: { select: { key: true, isActive: true } } } } },
+    });
     if (!unit) fail("REGISTER_NOT_FOUND");
-    return unitPlace(unit);
+    const stage = unit.stage?.registryStage;
+    return unitPlace(unit, stage?.isActive ? stage : null);
   }
   const group = await db.scoutGroup.findUnique({ where: { id: ref.groupId }, select: { id: true, name: true, isActive: true, unitId: true } });
   if (!group) fail("REGISTER_NOT_FOUND");
@@ -88,13 +96,13 @@ export async function allUnitPlaces(db: Tx) {
     select: {
       id: true,
       title: true,
-      stage: { select: { registryStage: { select: { groupTermAr: true, groupOffices: true, isActive: true } } } },
+      stage: { select: { registryStage: { select: { key: true, groupTermAr: true, groupOffices: true, isActive: true } } } },
       scoutGroups: { orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } },
     },
   });
   return units.map((u) => {
     const stage = u.stage?.registryStage?.isActive ? u.stage.registryStage : null;
-    return { unit: unitPlace(u), groups: u.scoutGroups.map((g) => ({ ...groupPlace(g, { id: u.id, title: u.title, stage }), name: g.name })) };
+    return { unit: unitPlace(u, stage), groups: u.scoutGroups.map((g) => ({ ...groupPlace(g, { id: u.id, title: u.title, stage }), name: g.name })) };
   });
 }
 

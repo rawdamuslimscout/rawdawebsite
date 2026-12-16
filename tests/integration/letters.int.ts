@@ -202,6 +202,14 @@ test("each level's secretary records in its register, and nobody in another's", 
     await rejectsWith(cancelLetter(actor, { letterId: a.id, reason: "x" }), "FORBIDDEN");
     await rejectsWith(startLetterFile(actor, { letterId: a.id, fileName: "a.pdf", mimeType: "application/pdf", sizeBytes: 10 }), "FORBIDDEN");
   }
+  // A group's letter, the same for its unit's leader and secretary, who read it (D120).
+  const g = await createLetter(groupSec, incoming(G));
+  for (const actor of [leaderA, secA]) {
+    await rejectsWith(updateLetter(actor, { letterId: g.id, notes: "x" }), "FORBIDDEN");
+    await rejectsWith(decideLetter(actor, { letterId: g.id, decision: "NOTED" }), "FORBIDDEN");
+    await rejectsWith(cancelLetter(actor, { letterId: g.id, reason: "x" }), "FORBIDDEN");
+  }
+  await rejectsWith(updateLetter(keeperA, { letterId: g.id, notes: "x" }), "LETTER_NOT_FOUND");
   for (const actor of [secB, troopTreasurer, council, groupSec, groupLeader]) {
     await rejectsWith(updateLetter(actor, { letterId: a.id, notes: "x" }), "LETTER_NOT_FOUND");
     await rejectsWith(cancelLetter(actor, { letterId: a.id, reason: "x" }), "LETTER_NOT_FOUND");
@@ -212,7 +220,7 @@ test("each level's secretary records in its register, and nobody in another's", 
   await rejectsWith(getLetterRegister(nobody, { place: A }), "FORBIDDEN");
 });
 
-test("each register is read by its own level, and every one by the troop leader, the deputy and the troop's secretary", async () => {
+test("each register is read by its own level, a unit's leader and secretary read its groups' too, and the troop leader, the deputy and the troop's secretary every one", async () => {
   const reads = async (actor: Actor) => {
     const open: string[] = [];
     for (const place of ["troop", A, B, G]) {
@@ -226,14 +234,15 @@ test("each register is read by its own level, and every one by the troop leader,
   };
   for (const actor of [admin, troopLeader, deputy, troopSec]) assert.deepEqual(await reads(actor), ["troop", A, B, G]);
   assert.deepEqual(await reads(troopTreasurer), ["troop"]);
-  for (const actor of [leaderA, secA, keeperA]) assert.deepEqual(await reads(actor), [A]);
+  for (const actor of [leaderA, secA]) assert.deepEqual(await reads(actor), [A, G]);
+  assert.deepEqual(await reads(keeperA), [A], "the unit's other offices: the unit's alone");
   assert.deepEqual(await reads(secB), [B]);
   for (const actor of [groupLeader, groupSec]) assert.deepEqual(await reads(actor), [G]);
   assert.deepEqual(await reads(council), [], "a council's member reads its minutes, not the letters");
 
   // The page, the menu and the letter itself say the same.
   const own = await getLettersScreen(secA);
-  assert.deepEqual(own.places.map((p) => [p.key, p.keeps]), [[A, true]]);
+  assert.deepEqual(own.places.map((p) => [p.key, p.keeps]), [[A, true], [G, false]]);
   const all = await getLettersScreen(troopSec);
   const keys = all.places.map((p) => p.key);
   assert.equal(keys[0], "troop");
@@ -474,7 +483,9 @@ test("a patrol and its unit write to each other, and an archived patrol's regist
   const sent = await createLetter(sec, out(key, { to: B, party: "" }));
   const waiting = (await getLetterRegister(secB, { place: B })).waiting.find((w) => w.id === sent.id)!;
   assert.equal(waiting.from, "طليعة الفهد (letters فرقة ب)");
-  await rejectsWith(getLetterRegister(secB, { place: key }), "FORBIDDEN");
+  // Its unit's secretary reads its register (D120), another unit's doesn't.
+  assert.deepEqual((await getLettersScreen(secB)).places.filter((p) => p.key === key).map((p) => p.keeps), [false]);
+  await rejectsWith(getLetterRegister(secA, { place: key }), "FORBIDDEN");
   const targets = (await getLetterForm(sec, { place: key, direction: "OUTGOING" })).targets!;
   assert.equal(targets.troop, true);
   assert.ok(targets.units.some((u) => u.key === B));

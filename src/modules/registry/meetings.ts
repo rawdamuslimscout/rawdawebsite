@@ -1,4 +1,4 @@
-import type { MeetingState } from "@prisma/client";
+import type { MeetingState, PositionCategory } from "@prisma/client";
 import { z } from "zod";
 import type { Grants } from "@/modules/access";
 import { beirutToday } from "@/lib/beirut-day";
@@ -6,7 +6,7 @@ import { actorGrants, type Actor } from "./access";
 import { createActivityIn } from "./activities";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
-import { MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
+import { isRockCouncil, MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
 import { holdsHere, holdsHereOrAbove, loadRegisterPlace, placeColumns, placeMeta, type PlaceIds, type RegisterPlace } from "./register-places";
 import { MAX_FIRST_NUMBER } from "./register-rules";
 import { loadUnit, positionTitle } from "./structure";
@@ -49,17 +49,24 @@ export const seesContent = (grants: Grants, meeting: PlaceIds & { state: Meeting
 
 const LEADER = { TROOP: "troop_leader", UNIT: "unit_leader", GROUP: "group_leader" } as const;
 
+/** بالو, in a cubs' unit: the first of those who sit in «مجلس الصخرة». */
+const ROCK_COUNCIL_FROM = "assistant_moaawen";
+
 /**
  * Who sits in a body on a day: the holders of the troop's or the unit's own
- * positions, council members included; of a group, which has no council, its
- * members. The leader first, then those under them down the ranks, then the
- * other offices (the positions are kept from the lowest rank up to the leader).
+ * positions, council members included; in «مجلس الصخرة», the council of a
+ * cubs' unit, its leaders from بالو up, and whoever was named to it; of a
+ * group, all its members (D120). The leader first, then those under them down
+ * the ranks, then the other offices (the positions are kept from the lowest
+ * rank up to the leader), then the rest of a group.
  */
 export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{ memberId: string; name: string; office: string }[]> {
   const then = { startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gt: day } }] };
   const unit = place.unitId ? await loadUnit(db, place.unitId) : null;
-  const [leader, held, group] = await Promise.all([
+  const rock = isRockCouncil({ level: place.level, stage: unit?.stage?.key ?? null });
+  const [leader, from, held, group] = await Promise.all([
     db.position.findUnique({ where: { key: LEADER[place.level] }, select: { order: true } }),
+    rock ? db.position.findUnique({ where: { key: ROCK_COUNCIL_FROM }, select: { order: true } }) : null,
     db.officialAssignment.findMany({
       where: {
         ...then,
@@ -71,7 +78,7 @@ export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{
       select: {
         memberId: true,
         member: { select: { fullName: true } },
-        position: { select: { order: true, titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
+        position: { select: { key: true, category: true, order: true, titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
       },
     }),
     place.groupId
@@ -85,7 +92,9 @@ export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{
   const out = new Map<string, { memberId: string; name: string; office: string }>();
   const top = leader?.order ?? 0;
   const rank = (order: number) => (order <= top ? top - order : order);
-  for (const a of held.sort((x, y) => rank(x.position.order) - rank(y.position.order))) {
+  const sits = (p: { key: string | null; category: PositionCategory; order: number }) =>
+    !rock || p.key === "unit_council_member" || (p.category === "LEADERSHIP" && p.order >= (from?.order ?? 0));
+  for (const a of held.filter((h) => sits(h.position)).sort((x, y) => rank(x.position.order) - rank(y.position.order))) {
     const title = positionTitle(a.position, unit);
     const known = out.get(a.memberId);
     if (known) known.office = `${known.office}، ${title}`;

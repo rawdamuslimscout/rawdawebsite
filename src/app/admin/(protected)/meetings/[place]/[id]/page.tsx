@@ -287,7 +287,7 @@ function Planned({ data }: { data: Data }) {
     <>
       <Items data={data} kinds={["TOPIC"]} />
       {invitation && (
-        <Section title="الدعوة" description="نصّها ولائحة المدعوّين: أصحاب المهامّ وأعضاء المجلس في يوم الجلسة.">
+        <Section title="الدعوة" description={`نصّها ولائحة المدعوّين: ${place.members}، في يوم الجلسة.`}>
           {body.length === 0 && <p className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">لم يُكلَّف أحد بمهمّة هنا بعد، فلا أسماء في لائحة المدعوّين.</p>}
           {/* The text follows what is saved: the form starts again when it changes. */}
           <CopyInvitation key={invitation} text={invitation} />
@@ -411,7 +411,7 @@ function Attendance({ data: { place, meeting: m, attendance, body, can } }: { da
     ...attendance.filter((a) => !body.some((b) => b.memberId === a.memberId)),
   ];
   return (
-    <Section title="الحضور" description={place.level === "GROUP" ? "أعضاء المجموعة في يوم الجلسة." : "أصحاب المهامّ وأعضاء المجلس في يوم الجلسة."}>
+    <Section title="الحضور" description={`${place.members}، في يوم الجلسة.`}>
       {entries.length === 0 ? (
         <Empty>لم يُكلَّف أحد بمهمّة هنا بعد، فلا لائحة للحضور. اكتب أسماء الحاضرين في «حضرها أيضًا».</Empty>
       ) : (

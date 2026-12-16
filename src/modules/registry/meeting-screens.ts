@@ -8,7 +8,7 @@ import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
 import { letterNumber } from "./letter-rules";
 import { readsLetters } from "./letters";
-import { addDays, bodyTitle, followUpState, hijriDate, invitationText, minutesNumber } from "./meeting-rules";
+import { addDays, bodyMembersLabel, bodyTitle, followUpState, hijriDate, invitationText, minutesNumber } from "./meeting-rules";
 import { approvesMeetings, bodyLeader, keepsMeetings, meetingBody, readsMeetings, seesContent } from "./meetings";
 import { loadRegisterPlace, ownPlaces, placeColumns, readablePlaces, type PlaceIds } from "./register-places";
 import { registerPlaceKey } from "./register-rules";
@@ -321,7 +321,7 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
     const topics = items.filter((i) => i.kind === "TOPIC").map((i) => i.text);
 
     return {
-      place: { key: place.key, title: bodyTitle(place), level: place.level, open: place.open },
+      place: { key: place.key, title: bodyTitle(place), members: bodyMembersLabel(place), open: place.open },
       today,
       /** False while the minutes are being written, for whoever neither writes nor approves them. */
       shown,

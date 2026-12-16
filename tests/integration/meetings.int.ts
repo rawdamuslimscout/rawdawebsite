@@ -240,6 +240,12 @@ test("a body's secretary writes its minutes, and nobody in another's", async () 
   // Refused to its other readers, its leader among them; unknown to anyone else.
   for (const actor of [leaderA, troopLeader, troopSec, keeperA, unitCouncil]) for (const change of changes(actor)) await rejectsWith(change(), "FORBIDDEN");
   for (const actor of [secB, troopTreasurer, troopCouncil, groupSec]) for (const change of changes(actor)) await rejectsWith(change(), "MEETING_NOT_FOUND");
+  // A group's, the same for its unit's leader and secretary, who read them (D120).
+  const g = await draft(groupSec, G);
+  for (const actor of [leaderA, secA]) {
+    await rejectsWith(addMeetingItems(actor, { meetingId: g.id, kind: "TOPIC", items: [{ text: "x" }] }), "FORBIDDEN");
+    await rejectsWith(closeMinutes(actor, { meetingId: g.id }), "FORBIDDEN");
+  }
 });
 
 test("the body's own leader approves, or sends back: not the secretary, nor a leader above", async () => {
@@ -256,11 +262,11 @@ test("the body's own leader approves, or sends back: not the secretary, nor a le
   await rejectsWith(approved(deputy, troop.id), "FORBIDDEN");
   await approved(troopLeader, troop.id);
   const patrol = await closed(groupSec, G);
-  await rejectsWith(approved(leaderA, patrol.id), "MEETING_NOT_FOUND");
+  await rejectsWith(approved(leaderA, patrol.id), "FORBIDDEN");
   await approved(groupLeader, patrol.id);
 });
 
-test("the minutes of a body are read by those who sit in it, and every body's by the troop leader, the deputy and the troop's secretary", async () => {
+test("the minutes of a body are read by those who sit in it, a unit's leader and secretary read its groups' too, and the troop leader, the deputy and the troop's secretary every body's", async () => {
   const reads = async (actor: Actor) => {
     const open: string[] = [];
     for (const place of ["troop", A, B, G]) {
@@ -275,7 +281,8 @@ test("the minutes of a body are read by those who sit in it, and every body's by
   };
   for (const actor of [admin, troopLeader, deputy, troopSec]) assert.deepEqual(await reads(actor), ["troop", A, B, G]);
   for (const actor of [troopTreasurer, troopCouncil]) assert.deepEqual(await reads(actor), ["troop"]);
-  for (const actor of [leaderA, secA, keeperA, unitCouncil]) assert.deepEqual(await reads(actor), [A]);
+  for (const actor of [leaderA, secA]) assert.deepEqual(await reads(actor), [A, G]);
+  for (const actor of [keeperA, unitCouncil]) assert.deepEqual(await reads(actor), [A]);
   assert.deepEqual(await reads(secB), [B]);
   for (const actor of [groupLeader, groupSec]) assert.deepEqual(await reads(actor), [G]);
 
@@ -283,7 +290,7 @@ test("the minutes of a body are read by those who sit in it, and every body's by
   assert.equal(all[0].key, "troop");
   assert.deepEqual(all.filter((p) => p.keeps).map((p) => p.key), ["troop"]);
   assert.ok(!all.some((p) => p.key === `group-${gC}`), "a six has no offices, and no minutes");
-  assert.deepEqual((await getMeetingsScreen(leaderA)).places.map((p) => [p.key, p.keeps, p.approves]), [[A, false, true]]);
+  assert.deepEqual((await getMeetingsScreen(leaderA)).places.map((p) => [p.key, p.keeps, p.approves]), [[A, false, true], [G, false, false]]);
   for (const [actor, sees] of [[secA, true], [troopCouncil, true], [unitCouncil, true], [groupLeader, true], [cubsGroupLeader, false]] as const) {
     assert.equal((await getWorkspace(actor)).sections.meetings, sees);
   }
@@ -441,10 +448,39 @@ test("who was there: the holders of the body's offices on that day, the council'
   await save([{ memberId: member, presence: "EXCUSED" }]);
   assert.doesNotMatch(JSON.stringify(await audits(m.id)), /قائد ب|مجلس ب/);
 
-  // A patrol has no council: its members.
-  const scoutG = await person("كشّاف النمر", { unitId: org.scoutsA.id, groupId: gA });
+  // A group is its own council (D120): its leader, its offices, then all its other members.
+  const at = { unitId: org.scoutsA.id, groupId: gA };
+  const gScout = await person("أحمد النمر", at);
+  const gSec = await person("أمين سرّ النمر", { ...at, office: "group_secretary" });
+  const gLead = await person("عريف النمر", { ...at, office: "group_leader" });
   const g = await draft(groupSec, G);
-  assert.ok((await getMeeting(groupSec, G, g.id)).body.some((b) => b.memberId === scoutG && b.office === ""));
+  const page = await getMeeting(groupSec, G, g.id);
+  assert.deepEqual(page.body.map((b) => b.memberId).filter((x) => [gLead, gSec, gScout].includes(x)), [gLead, gSec, gScout]);
+  assert.equal(page.body[0].memberId, gLead);
+  assert.equal(page.body.find((b) => b.memberId === gScout)!.office, "");
+  assert.match(page.place.title, /^طليعة /);
+});
+
+test("«مجلس الصخرة», the council of a cubs' unit: its leaders from بالو up, and whoever was named to it (D120)", async () => {
+  const unitId = org.brownies.id;
+  const place = `unit-${unitId}`;
+  const sec = (await userWith("me-br", { role: "unit_secretary", unitId })).actor;
+  for (const [name, office] of [["كا", "senior_patrol_leader"], ["أمينة السرّ", "unit_secretary"], ["أمينة الصندوق", "unit_treasurer"]]) await person(`${name} الباقة`, { unitId, office });
+  const baloo = await person("بالو الباقة", { unitId, office: "assistant_moaawen" });
+  const bagheera = await person("باغيرا الباقة", { unitId, office: "assistant_mosaed" });
+  const akela = await person("أكيلا الباقة", { unitId, office: "unit_leader" });
+  const named = await person("مدعوّة دائمة", { unitId, office: "unit_council_member" });
+  await person("زهرة", { unitId });
+  // A leader who also keeps an office is listed once, as a leader.
+  await appoint(admin, { memberId: baloo, positionId: (await prisma.position.findUniqueOrThrow({ where: { key: "unit_quartermaster" } })).id, startDate: "2025-10-01" });
+  const m = await draft(sec, place);
+  const page = await getMeeting(sec, place, m.id);
+  assert.deepEqual(page.body.map((b) => b.memberId), [akela, bagheera, baloo, named]);
+  assert.deepEqual(page.body.map((b) => b.office), ["أكيلا", "باغيرا", "بالو", "عضو مجلس الصخرة"]);
+  assert.match(page.place.title, /^مجلس الصخرة \(/);
+  assert.match(page.place.members, /من بالو فما فوق/);
+  assert.equal((await getMeetingForm(sec, { place })).defaults.chair, "أكيلا الباقة");
+  assert.ok((await getMeetingsScreen(sec)).places[0].title.startsWith("مجلس الصخرة"));
 });
 
 test("the letters read: received by the same level, by that day, and read once", async () => {
@@ -650,7 +686,8 @@ test("a planned activity is created once, at the meeting's own level", async () 
   assert.ok(page.can.createActivity && page.activityTypes.some((t) => t.id === typeId));
   assert.equal((await getMeeting(groupLeader, G, m.id)).can.createActivity, false);
   await rejectsWith(create(groupLeader), "FORBIDDEN");
-  await rejectsWith(create(secA), "MEETING_NOT_FOUND");
+  await rejectsWith(create(secA), "FORBIDDEN");
+  await rejectsWith(create(secB), "MEETING_NOT_FOUND");
   await rejectsWith(create(groupSec, task.id), "INVALID_INPUT");
   const results = await Promise.allSettled([create(), create()]);
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);

@@ -30,9 +30,21 @@ export const MEETING_PRESENCE_LABELS: Record<MeetingPresenceKey, string> = { PRE
 /** The minutes' number, «5/2026»; a meeting not held yet has none. */
 export const minutesNumber = (m: { number: number | null; year: number }) => (m.number === null ? null : `${m.number}/${m.year}`);
 
-/** Whose meeting it is: «مجلس الفوج», «مجلس فرقة عمر», and a group's, under its own name (it has no council). */
-export const bodyTitle = (place: { level: "TROOP" | "UNIT" | "GROUP"; title: string }) =>
-  place.level === "GROUP" ? place.title : `مجلس ${place.title}`;
+type Body = { level: "TROOP" | "UNIT" | "GROUP"; title: string; stage: string | null };
+
+/** The council of a cubs' unit is «مجلس الصخرة»: its leaders, from بالو up (the user, 2026-12-17; D120). */
+export const ROCK_COUNCIL_STAGE = "cubs";
+export const isRockCouncil = (body: Pick<Body, "level" | "stage">) => body.level === "UNIT" && body.stage === ROCK_COUNCIL_STAGE;
+
+/**
+ * Whose meeting it is: «مجلس الفوج», «مجلس فرقة عمر», «مجلس الصخرة (قطيع
+ * النمر)», and a group's under its own name: the whole of it is its council.
+ */
+export const bodyTitle = (body: Body) => (body.level === "GROUP" ? body.title : isRockCouncil(body) ? `مجلس الصخرة (${body.title})` : `مجلس ${body.title}`);
+
+/** Who sits in it, as the pages say it (meetings.ts bodyMembers). */
+export const bodyMembersLabel = (body: Body) =>
+  body.level === "GROUP" ? "أعضاء المجموعة كلّهم" : isRockCouncil(body) ? "قادة الوحدة، من بالو فما فوق" : "أصحاب المهامّ وأعضاء المجلس";
 
 /** Lines in one go: each non-empty line is one. */
 export const splitLines = (text: string) =>
