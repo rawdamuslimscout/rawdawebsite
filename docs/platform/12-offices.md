@@ -2,7 +2,7 @@
 
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
 increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
-secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is built
+secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
@@ -389,7 +389,7 @@ approved before the next, in this order (question 20):
    **12a2: the units' secretaries' health edits**: the troop secretary's setting, and the
    approval of each edit.
 2. **12b: the secretariat**, in two parts: **12b1**, letters with their files, letters inside
-   the troop (built, §18); **12b2**, meetings and minutes, following up.
+   the troop (live 2026-12-16, §18); **12b2**, meetings and minutes, following up.
 3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
    report, the year's statement, the audit.
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.

@@ -2385,6 +2385,17 @@ Checked before merging, 2026-12-16:
 - Found and fixed while testing: in every form of the system the fields were set with no
   space between them (the shared form's spacing never applied, since increment 3).
 
+**Done on production, 2026-12-16**, with the user's approval:
+- backup `../rawda-backups/2026-12-16-before-letters-apply` (109 tables); the precheck as
+  expected; the migration applied at 20:40 UTC; the checks as expected, no drift;
+- compared with the backup: `AuditLog` 475 → 488, `RolePermission` 143 → 162, 12
+  descriptions in `Role`, `_prisma_migrations` +1; every other table identical;
+- merged (5a18c0e) and pushed at 20:41 UTC; deployed by 20:46 UTC (build
+  `znUz7-2jIE65TmH10SX6T`);
+- signed out: the letters' pages and files go to the sign-in page, `www…/admin/letters` goes
+  to `mis…`, the public pages answer. The signed-in check of step 6 is the troop
+  secretary's.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
