@@ -1,7 +1,7 @@
 # 12 — The troop's offices (الأمانات) and their records: design
 
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
-increments (§14).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+increments (§14). 12a, structure and access, is built (2026-12-16, D116, §16).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -10,7 +10,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [6 The secretariat](#6-the-secretariat-أمانة-السر) · [7 The treasury](#7-the-treasury-أمانة-الصندوق) ·
 [8 Equipment](#8-equipment-أمانة-التجهيزات) · [9 An activity's budget and report](#9-an-activitys-budget-and-report) ·
 [10 Permissions](#10-permissions) · [11 Screens](#11-screens) · [12 Privacy, security and audit](#12-privacy-security-and-audit) ·
-[13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes)
+[13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes) ·
+[16 As built: 12a](#16-as-built-12a-structure-and-access)
 
 ---
 
@@ -401,3 +402,57 @@ With D115, these change:
 - **D100**, "no «أمين سرّ» position": the secretaries become positions, and their role
   comes with the appointment.
 - **04 §6**, the shipped roles: two retired (question 7), new ones per office (§10).
+
+## 16. As built: 12a, structure and access
+
+Migration `20261215180000_offices_access`; code in `src/modules/access/office-options.ts`,
+`src/modules/access/grants.ts` and `src/modules/registry/offices.ts`; the screens
+«صلاحيات المهامّ» (`/admin/offices`) and «صلاحيات بانتظار التأكيد» (on «الحسابات», on each
+account, and counted on the home page). The rules chosen while building are in D116.
+
+**Positions.** Nine added: the group's three offices, the unit's secretary, treasurer and
+council member, the troop's equipment officer, أمين الإعلام and the troop's council member.
+Every position names a role. One the troop or a unit adds gets «صاحب مهمّة», which opens
+nothing but the portal until its level's leader turns something on. A title that says
+«الوحدة» or «المجموعة» is shown with the stage's own word («أمين سرّ الفرقة»، «أمين صندوق
+الطليعة»، «أمين سرّ الباقة» for a girls' unit), unless the stage has its own title («أكيلا»).
+
+**Access, step by step:**
+
+| What happens | The office's access |
+|---|---|
+| A member with an active account is appointed, by someone who holds all the role gives there | starts at once |
+| The same, by someone who doesn't | waits, in «صلاحيات بانتظار التأكيد» |
+| The member has no account, or a deactivated one | starts (or waits) when the account is created, linked or reactivated, by the rights of whoever does that |
+| The appointment starts on a later day | applies from that day, in Beirut |
+| The appointment ends in any way; the account is unlinked or linked to someone else | ends in the same transaction, by the database, logged |
+| An administrator withdraws the grant while the appointment lasts | ends, and waits again for a confirmation |
+
+Waiting is computed, never stored, so it can't disagree with the appointments. Confirming
+needs `users.manage` and all the role gives; health needs `roles.grant.health`. In practice:
+- the unit leader's appointments of assistants, treasurers, equipment officers and council
+  members start at once;
+- the secretaries of every level (health), the training leader and the unit leaders wait
+  for the system administrator.
+
+**The options.** Only the differences from the role are stored (`OfficeOption`), per
+position and place. An option brings what it needs (downloads → reports → general data).
+Turning off is always possible. Turning on needs holding it there, except for three kinds
+of work a leader hands out without doing it (activities, attendance, courses and
+studies). Two guards follow from that:
+- **one's own office**: nobody turns on there what they don't hold, and appointing oneself
+  to an office with more than one holds waits;
+- **someone else's account**: what was turned on in an office (apart from that handed-out
+  work) counts like its role for whoever gives the access, or manages its holder's
+  account (a new password link, deactivation). An account administrator can't reach data
+  they don't read by way of an office holder's account.
+
+Fixed, with no options: the leader and the secretary of each level, and the council
+members. Council members have nothing to read until the minutes (12b), treasurers and
+equipment officers until their registers (12c, 12d), beyond what their leader turns on.
+
+**Health data** is written by the troop secretary, who can therefore also add medical
+documents (04 §6). The units' secretaries' edits come with 12a2.
+
+**The cubs' groups** have their سادوس only. It is a setting of the stage, in «المهامّ
+والمراحل»: turning it off for a stage stops new appointments and leaves existing ones.
