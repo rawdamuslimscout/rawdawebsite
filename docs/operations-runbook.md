@@ -2233,6 +2233,25 @@ Checked before merging, 2026-12-16:
 - Seen once and not again: one hydration warning (React 418) in the browser's console
   during the first run, on a page not identified; none in about 300 later page loads.
 
+**Done on production, 2026-12-16**, with the user's approval:
+- backup `../rawda-backups/2026-12-16-before-offices-apply` (106 tables); the precheck as
+  expected; the migration applied at 09:32 UTC; the checks as expected, no drift;
+- compared with the backup: `AuditLog` 450 → 468, `Position` 11 → 20, `Role` 12 → 24 (two
+  descriptions changed), `RolePermission` 116 → 142, `_prisma_migrations` +1; every other
+  table identical. No grant changed; the troop secretary is listed as waiting;
+- merged (476c994) and pushed at 09:34 UTC. **Vercel started no deployment for it**: no
+  status on the commit after 18 minutes, with both companies' status pages green; the
+  cause is not known. The old release ran on the new schema meanwhile. An empty commit
+  (9024440), pushed with the user's approval, was deployed at 09:59 UTC (build
+  `Ltu92vfwumjjpmFBJCzWF`);
+- signed out: the system's pages go to the sign-in page, `www…/admin/offices` goes to
+  `mis…`, the public pages answer. The signed-in checks of step 6 are the user's to do.
+
+To know whether a push was deployed, read the commit's status on GitHub (Vercel writes it
+there), every minute or two. Asking `mis…` every ten seconds made Vercel answer the
+checking computer with its Security Checkpoint (403, `X-Vercel-Mitigated: challenge`) for
+some minutes.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
