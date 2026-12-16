@@ -192,7 +192,17 @@ const FIELD_LABELS: Record<string, string> = {
   senderNumber: "رقم صادرها",
   decision: "القرار",
   decisionNote: "توضيح القرار",
-  first: "رقم الكتاب والمتسلسل",
+  first: "الرقم الذي يبدأ منه الترقيم",
+  // The councils' meetings and minutes (increment 12b2)
+  topics: "المواضيع",
+  chair: "رئيس الجلسة",
+  guests: "حضرها أيضًا",
+  number: "رقم المحضر",
+  previousRemarks: "الملاحظات على المحضر السابق",
+  assignee: "المكلَّف",
+  dueDate: "الموعد",
+  doneOn: "تاريخ التنفيذ",
+  doneNote: "الملاحظة",
 };
 
 function invalidMessage(fields: string[]): string {

@@ -237,7 +237,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   assert.deepEqual((await getUnitsScreen(unitLeaderA)).map((u) => u.id), [org.scoutsA.id]);
   await rejectsWith(getUnitScreen(unitLeaderA, org.scoutsB.id), "FORBIDDEN");
   const unitA = await getUnitScreen(unitLeaderA, org.scoutsA.id);
-  assert.deepEqual(unitA.can, { manageGroups: false, managePositions: true, setOffices: true, readLetters: true, setGender: false, setBadgeGuide: false });
+  assert.deepEqual(unitA.can, { manageGroups: false, managePositions: true, setOffices: true, readLetters: true, readMeetings: true, setGender: false, setBadgeGuide: false });
 
   // A member's page.
   await rejectsWith(getMemberScreen(unitLeaderA, mB1.id), "FORBIDDEN");
@@ -295,6 +295,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     badges: true,
     applications: true,
     letters: true,
+    meetings: true,
     // Health edits are the troop secretary's and the units' secretaries' (12a2): the system administrator holds no health permission.
     healthEdits: false,
     reports: true,
@@ -313,6 +314,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     documentRetention: false,
     badges: true,
     letters: true, // their group's (12b1)
+    meetings: true, // and its meetings' minutes (12b2)
     // Join applications are read for the whole troop only (9a).
     applications: false,
     healthEdits: false,

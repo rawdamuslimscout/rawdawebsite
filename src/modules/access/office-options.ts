@@ -40,6 +40,14 @@ const LETTERS_KEEPING: OfficeOptionDef = {
   handedOut: true,
   needs: "letters.read",
 };
+// The minutes of the office's own level (increment 12b2). Approving them stays the leader's.
+const MEETINGS: OfficeOptionDef = { permission: "meetings.read", label: "محاضر الجلسات (اطّلاع)" };
+const MEETINGS_KEEPING: OfficeOptionDef = {
+  permission: "meetings.manage",
+  label: "كتابة المحاضر ورفع ملفّاتها ومتابعتها",
+  handedOut: true,
+  needs: "meetings.read",
+};
 
 export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
   TROOP: [
@@ -57,6 +65,9 @@ export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
     LETTERS,
     { permission: "letters.oversee", label: "الصادر والوارد في الوحدات والمجموعات (اطّلاع)", needs: "letters.read" },
     LETTERS_KEEPING,
+    MEETINGS,
+    { permission: "meetings.oversee", label: "محاضر الوحدات والمجموعات (اطّلاع)", needs: "meetings.read" },
+    MEETINGS_KEEPING,
     { permission: "site.content", label: "محتوى الموقع العامّ" },
   ],
   UNIT: [
@@ -67,13 +78,15 @@ export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
     ATTENDANCE,
     LETTERS,
     LETTERS_KEEPING,
+    MEETINGS,
+    MEETINGS_KEEPING,
     {
       permission: "placement.manage",
       label: "الانتساب داخل الوحدة: توزيع الأعضاء على المجموعات، وتسجيل ترك الوحدة",
       needs: "members.read",
     },
   ],
-  GROUP: [GENERAL, PERSONAL, ACTIVITIES, ATTENDANCE, LETTERS, LETTERS_KEEPING],
+  GROUP: [GENERAL, PERSONAL, ACTIVITIES, ATTENDANCE, LETTERS, LETTERS_KEEPING, MEETINGS, MEETINGS_KEEPING],
 };
 
 /**

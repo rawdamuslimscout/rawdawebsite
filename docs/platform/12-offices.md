@@ -2,8 +2,9 @@
 
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
 increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
-secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is built
-(2026-12-16, D118, §18).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
+(2026-12-16, D118, §18); 12b2, the minutes, is built, not yet on production
+(D119, §19).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -15,7 +16,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes) ·
 [16 As built: 12a](#16-as-built-12a-structure-and-access) ·
 [17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits) ·
-[18 As built: 12b1](#18-as-built-12b1-the-letters)
+[18 As built: 12b1](#18-as-built-12b1-the-letters) ·
+[19 As built: 12b2](#19-as-built-12b2-the-minutes)
 
 ---
 
@@ -300,7 +302,7 @@ New permissions, each granted at a scope like the others (04 §3):
 | `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
 | `members.health.propose` 🔒 (12a2) | proposing changes to a member's health data, while the troop secretary's setting allows it (§17) |
 | `letters.read`, `letters.oversee`, `letters.manage` (12b1) | letters: reading one's own level's; reading that one's and every level's below; recording, files, decisions and cancelling in one's own level's (§18) |
-| `meetings.read`, `meetings.manage`, `meetings.approve` (12b) | minutes: reading; writing and following up; the leader's approval |
+| `meetings.read`, `meetings.oversee`, `meetings.manage`, `meetings.approve` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing and following up in one's own level; the leader's approval (§19) |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
 | `equipment.read`, `equipment.manage` (12d) | the store and its loans |
 
@@ -308,9 +310,9 @@ The options a leader may turn on or off (§4):
 
 | Level | Options |
 |---|---|
-| Troop | members' general, personal and restricted data; former members; reports and their downloads; join applications (reading); courses and studies; activities; attendance; letters (since 12b1: reading the troop's, every level's, keeping the troop's); the website's content |
-| Unit | members' general and personal data; reports; activities; attendance; placing members in the unit's groups; its letters (since 12b1: reading, keeping) |
-| Group | members' general and personal data; activities; attendance; its letters (since 12b1: reading, keeping) |
+| Troop | members' general, personal and restricted data; former members; reports and their downloads; join applications (reading); courses and studies; activities; attendance; letters (since 12b1: reading the troop's, every level's, keeping the troop's); minutes (since 12b2: the same three); the website's content |
+| Unit | members' general and personal data; reports; activities; attendance; placing members in the unit's groups; its letters (since 12b1: reading, keeping) and its minutes (since 12b2: reading, writing) |
+| Group | members' general and personal data; activities; attendance; its letters (since 12b1: reading, keeping) and its minutes (since 12b2: reading, writing) |
 
 Roles, one per office (names by stage on screen):
 
@@ -372,7 +374,7 @@ amounts as `numeric(14,2)` with a currency:
 | Access (12a) | `Position.roleId` and `Position.office`; `RoleAssignment.officialAssignmentId` (one live grant per appointment); `OfficeOption` (the leaders' options); `Role.retiredAt`; `StageDefinition.groupOffices`; triggers: a grant must match its appointment, and ends with it. The waiting grants are computed: the current appointments of members with an account that have no live grant |
 | Health edits (12a2) | `HealthChangeRequest` (the questions, the proposed answers while it waits, who and when), and the setting (`HealthSettings`, one row) |
 | Letters (12b1) | `Letter` (level, direction, serial, year and number, subject, the other side, the level it is sent to, the letter it was sent as, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
-| Minutes (12b2) | `Council`, `Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up) |
+| Minutes (12b2) | `Meeting` (level, state, date, year and number, the two signatures), `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up); `RegisterFile` and `RegisterUpload` belong to a letter or to a meeting. No `Council`: the body is the level itself |
 | Treasury (12c) | `Fund`, `FundEntry`, `DuesPlan`, `DuesPayment`, `DuesExemption`, `FundAudit` |
 | Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
 
@@ -389,7 +391,8 @@ approved before the next, in this order (question 20):
    **12a2: the units' secretaries' health edits**: the troop secretary's setting, and the
    approval of each edit.
 2. **12b: the secretariat**, in two parts: **12b1**, letters with their files, letters inside
-   the troop (built, §18); **12b2**, meetings and minutes, following up.
+   the troop (live 2026-12-16, §18); **12b2**, meetings and minutes, following up (built
+   2026-12-16, §19).
 3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
    report, the year's statement, the audit.
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
@@ -453,8 +456,9 @@ studies). Two guards follow from that:
   they don't read by way of an office holder's account.
 
 Fixed, with no options: the leader and the secretary of each level, and the council
-members. Council members have nothing to read until the minutes (12b), treasurers and
-equipment officers until their registers (12c, 12d), beyond what their leader turns on.
+members. Council members read their council's minutes since 12b2 (§19); treasurers and
+equipment officers wait for their registers (12c, 12d), beyond letters, minutes and what
+their leader turns on.
 
 **Health data** is written by the troop secretary, who can therefore also add medical
 documents (04 §6). The units' secretaries' edits came with 12a2 (§17).
@@ -556,3 +560,63 @@ fields changed; never a subject, a name, a note or a reason.
 
 **To confirm with the troop**: should a unit's leader and secretary also read their groups'
 letters? As approved, they don't; giving it is one permission (`letters.oversee`) in their role.
+
+## 19. As built: 12b2, the minutes
+
+Migration `20261217090000_meetings`; code in `src/modules/registry/meeting-rules.ts` (names,
+dates, the invitation, small rules), `meetings.ts` (who may, and every change),
+`meeting-files.ts`, `meeting-screens.ts`; the pages «محاضر الجلسات» (`/admin/meetings`). What
+letters and minutes share is in `register-places.ts`, `register-rules.ts` and
+`register-files.ts`. The rules chosen while building are in D119.
+
+**The pages**
+
+| Page | Who | What |
+|---|---|---|
+| «محاضر الجلسات» | whoever reads a body's minutes | the bodies they read, with what waits in each; with one body, it opens at once |
+| a body's minutes | its readers | the meetings called, then the minutes by year, with a search; a view of what is being followed up |
+| «الدعوة إلى جلسة» | the body's secretary | a meeting to call: its date, time, place and topics |
+| «تسجيل محضر» | the body's secretary | a meeting already held, with its file in the same step: the minutes may be uploaded and closed at once |
+| a meeting | its readers | the minutes, printed as the book's page 38; for the secretary each part is edited in place; for the leader, «اعتماد المحضر» or «إعادته للتصحيح» with a note |
+
+A body's minutes are also linked from the unit's page. The home page shows the minutes that
+wait for the leader's approval, those returned to their secretary, and what is late.
+
+**A meeting, step by step**
+
+| State | What happens | Who sees what it says |
+|---|---|---|
+| لم تُعقد بعد | date, time, place, topics; those invited, and the invitation's text to copy | its readers |
+| قيد الكتابة | it has its number. The file, the attendance, the letters read, the topics, decisions, tasks and planned activities, in any order, each optional | its secretary and its leader; the others see that it is being written |
+| ينتظر الاعتماد | closed by the secretary: fixed. Reopened by them, or returned by the leader with a note | its readers |
+| معتمَد | approved by the leader: frozen. The signed copy may be added; what is followed up goes on | its readers |
+
+Before the closing, a meeting that won't be held or minutes recorded by mistake are cancelled
+with a reason: they stay, struck through, and their number stays taken.
+
+**Held by the database, whatever the code does:**
+- the steps above and no others; both signatures with their time and account;
+- the numbers, one after the other under a lock per body and year; only a body's first
+  minutes may name theirs, and correct it while they are the only ones; the date never moves
+  to another year once there is a number;
+- closing needs a file or a line; no minutes dated in the future; no meeting of an archived
+  group;
+- attendance, letters, lines and the meeting's own fields change only while the minutes are
+  open; a cancelled or approved meeting changes in nothing; no meeting is deleted;
+- the letters read are of the same level's incoming register, not cancelled; an activity
+  created from a line is of the same level, and one per line;
+- done only for what is followed up, after the closing, not before the meeting's day;
+- a file belongs to a letter or to a meeting, never both; the files that were approved stay.
+
+**Files** follow the letters' (§18): the private bucket, under `meetings/<meeting>/<uuid>.<ext>`,
+ten at most, PDF or photos, opened through a 60-second link, each opening logged. Whoever
+reads what the minutes say opens them; one withdrawn opens only for the secretary.
+
+**What the log says**: `meeting.plan`, `.record`, `.start`, `.update`, `.attendance`,
+`.letters`, `.close`, `.reopen`, `.return`, `.approve`, `.cancel`, `meeting.item.*` (add,
+update, remove, done, undone, activity) and `meeting.file.*` (upload, open, withdraw), with the
+body, the number and the names of the fields changed; never a topic, a decision, a name or a
+note.
+
+**To confirm with the troop**: is a group's meeting of all its members? Should a unit's leader
+and secretary also read their groups' minutes, as for the letters (§18)?

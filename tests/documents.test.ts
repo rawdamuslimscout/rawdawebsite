@@ -150,19 +150,23 @@ test("documents open through a route that checks the session and lets the servic
   assert.match(shared, /await getSessionUserId\(\)/);
   assert.match(shared, /await open\(\{ userId \}/);
   assert.match(shared, /"Cache-Control": "no-store"/);
-  // The letters' files open the same way (increment 12b1).
+  // The letters' files and the minutes' open the same way (increments 12b1, 12b2).
   for (const [path, service] of [
     ["members/[id]/documents/[documentId]/route.ts", "openDocument"],
     ["letters/files/[fileId]/route.ts", "openLetterFile"],
+    ["meetings/files/[fileId]/route.ts", "openMeetingFile"],
   ]) {
     const route = source(path);
     assert.match(route, new RegExp(`return openFile\\(req, [^\\n]*\\(actor, inline\\) =>\\s*${service}\\(actor, `), path);
     assert.doesNotMatch(route + shared, /@\/lib\/prisma|prisma\.|@\/lib\/r2/, "no database or storage access of its own");
   }
-  // Every link to a letter's file is a plain one: opened in a new tab, no prefetching, no Referer.
-  const parts = source("letters/parts.tsx");
+  // Every link to a register's file is a plain one: opened in a new tab, no prefetching, no Referer.
+  const parts = source("_registry/register-parts.tsx");
   assert.equal([...parts.matchAll(/<a href=\{[^>]*rel="noopener noreferrer"/g)].length, 2);
   assert.doesNotMatch(parts, /next\/link/);
+  for (const page of ["letters/[place]/[id]/page.tsx", "letters/[place]/new/page.tsx", "letters/letter-form.tsx", "meetings/[place]/[id]/page.tsx"]) {
+    assert.doesNotMatch(source(page), /<(?:a|Link)\b[^>]*\/files\//, `${page} links to a file only through FileLinks`);
+  }
   // The page links to it without prefetching (each opening is an audited access),
   // and without a Referer for the bucket (the middleware owns Referrer-Policy).
   const page = readFileSync(join(process.cwd(), "src/app/admin/(protected)/members/[id]/documents/page.tsx"), "utf8");

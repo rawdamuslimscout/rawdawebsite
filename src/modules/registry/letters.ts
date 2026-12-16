@@ -1,12 +1,12 @@
-import type { PositionLevel } from "@prisma/client";
 import { z } from "zod";
-import { evaluate, holdsAt, ORGANIZATION, type Grants, type ScopeRef, type Target } from "@/modules/access";
+import type { Grants } from "@/modules/access";
 import { beirutToday } from "@/lib/beirut-day";
 import { actorGrants, type Actor } from "./access";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
-import { LETTER_DECISIONS, LETTER_DIRECTIONS, letterNumber, letterPlaceKey, MAX_FIRST_NUMBER, parseLetterPlace } from "./letter-rules";
-import { loadUnit } from "./structure";
+import { LETTER_DECISIONS, LETTER_DIRECTIONS, letterNumber } from "./letter-rules";
+import { holdsHere, holdsHereOrAbove, loadRegisterPlace, placeColumns, placeMeta, type PlaceIds } from "./register-places";
+import { MAX_FIRST_NUMBER, registerPlaceKey } from "./register-rules";
 
 /**
  * The secretariat's letters, الصادر والوارد (increment 12b1; 12-offices.md
@@ -28,77 +28,17 @@ import { loadUnit } from "./structure";
 
 // ================================================================== places
 
-/** A level of the troop with its register, as stored (never from the request). */
-export type LetterPlace = {
-  level: PositionLevel;
-  unitId: string | null;
-  groupId: string | null;
-  key: string;
-  title: string;
-  /** New letters are recorded: not in an archived group, nor in one whose stage has no offices (D115). */
-  open: boolean;
-};
-
-export const TROOP_PLACE: LetterPlace = { level: "TROOP", unitId: null, groupId: null, key: "troop", title: "الفوج", open: true };
-
-export const unitPlace = (u: { id: string; title: string }): LetterPlace => ({
-  level: "UNIT",
-  unitId: u.id,
-  groupId: null,
-  key: letterPlaceKey({ unitId: u.id, groupId: null }),
-  title: u.title,
-  open: true,
-});
-
-/** «طليعة النسر (فرقة عمر)»: the stage's word for a group, unless its name starts with it already. */
-export function groupPlace(
-  g: { id: string; name: string; isActive: boolean },
-  unit: { id: string; title: string; stage: { groupTermAr: string; groupOffices: boolean } | null },
-): LetterPlace {
-  const term = unit.stage?.groupTermAr ?? "مجموعة";
-  return {
-    level: "GROUP",
-    unitId: unit.id,
-    groupId: g.id,
-    key: letterPlaceKey({ unitId: unit.id, groupId: g.id }),
-    title: `${g.name.startsWith(`${term} `) ? "" : `${term} `}${g.name} (${unit.title})`,
-    open: g.isActive && unit.stage?.groupOffices !== false,
-  };
-}
-
-export async function loadLetterPlace(db: Tx, key: string): Promise<LetterPlace> {
-  const ref = parseLetterPlace(key);
-  if (!ref) fail("LETTER_REGISTER_NOT_FOUND");
-  if (ref.level === "TROOP") return TROOP_PLACE;
-  if (ref.level === "UNIT") {
-    const unit = await db.orgNode.findFirst({ where: { id: ref.unitId, kind: "unit" }, select: { id: true, title: true } });
-    if (!unit) fail("LETTER_REGISTER_NOT_FOUND");
-    return unitPlace(unit);
-  }
-  const group = await db.scoutGroup.findUnique({ where: { id: ref.groupId }, select: { id: true, name: true, isActive: true, unitId: true } });
-  if (!group) fail("LETTER_REGISTER_NOT_FOUND");
-  return groupPlace(group, await loadUnit(db, group.unitId));
-}
-
-type PlaceIds = { level: PositionLevel; unitId: string | null; groupId: string | null };
-
-const scopeOf = (p: PlaceIds): ScopeRef =>
-  p.groupId ? { type: "GROUP", groupId: p.groupId } : p.unitId ? { type: "UNIT", unitId: p.unitId } : ORGANIZATION;
-const targetOf = (p: PlaceIds): Exclude<Target, { kind: "member" }> =>
-  p.groupId ? { kind: "group", unitId: p.unitId!, groupId: p.groupId } : p.unitId ? { kind: "unit", unitId: p.unitId } : { kind: "organization" };
-
 /** Whether the reader keeps this register (its secretary). */
-export const keepsLetters = (grants: Grants, place: PlaceIds) => holdsAt(grants, "letters.manage", scopeOf(place));
+export const keepsLetters = (grants: Grants, place: PlaceIds) => holdsHere(grants, "letters.manage", place);
 
 /** Whether the reader reads this register. */
 export const readsLetters = (grants: Grants, place: PlaceIds) =>
-  keepsLetters(grants, place) || holdsAt(grants, "letters.read", scopeOf(place)) || evaluate(grants, "letters.oversee", targetOf(place));
+  keepsLetters(grants, place) || holdsHere(grants, "letters.read", place) || holdsHereOrAbove(grants, "letters.oversee", place);
 
 /** Whether the reader leads this level: the decisions that wait are theirs to take, the secretary's to write down. */
-export const leadsLetters = (grants: Grants, place: PlaceIds) => holdsAt(grants, "offices.manage", scopeOf(place)) && readsLetters(grants, place);
+export const leadsLetters = (grants: Grants, place: PlaceIds) => holdsHere(grants, "offices.manage", place) && readsLetters(grants, place);
 
-/** The place's columns, and the same of a letter's addressee inside the troop. */
-export const placeColumns = (p: PlaceIds) => ({ level: p.level, unitId: p.unitId, groupId: p.groupId });
+/** A letter's addressee inside the troop. */
 export const sentToPlace = (p: PlaceIds) => ({ toLevel: p.level, toUnitId: p.unitId, toGroupId: p.groupId });
 
 /** A letter sent to a place that waits there: not cancelled, and without a live entry in the place's incoming register. */
@@ -133,7 +73,7 @@ const decisionData = (actor: Actor, d: { decision: (typeof LETTER_DECISIONS)[num
 /** The register, for someone who keeps it and while it takes new letters. */
 async function openRegister(tx: Tx, actor: Actor, key: string) {
   const grants = await actorGrants(tx, actor);
-  const place = await loadLetterPlace(tx, key);
+  const place = await loadRegisterPlace(tx, key);
   if (!keepsLetters(grants, place)) fail("FORBIDDEN");
   if (!place.open) fail("LETTER_REGISTER_CLOSED");
   return { grants, place };
@@ -160,7 +100,6 @@ const numbersMeta = (l: { direction: "OUTGOING" | "INCOMING"; serial: number; nu
   serial: l.serial,
   number: `${l.number}/${l.year}`,
 });
-const placeMeta = (p: PlaceIds) => ({ level: p.level, unitId: p.unitId ?? undefined, groupId: p.groupId ?? undefined });
 
 const CREATED = { id: true, direction: true, serial: true, number: true, year: true } as const;
 
@@ -190,7 +129,7 @@ export async function createLetter(actor: Actor, input: z.input<typeof createInp
   noFuture(data.date);
   return inTransaction(async (tx) => {
     const { place } = await openRegister(tx, actor, data.place);
-    const to = data.to ? await loadLetterPlace(tx, data.to) : null;
+    const to = data.to ? await loadRegisterPlace(tx, data.to) : null;
     if (to?.key === place.key) fail("INVALID_INPUT", { fields: ["party"] });
     if (to && !to.open) fail("LETTER_TO_CLOSED", { fields: ["party"] });
     await checkReply(tx, place, data.direction, data.replyToId);
@@ -263,7 +202,7 @@ export async function receiveLetter(actor: Actor, input: z.input<typeof receiveI
     if (data.date < source.date) fail("LETTER_BEFORE_SENT", { fields: ["date"] });
     const answered = source.replyTo?.source;
     const answersOurs =
-      answered && !answered.cancelledAt && letterPlaceKey(answered) === place.key ? answered.id : null;
+      answered && !answered.cancelledAt && registerPlaceKey(answered) === place.key ? answered.id : null;
     const letter = await tx.letter.create({
       data: {
         ...placeColumns(place),
@@ -273,7 +212,7 @@ export async function receiveLetter(actor: Actor, input: z.input<typeof receiveI
         year: data.date.getUTCFullYear(),
         date: data.date,
         subject: source.subject,
-        party: (await loadLetterPlace(tx, letterPlaceKey(source))).title,
+        party: (await loadRegisterPlace(tx, registerPlaceKey(source))).title,
         senderNumber: letterNumber(source),
         notes: data.notes,
         sourceId: source.id,

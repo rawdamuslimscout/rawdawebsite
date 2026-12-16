@@ -44,6 +44,8 @@ export default async function AdminLayout({
         ...(can.healthEdits ? [{ href: "/admin/health-edits", label: "التعديلات الصحية" }] : []),
         // The secretariat's letters (increment 12b1).
         ...(can.letters ? [{ href: "/admin/letters", label: "الصادر والوارد" }] : []),
+        // The councils' minutes (increment 12b2).
+        ...(can.meetings ? [{ href: "/admin/meetings", label: "محاضر الجلسات" }] : []),
         ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
         // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
         ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),

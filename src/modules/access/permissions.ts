@@ -50,6 +50,12 @@ export const PERMISSIONS = [
   "letters.read",
   "letters.oversee", // the registers of every level below too: the troop leader and the troop's secretary
   "letters.manage", // recording letters, their files and decisions, cancelling
+  // The councils' meetings and minutes (increment 12b2, D119), as the letters: read, manage and approve apply to the
+  // grant's own level only (registry/meetings.ts).
+  "meetings.read",
+  "meetings.oversee", // the minutes of every level below too
+  "meetings.manage", // the secretary: planning, writing or uploading, closing, following up
+  "meetings.approve", // the leader
   // Members' badges (increment 8b): choosing, requirements passed, earning, presenting, removing
   "badges.manage",
   // Configuration

@@ -282,9 +282,9 @@ test("the unit's leader sets its offices, for their unit only, from the list", a
   await rejectsWith(setOfficeOptions(admin, { positionId: pos.unit_quartermaster, groupId: gA1.id, on: [] }), "INVALID_INPUT");
   await rejectsWith(setOfficeOptions(admin, { positionId: pos.troop_treasurer, unitId: org.scoutsA.id, on: [] }), "INVALID_INPUT");
 
-  // Saved as it is: nothing changes. Back to the start (it reads the unit's letters, 12b1): no row is kept.
+  // Saved as it is: nothing changes. Back to the start (it reads the unit's letters, 12b1, and its minutes, 12b2): no row is kept.
   assert.deepEqual(await set(unitLeaderA, ["members.read", "members.personal.read", "attendance.record"]), { changed: false });
-  await set(unitLeaderA, ["letters.read"]);
+  await set(unitLeaderA, ["letters.read", "meetings.read"]);
   assert.equal(await prisma.officeOption.count({ where: { positionId: pos.unit_quartermaster, unitId: org.scoutsA.id } }), 0);
   assert.equal(await can(mine, "members.read", unitA()), false);
 });
@@ -352,7 +352,7 @@ test("what a leader adds to an office counts for whoever manages its holder's ac
   const role = await createRole(admin, {
     nameAr: "إدارة الحسابات فقط",
     scopeTypes: ["ORGANIZATION"],
-    permissions: ["users.manage", "dashboard.view", "members.read", "members.personal.read", "letters.read"],
+    permissions: ["users.manage", "dashboard.view", "members.read", "members.personal.read", "letters.read", "meetings.read"],
   });
   const clerk = await userWith("of-clerk");
   await grantRole(admin, { userId: clerk.id, roleId: role.id, scopeType: "ORGANIZATION" });
@@ -411,7 +411,7 @@ test("«صلاحيات المهامّ»: each leader's own places only", async (
   const assistant = leader.positions.find((p) => p.id === pos.assistant_moaawen)!;
   assert.deepEqual(
     assistant.options.filter((o) => o.byDefault).map((o) => o.permission),
-    ["members.read", "members.personal.read"],
+    ["members.read", "members.personal.read", "meetings.read"],
   );
   assert.ok(assistant.options.every((o) => o.mayTurnOn), "they hold it, or hand it out");
   await rejectsWith(getOfficesScreen(unitLeaderA, { unitId: org.scoutsB.id }), "FORBIDDEN");

@@ -47,6 +47,11 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
             الصادر والوارد
           </Link>
         )}
+        {can.readMeetings && (
+          <Link href={`/admin/meetings/unit-${unit.id}`} className={buttonClass("secondary")}>
+            محاضر المجلس
+          </Link>
+        )}
         {can.setOffices && (
           <Link href={`/admin/offices?place=unit:${unit.id}`} className={buttonClass("secondary")}>
             صلاحيات المهامّ
