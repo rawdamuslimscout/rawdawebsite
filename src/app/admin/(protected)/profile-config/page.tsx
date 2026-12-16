@@ -392,7 +392,7 @@ function OptionsEditor({ field: f }: { field: ConfigField }) {
     <div className="space-y-3">
       {f.options.length === 0 && <Empty>لا خيارات بعد.</Empty>}
       {f.options.map((o) => (
-        <ActionForm key={o.key} action={updateOptionAction.bind(null, o.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false} className="space-y-2 rounded-xl border border-brand-purple/10 p-3">
+        <ActionForm key={o.key} action={updateOptionAction.bind(null, o.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false} className="grid grid-cols-1 gap-2 rounded-xl border border-brand-purple/10 p-3">
           <p className="text-xs text-brand-ink/50" dir="ltr">
             {o.key}
           </p>

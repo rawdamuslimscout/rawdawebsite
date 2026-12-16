@@ -25,10 +25,14 @@ const OSM_SEARCH = "https://nominatim.openstreetmap.org";
 const src = (...hosts: string[]) => hosts.filter(Boolean).join(" ");
 
 // Member documents go from the browser straight to the private bucket with a
-// presigned PUT (02 §7): the one page with the upload form may connect to R2's
+// presigned PUT (02 §7): the pages with an upload form may connect to R2's
 // API, for a signed-in user only. Nowhere else, and never as an image, frame
-// or media source.
-const DOCUMENTS_PAGE = /^\/admin\/members\/[^/]+\/documents\/?$/;
+// or media source. They are a member's documents and (increment 12b1) a
+// register's new letter and each of its letters, never the registers' lists.
+const UPLOAD_PAGES = [
+  /^\/admin\/members\/[^/]+\/documents\/?$/,
+  /^\/admin\/letters\/(?:troop|unit-[^/]+|group-[^/]+)\/[^/]+\/?$/,
+];
 const r2UploadOrigin = () => {
   try {
     return r2ApiEndpoint();
@@ -138,7 +142,7 @@ export async function middleware(req: NextRequest) {
       return withSecurityHeaders(NextResponse.redirect(loginUrl), { noindex });
     }
     // Signed in (the page itself still checks who may upload what).
-    return withSecurityHeaders(NextResponse.next(), { documentUploads: DOCUMENTS_PAGE.test(pathname), noindex });
+    return withSecurityHeaders(NextResponse.next(), { documentUploads: UPLOAD_PAGES.some((page) => page.test(pathname)), noindex });
   }
 
   return withSecurityHeaders(NextResponse.next(), { noindex });

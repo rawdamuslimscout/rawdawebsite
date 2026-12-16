@@ -321,6 +321,9 @@ model OrgNode {
   attendanceRecords AttendanceRecord[]
   // Badges chosen by its members (increment 8b).
   memberBadges      MemberBadge[]
+  // Its register of letters, and the letters sent to it (increment 12b1).
+  letters           Letter[]               @relation("LetterUnit")
+  lettersTo         Letter[]               @relation("LetterToUnit")
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -636,6 +639,9 @@ model ScoutGroup {
   // Activities and attendance (increment 7a).
   activities        ScoutingActivity[]
   attendanceRecords AttendanceRecord[]
+  // Its register of letters, and the letters sent to it (increment 12b1).
+  letters           Letter[]           @relation("LetterGroup")
+  lettersTo         Letter[]           @relation("LetterToGroup")
 
   @@unique([id, unitId])
   @@index([unitId, isActive])
@@ -2740,4 +2746,129 @@ model JoinApplicationNote {
   erasedAt      DateTime?
 
   @@index([applicationId])
+}
+
+// ---------------------------------------------------------------
+// The secretariat's letters (increment 12b1; docs/platform/12-offices.md §5, §6; D118).
+// A register per level: the troop's, each unit's, each group's, and in each
+// its outgoing and incoming letters, numbered apart. Nothing is deleted.
+// ---------------------------------------------------------------
+
+enum LetterDirection {
+  /// الصادر
+  OUTGOING
+  /// الوارد
+  INCOMING
+}
+
+enum LetterDecision {
+  /// موافقة
+  APPROVED
+  /// رفض
+  REJECTED
+  /// للعلم
+  NOTED
+}
+
+/// A letter in one register. Its level, direction, year and addressee inside the troop never change; once
+/// cancelled, nothing does (rules in migration 20261216200000_letters).
+model Letter {
+  id            String           @id @default(cuid())
+  /// Whose register: TROOP no unit, no group; UNIT a unit; GROUP a group of that unit (CHECK).
+  level         PositionLevel
+  unitId        String?
+  unitKind      String           @default("unit") /// CHECK = 'unit'
+  unit          OrgNode?         @relation("LetterUnit", fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId       String?
+  group         ScoutGroup?      @relation("LetterGroup", fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  direction     LetterDirection
+  /// Given by the database: never restarts. 0 = "the next one". Only a register's first letter may name it (a paper register goes on).
+  serial        Int              @default(0)
+  /// The date's year, and the number in it: 1, 2, 3… every year.
+  year          Int
+  number        Int              @default(0)
+  /// The day sent, or the day received.
+  date          DateTime         @db.Date
+  subject       String
+  /// To whom, or from whom. For a letter inside the troop: the level's name that day.
+  party         String
+  /// INCOMING: the sender's own number («…/… ص»), if any.
+  senderNumber  String           @default("")
+  notes         String           @default("")
+  /// OUTGOING to another level of the troop: it waits there until its secretary gives it an incoming number.
+  toLevel       PositionLevel?
+  toUnitId      String?
+  toUnitKind    String           @default("unit") /// CHECK = 'unit'
+  toUnit        OrgNode?         @relation("LetterToUnit", fields: [toUnitId, toUnitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  toGroupId     String?
+  toGroup       ScoutGroup?      @relation("LetterToGroup", fields: [toGroupId, toUnitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// INCOMING from another level of the troop: their outgoing letter. One not cancelled per source (partial unique index).
+  sourceId      String?
+  source        Letter?          @relation("LetterSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  receivedAs    Letter[]         @relation("LetterSource")
+  /// The letter it answers: of the same register, in the other direction.
+  replyToId     String?
+  replyTo       Letter?          @relation("LetterReply", fields: [replyToId], references: [id], onDelete: Restrict)
+  replies       Letter[]         @relation("LetterReply")
+  /// INCOMING: NULL while it waits for one.
+  decision      LetterDecision?
+  decisionNote  String           @default("")
+  decidedAt     DateTime?
+  decidedById   String?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String           @default("")
+  createdById   String
+  createdAt     DateTime         @default(now())
+  updatedById   String?
+  updatedAt     DateTime         @updatedAt
+  files         RegisterFile[]
+  uploads       RegisterUpload[]
+
+  @@index([unitId, direction, year])
+  @@index([groupId, direction, year])
+  @@index([toUnitId])
+  @@index([toGroupId])
+  @@index([replyToId])
+}
+
+/// A file of a register's entry (a letter's scan), in the private bucket. Withdrawn with a reason, never deleted.
+model RegisterFile {
+  id             String          @id @default(cuid())
+  letterId       String
+  letter         Letter          @relation(fields: [letterId], references: [id], onDelete: Restrict)
+  /// letters/<letterId>/<uuid>.<ext>, generated by the server.
+  storageKey     String          @unique
+  originalName   String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  uploadedById   String
+  uploadedAt     DateTime        @default(now())
+  withdrawnAt    DateTime?
+  withdrawnById  String?
+  withdrawReason String          @default("")
+  upload         RegisterUpload?
+
+  @@index([letterId])
+}
+
+/// An upload the server allowed: 30 minutes, for this type and size, recorded once (as DocumentUpload).
+model RegisterUpload {
+  id           String        @id @default(cuid())
+  letterId     String
+  letter       Letter        @relation(fields: [letterId], references: [id], onDelete: Restrict)
+  /// incoming/<uuid>, generated by the server; a bucket lifecycle rule deletes leftovers after a day.
+  incomingKey  String        @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdById  String
+  /// Set by the database clock.
+  createdAt    DateTime      @default(now())
+  expiresAt    DateTime
+  fileId       String?       @unique
+  file         RegisterFile? @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([letterId])
 }

@@ -26,7 +26,8 @@ export function ActionForm({
   confirm,
   reset = true,
   redirectTo,
-  className = "space-y-4",
+  // A grid, not space-y: the fields are inside the fieldset below, which has no box of its own.
+  className = "grid grid-cols-1 gap-4",
 }: {
   action: (form: FormData) => Promise<ActionResult<unknown>>;
   children?: React.ReactNode;

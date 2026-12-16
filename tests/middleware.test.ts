@@ -99,7 +99,7 @@ test("security headers are set and remote sources are not wildcarded", async () 
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
 
-test("only a member's documents page, signed in, may send files to R2's API (presigned upload)", async () => {
+test("only the pages with an upload form, signed in, may send files to R2's API (presigned upload)", async () => {
   const session = await sessionToken({ uid: "clxadmin0000000000000001", sv: 1 });
   const directive = (res: Response, name: string) =>
     (res.headers.get("content-security-policy") ?? "").split(";").find((d) => d.trim().startsWith(name)) ?? "";
@@ -110,8 +110,18 @@ test("only a member's documents page, signed in, may send files to R2's API (pre
   for (const name of ["img-src", "media-src", "frame-src", "default-src", "script-src"]) {
     assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(page, name)), `${name} must not allow the R2 API endpoint`);
   }
+  // A register's new letter, and each of its letters (increment 12b1).
+  for (const path of ["/admin/letters/troop/new", "/admin/letters/unit-clxunit01/new", "/admin/letters/unit-clxunit01/clxletter01", "/admin/letters/group-clxgroup01/clxletter01"]) {
+    const letter = await middleware(request(path, session));
+    assert.ok(directive(letter, "connect-src").split(" ").includes(api), path);
+    assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(letter, "img-src")), path);
+  }
   // Anywhere else, and without a session, the API stays out of the policy.
   for (const res of [
+    await middleware(request("/admin/letters", session)),
+    await middleware(request("/admin/letters/troop", session)),
+    await middleware(request("/admin/letters/files/clxfile01", session)),
+    await middleware(request("/admin/letters/troop/new")),
     await middleware(request("/admin/members/clxmember000000000000001", session)),
     await middleware(request("/admin/members/clxmember000000000000001/documents/clxdoc0000000000000000001", session)),
     await middleware(request("/admin/documents", session)),

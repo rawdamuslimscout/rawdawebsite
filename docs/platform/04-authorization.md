@@ -41,6 +41,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
+| Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
 | Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read`; `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
@@ -161,7 +162,7 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | نائب عميد الفوج (deputy troop leader), since 12a | ORGANIZATION | reads what the troop leader reads: members G/P/R, former members, reports, join applications; then the troop leader's options |
 | قائد تدريب الفوج (training leader), since 12a | ORGANIZATION | members G read, `courses.write`; then the troop leader's options |
 | مساعدو قائد الوحدة (معاون، مساعد، عريف أوّل), since 12a | UNIT | members G/P read for the unit; then the unit leader's options |
-| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view` until their registers (12c, 12d); then their leader's options |
+| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view`, and since 12b1 `letters.read`, until their registers (12c, 12d); then their leader's options |
 | عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view` until the minutes (12b); no options |
 | صاحب مهمّة (office holder), since 12a | any | `dashboard.view`: the role of every position the troop or a unit adds; then its leader's options |
 
@@ -212,6 +213,14 @@ above was never given `documents.upload`, and no role holds both `documents.purg
 secretaries propose health changes while the troop secretary's setting allows it.
 Deciding on them, and the setting, need `members.health.write` for the whole troop, and
 nobody decides on their own proposal (12 §17).
+
+The **letters** (increment 12b1, migration `20261216200000_letters`, 06 D118): as shipped,
+`letters.read` is held by each level's leader, secretary, treasurer and quartermaster and by
+the deputy; `letters.oversee` by the troop leader, the deputy and the troop's secretary;
+`letters.manage` by the three secretaries. `letters.read` and `letters.manage` count only at
+the level they are given at: a grant for the troop doesn't open a unit's register, and
+nobody, the system administrator included, writes in another level's. A letter's file opens
+for its register's readers and, for a letter inside the troop, for the receiver's (12 §18).
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
@@ -271,5 +280,6 @@ members, protected permissions and the no-escalation rule, the database rules on
 roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` and
 `tests/integration/offices.int.ts` (access following the appointment, the options), since
 12a2 `tests/health-rules.test.ts` and `tests/integration/health-edits.int.ts` (who proposes
-and who decides), plus `tests/integration/auth.int.ts` for sign-in.
+and who decides), since 12b1 `tests/letter-rules.test.ts` and
+`tests/integration/letters.int.ts` (who reads and keeps each register, and its files), plus `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).

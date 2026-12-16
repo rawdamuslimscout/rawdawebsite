@@ -6,7 +6,7 @@ import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, read, textSchema, type Tx } from "./common";
 import { liveFields, loadConfig, type ProfileConfig } from "./config";
 import { CLASS_READ, CLASS_WRITE, fieldAccess } from "./custom-fields";
-import { downloadName, safeDocumentName, sha256Hex, sniffDocumentType } from "./document-files";
+import { downloadName, safeDocumentName } from "./document-files";
 import {
   CATEGORY_FLOOR,
   DOCUMENT_CATEGORIES,
@@ -26,10 +26,11 @@ import {
   type DocumentMimeType,
   type RecordKind,
 } from "./document-rules";
-import { documentStore, ObjectTooLargeError } from "./document-store";
+import { documentStore } from "./document-store";
 import { fail, RegistryError } from "./errors";
 import { memberTarget } from "./placement";
 import { changeableRecords, findMemberRecord, loadMemberRecords, mayChangeRecord } from "./record-documents";
+import { takeUploadedFile } from "./upload-intake";
 
 /**
  * Member documents (increment 5a; 02 §7, questions 10 and 16). The bytes are
@@ -307,30 +308,8 @@ export async function finishDocumentUpload(actor: Actor, input: unknown) {
     return u;
   });
   const store = documentStore();
-  const discardIncoming = () => store.remove(upload.incomingKey).catch(() => {});
-
-  let bytes: Uint8Array | null;
-  try {
-    bytes = await store.read(upload.incomingKey, upload.sizeBytes);
-  } catch (err) {
-    if (err instanceof ObjectTooLargeError) {
-      await discardIncoming();
-      fail("UPLOAD_SIZE_MISMATCH");
-    }
-    throw err;
-  }
-  if (!bytes) fail("UPLOAD_MISSING");
-  if (bytes.byteLength !== upload.sizeBytes) {
-    await discardIncoming();
-    fail("UPLOAD_SIZE_MISMATCH");
-  }
-  const realType = sniffDocumentType(bytes);
-  if (!realType || realType !== upload.mimeType) {
-    await discardIncoming();
-    fail(realType ? "FILE_CONTENT_MISMATCH" : "FILE_TYPE_NOT_ALLOWED");
-  }
-  const sha256 = sha256Hex(bytes);
-  const storageKey = `members/${memberId}/${randomUUID()}.${DOCUMENT_TYPES[realType]}`;
+  const { bytes, type: realType, extension, sha256, discard: discardIncoming } = await takeUploadedFile(upload);
+  const storageKey = `members/${memberId}/${randomUUID()}.${extension}`;
 
   const duplicate = await read((db) =>
     db.memberDocument.findFirst({ where: { memberId, sha256, purgedAt: null }, select: { id: true } }),

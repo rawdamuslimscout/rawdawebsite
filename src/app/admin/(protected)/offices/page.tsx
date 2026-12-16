@@ -100,7 +100,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
                     success="حُفظت الصلاحيات، وتسري فورًا على من يتولّى هذه المهمّة هنا."
                     reset={false}
                   >
-                    <fieldset className="mb-5">
+                    <fieldset>
                       <legend className="sr-only">{`صلاحيات «${p.title}»`}</legend>
                       <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
                         {p.options.map((o) => {

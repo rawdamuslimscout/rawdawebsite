@@ -314,6 +314,14 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     ],
   },
   {
+    label: "أمانة السرّ",
+    permissions: [
+      { key: "letters.read", label: "الاطّلاع على الصادر والوارد في مستواه" },
+      { key: "letters.oversee", label: "الاطّلاع على الصادر والوارد في المستويات التي تحته أيضًا" },
+      { key: "letters.manage", label: "تسجيل الصادر والوارد في مستواه" },
+    ],
+  },
+  {
     label: "الأنشطة والشارات",
     permissions: [
       { key: "activities.manage", label: "إدارة الأنشطة" },

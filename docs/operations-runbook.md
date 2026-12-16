@@ -2313,6 +2313,78 @@ Checked before merging, 2026-12-16:
   every function has; in the health form's list, the blood type «A+» was shown as «+A»
   (it was so since 4a).
 
+**Done on production, 2026-12-16**, with the user's approval:
+- backup `../rawda-backups/2026-12-16-before-health-edits-apply` (107 tables); the precheck
+  as expected; the migration applied at 19:01 UTC; the checks as expected, no drift;
+- compared with the backup: `AuditLog` 472 → 473, `RolePermission` 142 → 143, one
+  description in `Role`, `_prisma_migrations` +1; every other table identical;
+- merged (8f97862) and pushed at 19:02 UTC; deployed by 19:06 UTC (build
+  `b5s_10c-cx7MZ_r5SLj-1`);
+- signed out: the system's pages go to the sign-in page, `www…/admin/health-edits` goes to
+  `mis…`, the public pages answer. The signed-in check of step 6 is the troop secretary's:
+  their access, waiting when 12a was applied, has been confirmed since.
+
+### Applying increment 12b1: the letters
+
+One migration, `20261216200000_letters` (06 D118). It only adds:
+- three tables (`Letter`, `RegisterFile`, `RegisterUpload`), empty, two enums, three triggers;
+- `letters.read`, `letters.oversee` and `letters.manage` for 13 of the offices' roles (19 role
+  permissions), and 12 of those roles' descriptions where they still read as shipped;
+- 13 `audit_d118_` entries.
+
+The running release keeps working after the migration (it ignores permissions it doesn't
+know). Apply the migration first, then merge. No setting, variable or R2 change: the
+letters' files go to the private bucket with the same token, address rules and lifecycle.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-letters-apply`.
+2. Read-only precheck (`checks-12b1.cjs precheck`, counts and keys only). Expect: 38
+   applied, the last one `20261216120000_health_change_requests`, none unfinished; none of
+   the three tables; 143 role permissions; the 12 descriptions as shipped; 109 tables with
+   RLS; 132 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12b1.cjs verify`): no drift; 162 role permissions, each of the three with its
+   roles; no letter; 112 tables with RLS; 135 `rf_*` triggers; the other tables' contents
+   identical to the snapshot.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/letters` goes to the sign-in page. Signed in as the
+   troop secretary: «الصادر والوارد» in the menu, the troop's register and each unit's. The
+   first letter asks where the paper register stopped: give it the real next number.
+
+Rollback (rehearsed), in one transaction: `rollback-letters.sql`, kept with the snapshot in
+`../rawda-backups/2026-12-16-before-letters`. It takes back the permissions (and what
+leaders set for them), the descriptions, and drops the three tables: **the registers are
+lost** (the letters' files stay in the private bucket; the audit log keeps who and when).
+Once the troop records letters, fix forward instead. Then promote the previous deployment on
+Vercel at once: the 12b1 code doesn't run without the migration.
+
+**Rehearsal, 2026-12-16.** On a local copy: production's 38 migrations applied, then a
+read-only snapshot of production taken that day (`../rawda-backups/2026-12-16-before-letters`)
+loaded into it:
+- the precheck and the verify scripts passed; no drift; the tables changed only as expected
+  (`AuditLog` +13, `RolePermission` 143 → 162, 12 descriptions in `Role`);
+- the rollback gave back the schema identical and every table identical apart from
+  `AuditLog`; re-applying gave the same result;
+- through the new code, as production's role holders, with a made-up unit secretary and files
+  in memory: the troop secretary reads every register and keeps the troop's; the unit
+  secretary theirs alone; a letter going on from the paper's number, with its file, sent to
+  the troop, recorded there with a decision, then cancelled by the unit; each refused in the
+  other's register; no letter's text in the audit log;
+- rolled back once more after that use: the schema identical again.
+The copy was deleted afterwards.
+
+Checked before merging, 2026-12-16:
+- 227 unit tests (5 new) and 257 integration tests (21 new in `letters.int.ts`: the numbers,
+  eight letters at the same moment, the paper's first number, each role in each register, a
+  letter inside the troop from sending to cancelling on both sides, answers, files, the
+  database's own refusals). Typecheck, lint, the production build.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as seven
+  people and signed out (104 checks): letters recorded with their files, one refused; a
+  letter from a unit to the troop and from a patrol to its unit, on both sides; the leader's
+  reading without a button; the pages closed to others; the printed register; pages at a
+  computer's and a phone's width.
+- Found and fixed while testing: in every form of the system the fields were set with no
+  space between them (the shared form's spacing never applied, since increment 3).
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

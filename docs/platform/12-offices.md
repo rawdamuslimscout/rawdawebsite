@@ -2,7 +2,8 @@
 
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
 increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
-secretaries' health edits, is built (2026-12-16, D117, §17).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is built
+(2026-12-16, D118, §18).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -13,7 +14,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [10 Permissions](#10-permissions) · [11 Screens](#11-screens) · [12 Privacy, security and audit](#12-privacy-security-and-audit) ·
 [13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes) ·
 [16 As built: 12a](#16-as-built-12a-structure-and-access) ·
-[17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits)
+[17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits) ·
+[18 As built: 12b1](#18-as-built-12b1-the-letters)
 
 ---
 
@@ -297,7 +299,7 @@ New permissions, each granted at a scope like the others (04 §3):
 | `offices.manage` (12a) | choosing what the offices of a level may do (§4) |
 | `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
 | `members.health.propose` 🔒 (12a2) | proposing changes to a member's health data, while the troop secretary's setting allows it (§17) |
-| `letters.read`, `letters.manage` (12b) | the level's letters: reading; recording, numbering, files, cancelling |
+| `letters.read`, `letters.oversee`, `letters.manage` (12b1) | letters: reading one's own level's; reading that one's and every level's below; recording, files, decisions and cancelling in one's own level's (§18) |
 | `meetings.read`, `meetings.manage`, `meetings.approve` (12b) | minutes: reading; writing and following up; the leader's approval |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
 | `equipment.read`, `equipment.manage` (12d) | the store and its loans |
@@ -306,9 +308,9 @@ The options a leader may turn on or off (§4):
 
 | Level | Options |
 |---|---|
-| Troop | members' general, personal and restricted data; former members; reports and their downloads; join applications (reading); courses and studies; activities; attendance; the website's content |
-| Unit | members' general and personal data; reports; activities; attendance; placing members in the unit's groups |
-| Group | members' general and personal data; activities; attendance |
+| Troop | members' general, personal and restricted data; former members; reports and their downloads; join applications (reading); courses and studies; activities; attendance; letters (since 12b1: reading the troop's, every level's, keeping the troop's); the website's content |
+| Unit | members' general and personal data; reports; activities; attendance; placing members in the unit's groups; its letters (since 12b1: reading, keeping) |
+| Group | members' general and personal data; activities; attendance; its letters (since 12b1: reading, keeping) |
 
 Roles, one per office (names by stage on screen):
 
@@ -369,8 +371,8 @@ amounts as `numeric(14,2)` with a currency:
 |---|---|
 | Access (12a) | `Position.roleId` and `Position.office`; `RoleAssignment.officialAssignmentId` (one live grant per appointment); `OfficeOption` (the leaders' options); `Role.retiredAt`; `StageDefinition.groupOffices`; triggers: a grant must match its appointment, and ends with it. The waiting grants are computed: the current appointments of members with an account that have no live grant |
 | Health edits (12a2) | `HealthChangeRequest` (the questions, the proposed answers while it waits, who and when), and the setting (`HealthSettings`, one row) |
-| Letters (12b) | `Letter` (level, direction, serial, year and number, subject, counterpart, internal twin, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
-| Minutes (12b) | `Council`, `Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up) |
+| Letters (12b1) | `Letter` (level, direction, serial, year and number, subject, the other side, the level it is sent to, the letter it was sent as, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
+| Minutes (12b2) | `Council`, `Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up) |
 | Treasury (12c) | `Fund`, `FundEntry`, `DuesPlan`, `DuesPayment`, `DuesExemption`, `FundAudit` |
 | Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
 
@@ -386,8 +388,8 @@ approved before the next, in this order (question 20):
    troop secretary writing health data.
    **12a2: the units' secretaries' health edits**: the troop secretary's setting, and the
    approval of each edit.
-2. **12b: the secretariat.** Letters with their files, internal letters, meetings and
-   minutes, following up.
+2. **12b: the secretariat**, in two parts: **12b1**, letters with their files, letters inside
+   the troop (built, §18); **12b2**, meetings and minutes, following up.
 3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
    report, the year's statement, the audit.
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
@@ -499,3 +501,58 @@ has `health.settings.update`, `member.health.propose`, `.withdraw`, `.approve` a
 
 **The groups' secretaries** read their group's health data as before and propose nothing:
 the question was about the units. Giving it to them later is one line in their role.
+
+## 18. As built: 12b1, the letters
+
+Migration `20261216200000_letters`; code in `src/modules/registry/letter-rules.ts` (names and
+small rules), `letters.ts` (who may, and every change), `letter-files.ts`, `letter-screens.ts`;
+the pages «الصادر والوارد» (`/admin/letters`). The rules chosen while building are in D118.
+
+**The pages**
+
+| Page | Who | What |
+|---|---|---|
+| «الصادر والوارد» | whoever reads a register | the registers they read, with this year's letters and what waits in each; with one register, it opens at once |
+| a register | its readers | الوارد or الصادر by year, a search, what arrived from inside the troop and waits for a number; printed as the book's table (pages 30–31), in order |
+| «تسجيل كتاب» | who keeps it | the letter, and its files in the same step. If a file fails, the letter is saved and says so |
+| a letter | its readers | what the register says, the decision, the files, the letter it answers and its answers; for who keeps it: edit, decide, add or withdraw a file, cancel, record the answer |
+
+A register is also linked from its unit's page. The home page has two cards: «كتب تنتظر
+التسجيل في الوارد» for who keeps a register, «كتب واردة تنتظر القرار» for them and for the
+level's leader.
+
+**A letter inside the troop, step by step**
+
+| What happens | At the sender | At the receiver |
+|---|---|---|
+| The sender's secretary records it, to «الفوج», a unit or a group | «15/2026 ص», «لم يُسجَّل في واردهم بعد»; still theirs to correct | it waits above the register, with its files |
+| The receiver's secretary records it | their number, date and decision; its subject, date and files are fixed | «3/2026 و», with the sender's subject, number and files |
+| The receiver's secretary cancels their entry | waits again | the entry struck through, its number kept; the letter waits again |
+| The sender's secretary cancels it | struck through, with the reason | before it was recorded: it no longer waits. After: the entry stays and shows the cancelling and its reason |
+| The receiver answers («تسجيل ردّنا عليه») | the answer, once recorded, is linked to their letter | the answer is linked to the letter received |
+
+**Held by the database, whatever the code does:**
+- the numbers, one after the other under a lock per register and direction; the first letter's
+  own numbers, and no others, from the request;
+- a letter's register, direction, year and addressee inside the troop never change; a
+  cancelled one changes in nothing; nothing is deleted;
+- a letter is received once, only by the level it was sent to, with the sender's subject, not
+  before it was sent; what was sent is then fixed;
+- an answer and its letter are of the same register and of opposite directions;
+- no letter dated in the future, none in an archived group;
+- at most ten files in a letter, each once, none added to a cancelled letter.
+
+**Files** follow member documents (02 §7, D71–D72): the private bucket, under
+`letters/<letter>/<uuid>.<ext>`; a 5-minute address for the exact type and size; the first
+bytes checked; opened through a 60-second link. The same code takes both in
+(`upload-intake.ts`). The readers of the letter open them and, for a letter inside the troop,
+the receiver's readers too: from the moment it waits there. A register's «new letter» page and
+its letters' pages may send files to R2 (the page's security policy), as the member's
+documents page does; the lists may not. They are opened by a full page load for that reason.
+
+**What the log says**: `letter.create`, `.receive`, `.update`, `.decide`, `.cancel`,
+`letter.file.upload`, `.open`, `.withdraw`, with the register, the number and the names of the
+fields changed; never a subject, a name, a note or a reason.
+
+**To confirm with the troop**: should a unit's leader and secretary also read their groups'
+letters? As approved, they don't; giving it is one permission (`letters.oversee`) in their role.

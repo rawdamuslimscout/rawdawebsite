@@ -7,12 +7,9 @@ import { useToast } from "../ToastProvider";
 import { DOCUMENT_CATEGORY_LABELS, DOCUMENT_CLASS_LABELS } from "@/modules/registry/labels";
 import {
   CATEGORY_FLOOR,
-  DOCUMENT_TYPES,
-  MAX_DOCUMENT_BYTES,
   RECORD_KIND_LABEL,
   classRank,
   classesOf,
-  isDocumentMimeType,
   parseRecordRef,
   type DocumentCategoryKey,
   type DocumentClass,
@@ -20,13 +17,8 @@ import {
 } from "@/modules/registry/document-rules";
 import type { ActionResult } from "./types";
 import { buttonClass } from "./buttons";
+import { sendFile, UPLOAD_ACCEPT } from "./put-file";
 import { inputClass } from "./ui";
-
-const NETWORK = "تعذّر الاتصال بالخادم. تحقّق من الإنترنت ثم أعد المحاولة.";
-// Also what a browser shows when the page's security policy blocked the upload
-// (a page reached without reloading, e.g. right after signing in): a reload fixes it.
-const STORAGE = "تعذّر إرسال الملف إلى التخزين. أعد تحميل الصفحة ثم حاول مجددًا، وإن تكرّر ذلك فتحقّق من الاتصال.";
-const ACCEPT = [...Object.keys(DOCUMENT_TYPES), ".pdf", ".jpg", ".jpeg", ".png", ".webp"].join(",");
 
 export type StartUpload = (input: {
   category: string;
@@ -47,22 +39,6 @@ export type UploadField = { key: string; label: string; section: string; categor
 /** A record of the member the reader may add a document to (increment 5c), with the category proposed for it. */
 export type UploadRecord = { ref: string; kind: RecordKind; label: string; ended: boolean; defaultCategory: DocumentCategoryKey };
 export type FinishUpload = (uploadId: string) => Promise<ActionResult<{ documentId: string }>>;
-
-/** Sends the file straight to storage with the signed URL (XHR, for the progress bar). */
-function putFile(url: string, headers: Record<string, string>, file: File, onProgress: (ratio: number) => void): Promise<boolean> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => resolve(false);
-    xhr.onabort = () => resolve(false);
-    xhr.send(file);
-  });
-}
 
 /**
  * Uploading a document in three steps: the server authorizes the upload and
@@ -141,8 +117,6 @@ export function DocumentUploadForm({
   async function submit(form: FormData) {
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return showError("اختر ملفًا.");
-    if (!isDocumentMimeType(file.type)) return showError("يُقبل ملف PDF أو صورة JPEG أو PNG أو WebP فقط.");
-    if (file.size > MAX_DOCUMENT_BYTES) return showError("حجم الملف يتجاوز 10 ميغابايت.");
     const text = (name: string) => {
       const v = form.get(name);
       return typeof v === "string" ? v : "";
@@ -150,35 +124,26 @@ export function DocumentUploadForm({
     setBusy(true);
     setProgress(null);
     try {
-      let started: Awaited<ReturnType<StartUpload>>;
-      try {
-        started = await start({
-          category,
-          sensitivity: chosenClass,
-          title: text("title"),
-          issuedOn: text("issuedOn"),
-          expiresOn: text("expiresOn"),
-          replacesId: replaces?.id ?? null,
-          fieldKey: field?.key ?? null,
-          record: record ? parseRecordRef(record.ref) : null,
-          fileName: file.name,
-          mimeType: file.type,
-          sizeBytes: file.size,
-        });
-      } catch {
-        return showError(NETWORK);
-      }
-      if (!started.ok) return showError(started.error);
-      setProgress(0);
-      const sent = await putFile(started.data.url, started.data.headers, file, setProgress);
-      if (!sent) return showError(STORAGE);
-      let finished: Awaited<ReturnType<FinishUpload>>;
-      try {
-        finished = await finish(started.data.uploadId);
-      } catch {
-        return showError(NETWORK);
-      }
-      if (!finished.ok) return showError(finished.error);
+      const refused = await sendFile(
+        file,
+        () =>
+          start({
+            category,
+            sensitivity: chosenClass,
+            title: text("title"),
+            issuedOn: text("issuedOn"),
+            expiresOn: text("expiresOn"),
+            replacesId: replaces?.id ?? null,
+            fieldKey: field?.key ?? null,
+            record: record ? parseRecordRef(record.ref) : null,
+            fileName: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+          }),
+        finish,
+        setProgress,
+      );
+      if (refused) return showError(refused);
       showSuccess(replaces ? "رُفعت النسخة الجديدة، وهي بانتظار التحقّق." : "رُفعت الوثيقة، وهي بانتظار التحقّق.");
       formRef.current?.reset();
       router.refresh();
@@ -191,7 +156,7 @@ export function DocumentUploadForm({
   return (
     <form
       ref={formRef}
-      className="space-y-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) void submit(new FormData(e.currentTarget));
@@ -288,7 +253,7 @@ export function DocumentUploadForm({
           </label>
           <label className="block text-sm sm:col-span-2">
             <span className="mb-1 block font-semibold text-gray-800">الملف</span>
-            <input type="file" name="file" accept={ACCEPT} required className="block w-full text-sm" />
+            <input type="file" name="file" accept={UPLOAD_ACCEPT} required className="block w-full text-sm" />
             <span className="mt-1 block text-xs text-gray-500">PDF أو JPEG أو PNG أو WebP، حتى 10 ميغابايت.</span>
           </label>
         </div>

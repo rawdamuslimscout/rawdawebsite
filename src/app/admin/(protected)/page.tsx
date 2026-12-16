@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countHealthEdits, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countHealthEdits, countLetters, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
@@ -58,6 +58,7 @@ export default async function AdminHome() {
     load(() => countNewJoinApplications(actor)),
     load(() => countWaitingOfficeAccess(actor)),
     load(() => countHealthEdits(actor)),
+    load(() => countLetters(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -90,6 +91,22 @@ export default async function AdminHome() {
       description: "اقترحتها أنت، ولم يُقترح بعدها تعديل آخر. السبب في الملفّ الصحي للعضو",
       count: healthEdits.refused,
     },
+    // Letters from other levels to number, and those waiting for a decision (increment 12b1).
+    !!letters?.toRecord && {
+      href: "/admin/letters",
+      icon: Mail,
+      title: "كتب تنتظر التسجيل في الوارد",
+      description: "أرسلتها إليك جهات أخرى في الفوج، ولم تأخذ رقم وارد بعد",
+      count: letters.toRecord,
+    },
+    !!letters?.toDecide && {
+      href: "/admin/letters",
+      icon: Mail,
+      title: "كتب واردة تنتظر القرار",
+      description: "لم يُسجَّل لها قرار بعد: موافقة أو رفض أو للعلم",
+      count: letters.toDecide,
+    },
+    can.letters && { href: "/admin/letters", icon: Mail, title: "الصادر والوارد", description: "سجلّ الكتب المرسَلة والمستلَمة وملفّاتها" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {
