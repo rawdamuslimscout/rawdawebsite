@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countHealthEdits, countLetters, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
@@ -59,6 +59,7 @@ export default async function AdminHome() {
     load(() => countWaitingOfficeAccess(actor)),
     load(() => countHealthEdits(actor)),
     load(() => countLetters(actor)),
+    load(() => countMeetings(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -107,6 +108,29 @@ export default async function AdminHome() {
       count: letters.toDecide,
     },
     can.letters && { href: "/admin/letters", icon: Mail, title: "الصادر والوارد", description: "سجلّ الكتب المرسَلة والمستلَمة وملفّاتها" },
+    // Minutes waiting for the leader, sent back to the secretary, and what they left to do (increment 12b2).
+    !!meetings?.toApprove && {
+      href: "/admin/meetings",
+      icon: NotebookPen,
+      title: "محاضر تنتظر اعتمادك",
+      description: "أقفلها أمين السرّ. اقرأها ثمّ اعتمدها، أو أعِدها للتصحيح",
+      count: meetings.toApprove,
+    },
+    !!meetings?.returned && {
+      href: "/admin/meetings",
+      icon: NotebookPen,
+      title: "محاضر أُعيدت إليك",
+      description: "أعادها القائد للتصحيح، وكتب السبب في المحضر",
+      count: meetings.returned,
+    },
+    !!meetings?.late && {
+      href: "/admin/meetings",
+      icon: NotebookPen,
+      title: "تكليفات ومقرّرات متأخّرة",
+      description: "مضى موعدها ولم يُسجَّل تنفيذها. تجدها في «المتابعة»",
+      count: meetings.late,
+    },
+    can.meetings && { href: "/admin/meetings", icon: NotebookPen, title: "محاضر الجلسات", description: "الدعوات إلى الجلسات، ومحاضرها، ومتابعة مقرّراتها وتكليفاتها" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {

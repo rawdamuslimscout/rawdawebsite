@@ -5,51 +5,22 @@ import { beirutToday } from "@/lib/beirut-day";
 import { actorGrants, type Actor } from "./access";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
-import { LETTER_DIRECTIONS, letterNumber, letterPlaceKey, type LetterDirectionKey } from "./letter-rules";
-import {
-  groupPlace,
-  keepsLetters,
-  leadsLetters,
-  loadLetterPlace,
-  placeColumns,
-  readsLetters,
-  TROOP_PLACE,
-  unitPlace,
-  waitingAt,
-  type LetterPlace,
-} from "./letters";
+import { LETTER_DIRECTIONS, letterNumber, type LetterDirectionKey } from "./letter-rules";
+import { keepsLetters, leadsLetters, readsLetters, waitingAt } from "./letters";
+import { allUnitPlaces, loadRegisterPlace, ownPlaces, placeColumns, readablePlaces, TROOP_PLACE, type PlaceIds, type RegisterPlace } from "./register-places";
+import { registerPlaceKey } from "./register-rules";
 
 /** What the letters' pages read (increment 12b1). Who may: letters.ts. */
 
 // ================================================================== places
 
-/** Every level of the troop, in the order of the lists: the troop, the units, their groups. */
-async function allPlaces(db: Tx) {
-  const units = await db.orgNode.findMany({
-    where: { kind: "unit" },
-    orderBy: [{ order: "asc" }, { title: "asc" }],
-    select: {
-      id: true,
-      title: true,
-      stage: { select: { registryStage: { select: { groupTermAr: true, groupOffices: true, isActive: true } } } },
-      scoutGroups: { orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } },
-    },
-  });
-  return units.map((u) => {
-    const stage = u.stage?.registryStage?.isActive ? u.stage.registryStage : null;
-    return { unit: unitPlace(u), groups: u.scoutGroups.map((g) => ({ ...groupPlace(g, { id: u.id, title: u.title, stage }), name: g.name })) };
-  });
-}
-
 /** The registers the reader reads. One that takes no letters (an archived group's) only if it has some. */
-async function readablePlaces(db: Tx, grants: Grants): Promise<LetterPlace[]> {
-  const places = [TROOP_PLACE, ...(await allPlaces(db)).flatMap((u) => [u.unit, ...u.groups])].filter((p) => readsLetters(grants, p));
-  const closed = places.filter((p) => !p.open).map((p) => p.groupId!);
-  const kept = closed.length
-    ? new Set((await db.letter.findMany({ where: { groupId: { in: closed } }, distinct: ["groupId"], select: { groupId: true } })).map((l) => l.groupId))
-    : new Set<string | null>();
-  return places.filter((p) => p.open || kept.has(p.groupId));
-}
+const readableRegisters = (db: Tx, grants: Grants) =>
+  readablePlaces(
+    db,
+    (p) => readsLetters(grants, p),
+    async (groupIds) => (await db.letter.findMany({ where: { groupId: { in: groupIds } }, distinct: ["groupId"], select: { groupId: true } })).map((l) => l.groupId),
+  );
 
 const LETTER_PERMISSIONS = ["letters.read", "letters.oversee", "letters.manage"] as const;
 
@@ -57,26 +28,7 @@ const LETTER_PERMISSIONS = ["letters.read", "letters.oversee", "letters.manage"]
 export async function seesLetters(db: Tx, grants: Grants): Promise<boolean> {
   const own = grants.grants.filter((g) => LETTER_PERMISSIONS.some((p) => roleGrants(g, p)));
   if (own.some((g) => g.scope.type !== "GROUP")) return true;
-  return own.length > 0 && (await readablePlaces(db, grants)).length > 0;
-}
-
-/** The places of the reader's own grants for which `holds` is true. */
-async function ownPlaces(db: Tx, grants: Grants, holds: (p: { level: LetterPlace["level"]; unitId: string | null; groupId: string | null }) => boolean) {
-  const groupIds = grants.grants.flatMap((g) => (g.scope.type === "GROUP" ? [g.scope.groupId] : []));
-  const groups = groupIds.length ? await db.scoutGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, unitId: true } }) : [];
-  const places = new Map<string, { level: LetterPlace["level"]; unitId: string | null; groupId: string | null }>();
-  for (const { scope } of grants.grants) {
-    const group = scope.type === "GROUP" ? groups.find((g) => g.id === scope.groupId) : null;
-    if (scope.type === "GROUP" && !group) continue;
-    const place =
-      scope.type === "ORGANIZATION"
-        ? placeColumns(TROOP_PLACE)
-        : scope.type === "UNIT"
-          ? { level: "UNIT" as const, unitId: scope.unitId, groupId: null }
-          : { level: "GROUP" as const, unitId: group!.unitId, groupId: group!.id };
-    if (holds(place)) places.set(letterPlaceKey(place), place);
-  }
-  return [...places.values()];
+  return own.length > 0 && (await readableRegisters(db, grants)).length > 0;
 }
 
 const undecided = { direction: "INCOMING", cancelledAt: null, decision: null } as const satisfies Prisma.LetterWhereInput;
@@ -104,7 +56,7 @@ export async function countLetters(actor: Actor): Promise<{ toRecord: number; to
 export async function getLettersScreen(actor: Actor) {
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
-    const places = await readablePlaces(db, grants);
+    const places = await readableRegisters(db, grants);
     if (!places.length) fail("FORBIDDEN");
     const year = beirutToday().getUTCFullYear();
     const here = { OR: places.map(placeColumns) };
@@ -118,7 +70,7 @@ export async function getLettersScreen(actor: Actor) {
       year,
       places: places.map((p) => {
         const count = (direction: LetterDirectionKey) =>
-          recorded.find((r) => r.direction === direction && letterPlaceKey(r) === p.key)?._count._all ?? 0;
+          recorded.find((r) => r.direction === direction && registerPlaceKey(r) === p.key)?._count._all ?? 0;
         return {
           key: p.key,
           level: p.level,
@@ -127,8 +79,8 @@ export async function getLettersScreen(actor: Actor) {
           keeps: keepsLetters(grants, p),
           outgoing: count("OUTGOING"),
           incoming: count("INCOMING"),
-          toRecord: waiting.find((w) => letterPlaceKey({ unitId: w.toUnitId, groupId: w.toGroupId }) === p.key)?._count._all ?? 0,
-          toDecide: open.find((o) => letterPlaceKey(o) === p.key)?._count._all ?? 0,
+          toRecord: waiting.find((w) => registerPlaceKey({ unitId: w.toUnitId, groupId: w.toGroupId }) === p.key)?._count._all ?? 0,
+          toDecide: open.find((o) => registerPlaceKey(o) === p.key)?._count._all ?? 0,
         };
       }),
     };
@@ -162,7 +114,7 @@ export async function getLetterRegister(actor: Actor, input: { place: string; di
   const wanted = parseInput(registerInput, { direction: "INCOMING", year: null, q: "", ...input });
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
-    const place = await loadLetterPlace(db, wanted.place);
+    const place = await loadRegisterPlace(db, wanted.place);
     if (!readsLetters(grants, place)) fail("FORBIDDEN");
     const here = placeColumns(place);
     const thisYear = beirutToday().getUTCFullYear();
@@ -200,7 +152,7 @@ export async function getLetterRegister(actor: Actor, input: { place: string; di
       place: { key: place.key, title: place.title, level: place.level, open: place.open },
       keeps: keepsLetters(grants, place),
       /** The reader's only register: no list of registers to go back to. */
-      alone: (await readablePlaces(db, grants)).length === 1,
+      alone: (await readableRegisters(db, grants)).length === 1,
       direction: wanted.direction,
       year,
       years,
@@ -222,7 +174,7 @@ export async function getLetterRegister(actor: Actor, input: { place: string; di
 }
 
 /** The letters from other levels that wait for a number here. */
-async function waitingLetters(db: Tx, place: LetterPlace) {
+async function waitingLetters(db: Tx, place: RegisterPlace) {
   const rows = await db.letter.findMany({
     where: waitingAt(place),
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
@@ -230,13 +182,13 @@ async function waitingLetters(db: Tx, place: LetterPlace) {
     select: { ...NUMBERS, date: true, subject: true, unitId: true, groupId: true, _count: { select: { files: LIVE_FILES } } },
   });
   const titles = new Map<string, string>();
-  for (const key of new Set(rows.map(letterPlaceKey))) titles.set(key, (await loadLetterPlace(db, key)).title);
+  for (const key of new Set(rows.map(registerPlaceKey))) titles.set(key, (await loadRegisterPlace(db, key)).title);
   return rows.map((l) => ({
     id: l.id,
     number: letterNumber(l),
     date: l.date,
     subject: l.subject,
-    from: titles.get(letterPlaceKey(l))!,
+    from: titles.get(registerPlaceKey(l))!,
     files: l._count.files,
   }));
 }
@@ -254,7 +206,7 @@ const fileSelect = {
 } as const satisfies Prisma.RegisterFileSelect;
 
 /** The letters of the other direction a letter may answer: the latest not cancelled, and the one it answers now. */
-async function replyOptions(db: Tx, place: { level: LetterPlace["level"]; unitId: string | null; groupId: string | null }, direction: LetterDirectionKey, current: string | null = null) {
+async function replyOptions(db: Tx, place: PlaceIds, direction: LetterDirectionKey, current: string | null = null) {
   const select = { ...NUMBERS, subject: true, party: true } as const;
   const other = direction === "OUTGOING" ? "INCOMING" : "OUTGOING";
   const rows = await db.letter.findMany({
@@ -284,9 +236,9 @@ export async function getLetterForm(actor: Actor, input: { place: string; direct
   const wanted = parseInput(formInput, { replyTo: null, source: null, direction: "INCOMING", ...input });
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
-    const place = await loadLetterPlace(db, wanted.place);
+    const place = await loadRegisterPlace(db, wanted.place);
     if (!keepsLetters(grants, place)) fail("FORBIDDEN");
-    if (!place.open) fail("LETTER_REGISTER_NOT_FOUND");
+    if (!place.open) fail("REGISTER_NOT_FOUND");
     const head = { place: { key: place.key, title: place.title }, today: beirutToday() };
 
     if (wanted.source) {
@@ -304,7 +256,7 @@ export async function getLetterForm(actor: Actor, input: { place: string; direct
           number: letterNumber(source),
           date: source.date,
           subject: source.subject,
-          from: (await loadLetterPlace(db, letterPlaceKey(source))).title,
+          from: (await loadRegisterPlace(db, registerPlaceKey(source))).title,
           files: source.files,
         },
         replies: [],
@@ -331,7 +283,7 @@ export async function getLetterForm(actor: Actor, input: { place: string; direct
       /** Opened from the letter it answers: to whoever sent that one. */
       reply: answered && {
         id: answered.id,
-        to: direction === "OUTGOING" && answered.source ? letterPlaceKey(answered.source) : null,
+        to: direction === "OUTGOING" && answered.source ? registerPlaceKey(answered.source) : null,
         party: answered.source ? "" : answered.party,
       },
       targets: direction === "OUTGOING" ? await letterTargets(db, place) : null,
@@ -340,9 +292,9 @@ export async function getLetterForm(actor: Actor, input: { place: string; direct
 }
 
 /** The levels a letter may be sent to: every one with a register, but itself. */
-async function letterTargets(db: Tx, place: LetterPlace) {
-  const units = await allPlaces(db);
-  const takes = (p: LetterPlace) => p.open && p.key !== place.key;
+async function letterTargets(db: Tx, place: RegisterPlace) {
+  const units = await allUnitPlaces(db);
+  const takes = (p: RegisterPlace) => p.open && p.key !== place.key;
   return {
     troop: takes(TROOP_PLACE),
     units: units.filter((u) => takes(u.unit)).map((u) => ({ key: u.unit.key, title: u.unit.title })),
@@ -359,7 +311,7 @@ export async function getLetter(actor: Actor, placeKey: string, letterId: string
   const id = parseInput(idSchema, letterId);
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
-    const place = await loadLetterPlace(db, parseInput(z.string().trim().max(80), placeKey));
+    const place = await loadRegisterPlace(db, parseInput(z.string().trim().max(80), placeKey));
     if (!readsLetters(grants, place)) fail("FORBIDDEN");
     const files = { orderBy: { uploadedAt: "asc" }, select: { ...fileSelect, uploadedById: true, withdrawnById: true } } as const;
     const row = await db.letter.findFirst({
@@ -431,7 +383,7 @@ export async function getLetter(actor: Actor, placeKey: string, letterId: string
         cancelReason: source.cancelReason,
         files: source.files.filter((f) => !f.withdrawnAt).map(({ uploadedById: _u, withdrawnById: _w, ...f }) => f),
         withdrawnFiles: source.files.filter((f) => f.withdrawnAt).length,
-        href: readsLetters(grants, from!) ? `/admin/letters/${letterPlaceKey(from!)}/${source.id}` : null,
+        href: readsLetters(grants, from!) ? `/admin/letters/${registerPlaceKey(from!)}/${source.id}` : null,
       },
       /** OUTGOING inside the troop: how the receiver recorded it, or null while it waits there. */
       sentInside: !!to,
@@ -439,7 +391,7 @@ export async function getLetter(actor: Actor, placeKey: string, letterId: string
         number: letterNumber(received),
         date: received.date,
         decision: received.decision,
-        href: readsLetters(grants, to!) ? `/admin/letters/${letterPlaceKey(to!)}/${received.id}` : null,
+        href: readsLetters(grants, to!) ? `/admin/letters/${registerPlaceKey(to!)}/${received.id}` : null,
       },
       replyTo: replyTo && line(replyTo),
       replies: replies.map(line),

@@ -6,9 +6,10 @@ import { LETTER_DECISION_LABELS, letterNumber } from "@/modules/registry/letter-
 import { buttonClass } from "../../_registry/buttons";
 import { load } from "../../_registry/load";
 import { Text } from "../../_registry/ltr-text";
+import { Day, filesLabel } from "../../_registry/register-parts";
 import { Badge, Empty, inputClass, PageHeader, Section } from "../../_registry/ui";
 import PrintButton from "../../reports/PrintButton";
-import { Day, DecisionBadge, LetterNo } from "../parts";
+import { DecisionBadge, LetterNo } from "../parts";
 
 export const dynamic = "force-dynamic";
 
@@ -156,8 +157,6 @@ export default async function RegisterPage({
     </div>
   );
 }
-
-const filesLabel = (n: number) => (n === 1 ? "ملفّ" : n === 2 ? "ملفّان" : n <= 10 ? `${n} ملفّات` : `${n} ملفًّا`);
 
 function LetterRow({ line: l, href }: { line: Line; href: string }) {
   const incoming = l.direction === "INCOMING";

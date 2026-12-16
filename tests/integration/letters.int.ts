@@ -248,7 +248,7 @@ test("each register is read by its own level, and every one by the troop leader,
   await rejectsWith(getLetter(secB, A, a.id), "FORBIDDEN");
   await rejectsWith(getLetter(secB, B, a.id), "LETTER_NOT_FOUND");
   await rejectsWith(getLetter(troopSec, "troop", a.id), "LETTER_NOT_FOUND");
-  for (const bad of ["unit-none", "group-none", "files", "unit-", "x"]) await rejectsWith(getLetterRegister(troopSec, { place: bad }), "LETTER_REGISTER_NOT_FOUND");
+  for (const bad of ["unit-none", "group-none", "files", "unit-", "x"]) await rejectsWith(getLetterRegister(troopSec, { place: bad }), "REGISTER_NOT_FOUND");
   // The form is for whoever keeps it.
   await rejectsWith(getLetterForm(leaderA, { place: A }), "FORBIDDEN");
   assert.ok(await getLetterForm(secA, { place: A }));
@@ -287,7 +287,7 @@ test("what a letter sent or received says, and what is refused", async () => {
     [out(A, { party: "" }), "INVALID_INPUT"],
     [out(A, { to: "troop" }), "INVALID_INPUT"], // both a name and a level
     [out(A, { to: A, party: "" }), "INVALID_INPUT"], // to itself
-    [out(A, { to: "unit-none", party: "" }), "LETTER_REGISTER_NOT_FOUND"],
+    [out(A, { to: "unit-none", party: "" }), "REGISTER_NOT_FOUND"],
     [out(A, { to: `group-${gC}`, party: "" }), "LETTER_TO_CLOSED"], // a six has no secretary to receive it
     [out(A, { subject: "  " }), "INVALID_INPUT"],
     [out(A, { decision: "APPROVED" }), "INVALID_INPUT"], // a decision is on a letter received
@@ -501,7 +501,7 @@ test("a letter's files: private, checked, opened by whoever reads the letter, ev
   assert.deepEqual((await getLetter(leaderA, A, l.id)).files.map((f) => [f.id, f.uploadedBy]), [[file.id, "le-us"]]);
 
   // Refused: the same file twice, another type, other bytes, nothing, someone else's upload, an upload used twice.
-  await rejectsWith(upload(secA, l.id, bytes), "LETTER_FILE_DUPLICATE");
+  await rejectsWith(upload(secA, l.id, bytes), "REGISTER_FILE_DUPLICATE");
   await rejectsWith(startLetterFile(secA, { letterId: l.id, fileName: "a.html", mimeType: "text/html", sizeBytes: 10 }), "FILE_TYPE_NOT_ALLOWED");
   await rejectsWith(startLetterFile(secA, { letterId: l.id, fileName: "a.pdf", mimeType: "application/pdf", sizeBytes: 11 * 1024 * 1024 }), "FILE_TOO_LARGE");
   await rejectsWith(upload(secA, l.id, pdf(), { mimeType: "image/png" }), "FILE_CONTENT_MISMATCH");
@@ -513,25 +513,25 @@ test("a letter's files: private, checked, opened by whoever reads the letter, ev
 
   // Opening: the register's readers; logged without the file's name.
   for (const actor of [secA, leaderA, keeperA, troopLeader, troopSec]) assert.match(await openLetterFile(actor, { fileId: file.id }), /inline=false/);
-  for (const actor of [secB, troopTreasurer, council, groupSec]) await rejectsWith(openLetterFile(actor, { fileId: file.id, inline: true }), "LETTER_FILE_NOT_FOUND");
+  for (const actor of [secB, troopTreasurer, council, groupSec]) await rejectsWith(openLetterFile(actor, { fileId: file.id, inline: true }), "REGISTER_FILE_NOT_FOUND");
   const log = (await audits(l.id)).filter((e) => e.action.startsWith("letter.file."));
   assert.deepEqual(log.map((e) => e.action), ["letter.file.upload", ...Array(5).fill("letter.file.open")]);
   assert.doesNotMatch(JSON.stringify(log), /سرّي|\.pdf/);
 
   // Withdrawn: it stays with the reason, for whoever keeps the register.
   await rejectsWith(withdrawLetterFile(leaderA, { fileId: file.id, reason: "x" }), "FORBIDDEN");
-  await rejectsWith(withdrawLetterFile(secB, { fileId: file.id, reason: "x" }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(withdrawLetterFile(secB, { fileId: file.id, reason: "x" }), "REGISTER_FILE_NOT_FOUND");
   await withdrawLetterFile(secA, { fileId: file.id, reason: "نسخة غير واضحة" });
-  await rejectsWith(openLetterFile(leaderA, { fileId: file.id }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(openLetterFile(leaderA, { fileId: file.id }), "REGISTER_FILE_NOT_FOUND");
   assert.ok(await openLetterFile(secA, { fileId: file.id }));
-  await rejectsWith(withdrawLetterFile(secA, { fileId: file.id, reason: "x" }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(withdrawLetterFile(secA, { fileId: file.id, reason: "x" }), "REGISTER_FILE_NOT_FOUND");
   assert.ok((await upload(secA, l.id, bytes)).fileId, "the same file may come back");
 });
 
 test("at most ten files in a letter", async () => {
   const l = await createLetter(secA, incoming(A));
   for (let i = 0; i < 10; i++) await upload(secA, l.id);
-  await rejectsWith(upload(secA, l.id), "LETTER_FILES_FULL");
+  await rejectsWith(upload(secA, l.id), "REGISTER_FILES_FULL");
   await sqlRejects(insertFile(l.id), /RF_REGISTER_FILES_FULL/);
 });
 
@@ -539,28 +539,28 @@ test("the files of a letter inside the troop: the receiver opens them, and they 
   const sent = await createLetter(secA, out(A, { to: B, party: "" }));
   const { fileId } = await upload(secA, sent.id);
   assert.ok(await openLetterFile(secB, { fileId }), "before recording it: they see what they record");
-  await rejectsWith(openLetterFile(groupSec, { fileId }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(openLetterFile(groupSec, { fileId }), "REGISTER_FILE_NOT_FOUND");
   const got = await receiveLetter(secB, { place: B, sourceId: sent.id, date: DATE });
   const theirs = await getLetter(secB, B, got.id);
   assert.deepEqual([theirs.files, theirs.source?.files.map((f) => f.id)], [[], [fileId]]);
   assert.equal((await getLetterRegister(secB, { place: B })).letters.find((l) => l.id === got.id)?.files, 1);
   await rejectsWith(withdrawLetterFile(secA, { fileId, reason: "x" }), "LETTER_RECEIVED");
-  await rejectsWith(withdrawLetterFile(secB, { fileId, reason: "x" }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(withdrawLetterFile(secB, { fileId, reason: "x" }), "REGISTER_FILE_NOT_FOUND");
   // The receiver's own file, on their own entry: the sender doesn't see it.
   const stamped = await upload(secB, got.id);
-  await rejectsWith(openLetterFile(secA, { fileId: stamped.fileId }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(openLetterFile(secA, { fileId: stamped.fileId }), "REGISTER_FILE_NOT_FOUND");
   // The sender cancels the letter, and withdraws what was sent by mistake: the receiver can't open it any more.
   await cancelLetter(secA, { letterId: sent.id, reason: "ملفّ خاطئ" });
   assert.ok(await openLetterFile(secB, { fileId }));
   await withdrawLetterFile(secA, { fileId, reason: "ملفّ خاطئ" });
-  await rejectsWith(openLetterFile(secB, { fileId }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(openLetterFile(secB, { fileId }), "REGISTER_FILE_NOT_FOUND");
   assert.equal((await getLetter(secB, B, got.id)).source?.withdrawnFiles, 1);
 
   // Cancelled before they recorded it: it never reached them.
   const never = await createLetter(secA, out(A, { to: B, party: "" }));
   const lost = await upload(secA, never.id);
   await cancelLetter(secA, { letterId: never.id, reason: "خطأ" });
-  await rejectsWith(openLetterFile(secB, { fileId: lost.fileId }), "LETTER_FILE_NOT_FOUND");
+  await rejectsWith(openLetterFile(secB, { fileId: lost.fileId }), "REGISTER_FILE_NOT_FOUND");
 });
 
 // ================================================================ the list

@@ -41,8 +41,8 @@ test("the options never include health, accounts, roles, appointments or the opt
       if (o.needs) assert.ok(permissions.includes(o.needs), `${level}: ${o.permission} needs an option of the same level`);
     }
   }
-  // Restricted data, former members, the applications and every level's letters are the troop's: never an option of a unit or a group.
-  for (const p of ["members.restricted.read", "members.former.read", "applications.read", "site.content", "letters.oversee"] as const) {
+  // Restricted data, former members, the applications and every level's letters and minutes are the troop's: never an option of a unit or a group.
+  for (const p of ["members.restricted.read", "members.former.read", "applications.read", "site.content", "letters.oversee", "meetings.oversee"] as const) {
     assert.ok(!OFFICE_OPTIONS.UNIT.some((o) => o.permission === p) && !OFFICE_OPTIONS.GROUP.some((o) => o.permission === p), p);
   }
 });
@@ -72,6 +72,9 @@ test("an option brings what it needs", () => {
   assert.deepEqual([...withNeeded(treasurer, [])], []);
   // Whoever keeps the letters reads them (increment 12b1).
   assert.deepEqual([...withNeeded(treasurer, ["letters.manage"])].sort(), ["letters.manage", "letters.read"]);
+  // And whoever writes the minutes reads them; approving them is never handed out (increment 12b2).
+  assert.deepEqual([...withNeeded(treasurer, ["meetings.manage"])].sort(), ["meetings.manage", "meetings.read"]);
+  for (const level of LEVELS) assert.ok(!OFFICE_OPTIONS[level].some((o) => o.permission === "meetings.approve"), level);
 });
 
 test("an office may do its role's permissions, with its leader's changes; unknown, foreign and health rows change nothing", () => {

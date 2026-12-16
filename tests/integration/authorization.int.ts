@@ -533,8 +533,8 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   // Everything except the protected permissions and what is the secretariat's: the scouting records
   // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
   // processing join applications (9a, D109: the troop leader keeps reading them), keeping the letters (12b1, D118: the
-  // troop leader reads every register); and the training leader's: courses.write (D115).
-  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process", "letters.manage"]);
+  // troop leader reads every register) and writing the minutes (12b2, D119: the troop leader approves their council's); and the training leader's: courses.write (D115).
+  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process", "letters.manage", "meetings.manage"]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -565,6 +565,12 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     "deputy_troop_leader",
     ...["leader", "quartermaster", "secretary", "treasurer"].flatMap((o) => ["group", "troop", "unit"].map((level) => `${level}_${o}`)),
   ].sort());
+  // The minutes (12b2, D115 questions 10 and 12, D119): written by each body's secretary, approved by its leader, read by
+  // those who sit in it, and every body's by the troop leader, the deputy and the troop's secretary.
+  assert.deepEqual(holding("meetings.manage"), ["group_secretary", "troop_secretary", "unit_secretary"]);
+  assert.deepEqual(holding("meetings.approve"), ["group_leader", "troop_leader", "unit_leader"]);
+  assert.deepEqual(holding("meetings.oversee"), ["deputy_troop_leader", "troop_leader", "troop_secretary"]);
+  assert.deepEqual(holding("meetings.read"), [...holding("letters.read"), "training_leader", "troop_council_member", "unit_assistant", "unit_council_member"].sort());
   // The new offices start with what 12-offices.md §10 says, and nothing more.
   const starts: Record<string, string[]> = {
     deputy_troop_leader: [
@@ -572,19 +578,22 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
       "dashboard.view",
       "letters.oversee",
       "letters.read",
+      "meetings.oversee",
+      "meetings.read",
       "members.former.read",
       "members.personal.read",
       "members.read",
       "members.restricted.read",
       "reports.view",
     ],
-    training_leader: ["courses.write", "dashboard.view", "members.read"],
-    unit_assistant: ["dashboard.view", "members.personal.read", "members.read"],
-    ...Object.fromEntries(["troop_council_member", "unit_council_member", "office_holder"].map((key) => [key, ["dashboard.view"]])),
+    training_leader: ["courses.write", "dashboard.view", "meetings.read", "members.read"],
+    unit_assistant: ["dashboard.view", "meetings.read", "members.personal.read", "members.read"],
+    office_holder: ["dashboard.view"],
+    ...Object.fromEntries(["troop_council_member", "unit_council_member"].map((key) => [key, ["dashboard.view", "meetings.read"]])),
     ...Object.fromEntries(
       ["troop_treasurer", "troop_quartermaster", "unit_treasurer", "unit_quartermaster", "group_treasurer", "group_quartermaster"].map((key) => [
         key,
-        ["dashboard.view", "letters.read"],
+        ["dashboard.view", "letters.read", "meetings.read"],
       ]),
     ),
   };
@@ -594,6 +603,8 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     "attendance.record",
     "letters.manage",
     "letters.read",
+    "meetings.manage",
+    "meetings.read",
     "members.health.read",
     "members.personal.read",
     "members.read",
@@ -640,6 +651,9 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
       "letters.manage",
       "letters.oversee",
       "letters.read",
+      "meetings.manage",
+      "meetings.oversee",
+      "meetings.read",
       "members.former.manage",
       "members.former.read",
       "members.health.read",

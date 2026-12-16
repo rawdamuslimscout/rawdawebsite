@@ -216,40 +216,43 @@ async function setActivityUnits(tx: Tx, actor: Actor, activityId: string, unitId
 }
 
 export async function createActivity(actor: Actor, input: z.input<typeof createActivityInput>) {
+  return inTransaction((tx) => createActivityIn(tx, actor, input));
+}
+
+/** The same inside another change: an activity created from a meeting's minutes (increment 12b2). */
+export async function createActivityIn(tx: Tx, actor: Actor, input: z.input<typeof createActivityInput>) {
   const data = parseInput(createActivityInput, input);
-  return inTransaction(async (tx) => {
-    const grants = await actorGrants(tx, actor);
-    const place = await placeOf(tx, data.level, data.unitId, data.groupId);
-    if (!canManageActivity(grants, place)) fail("FORBIDDEN");
-    if (place.level !== "TROOP" && data.unitIds?.length) fail("ACTIVITY_UNITS_TROOP_ONLY");
-    if (data.endDate && data.endDate < data.startDate) fail("END_BEFORE_START", { fields: ["endDate"] });
-    const type = await typeFor(tx, data.typeId, null);
-    let location = data.location ?? "";
-    // A unit's weekly meeting takes the unit's published meeting place when none is given (D99, confirmed 2026-12-11).
-    if (!location && type.key === "weekly_meeting" && place.unitId) {
-      location = (await tx.orgNode.findUnique({ where: { id: place.unitId }, select: { meetingLocation: true } }))?.meetingLocation.trim() ?? "";
-    }
-    const created = await tx.scoutingActivity.create({
-      data: {
-        typeId: type.id,
-        title: data.title || type.labelAr,
-        level: place.level,
-        unitId: place.unitId,
-        groupId: place.groupId,
-        startDate: data.startDate,
-        endDate: data.endDate || null,
-        startTime: data.startTime ?? "",
-        endTime: data.endTime ?? "",
-        location,
-        description: data.description ?? "",
-        createdById: actor.userId,
-        updatedById: actor.userId,
-      },
-    });
-    if (place.level === "TROOP" && data.unitIds?.length) await setActivityUnits(tx, actor, created.id, data.unitIds);
-    await auditTx(tx, actor, "activity.create", { resource: "activity", id: created.id }, { level: place.level, unitId: place.unitId, groupId: place.groupId });
-    return { id: created.id };
+  const grants = await actorGrants(tx, actor);
+  const place = await placeOf(tx, data.level, data.unitId, data.groupId);
+  if (!canManageActivity(grants, place)) fail("FORBIDDEN");
+  if (place.level !== "TROOP" && data.unitIds?.length) fail("ACTIVITY_UNITS_TROOP_ONLY");
+  if (data.endDate && data.endDate < data.startDate) fail("END_BEFORE_START", { fields: ["endDate"] });
+  const type = await typeFor(tx, data.typeId, null);
+  let location = data.location ?? "";
+  // A unit's weekly meeting takes the unit's published meeting place when none is given (D99, confirmed 2026-12-11).
+  if (!location && type.key === "weekly_meeting" && place.unitId) {
+    location = (await tx.orgNode.findUnique({ where: { id: place.unitId }, select: { meetingLocation: true } }))?.meetingLocation.trim() ?? "";
+  }
+  const created = await tx.scoutingActivity.create({
+    data: {
+      typeId: type.id,
+      title: data.title || type.labelAr,
+      level: place.level,
+      unitId: place.unitId,
+      groupId: place.groupId,
+      startDate: data.startDate,
+      endDate: data.endDate || null,
+      startTime: data.startTime ?? "",
+      endTime: data.endTime ?? "",
+      location,
+      description: data.description ?? "",
+      createdById: actor.userId,
+      updatedById: actor.userId,
+    },
   });
+  if (place.level === "TROOP" && data.unitIds?.length) await setActivityUnits(tx, actor, created.id, data.unitIds);
+  await auditTx(tx, actor, "activity.create", { resource: "activity", id: created.id }, { level: place.level, unitId: place.unitId, groupId: place.groupId });
+  return { id: created.id };
 }
 
 async function activityForChange(tx: Tx, grants: Grants, activityId: string) {

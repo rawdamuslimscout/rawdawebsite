@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { letterNumber, letterPlaceKey, parseLetterPlace } from "@/modules/registry/letter-rules";
-import { groupPlace, keepsLetters, leadsLetters, readsLetters } from "@/modules/registry/letters";
+import { letterNumber } from "@/modules/registry/letter-rules";
+import { keepsLetters, leadsLetters, readsLetters } from "@/modules/registry/letters";
+import { groupPlace } from "@/modules/registry/register-places";
+import { parseRegisterPlace, registerPlaceKey } from "@/modules/registry/register-rules";
 import type { Grants, ScopeRef } from "@/modules/access";
 
 // The secretariat's letters (increment 12b1, D118): the parts with no database.
@@ -12,18 +14,18 @@ test("a letter's number, as it is written on it", () => {
 });
 
 test("a register's name in an address: the troop, a unit or a group, and nothing else", () => {
-  assert.deepEqual(parseLetterPlace("troop"), { level: "TROOP" });
-  assert.deepEqual(parseLetterPlace("unit-clx01"), { level: "UNIT", unitId: "clx01" });
-  assert.deepEqual(parseLetterPlace("group-clx02"), { level: "GROUP", groupId: "clx02" });
+  assert.deepEqual(parseRegisterPlace("troop"), { level: "TROOP" });
+  assert.deepEqual(parseRegisterPlace("unit-clx01"), { level: "UNIT", unitId: "clx01" });
+  assert.deepEqual(parseRegisterPlace("group-clx02"), { level: "GROUP", groupId: "clx02" });
   for (const bad of ["", "Troop", "unit-", "unit", "files", "group-a/b", "group-a b", "unit-" + "x".repeat(65), "troop-1"]) {
-    assert.equal(parseLetterPlace(bad), null, bad);
+    assert.equal(parseRegisterPlace(bad), null, bad);
   }
   for (const p of [
     { unitId: null, groupId: null },
     { unitId: "u1", groupId: null },
     { unitId: "u1", groupId: "g1" },
   ]) {
-    const ref = parseLetterPlace(letterPlaceKey(p))!;
+    const ref = parseRegisterPlace(registerPlaceKey(p))!;
     assert.equal(ref.level, p.groupId ? "GROUP" : p.unitId ? "UNIT" : "TROOP");
   }
 });

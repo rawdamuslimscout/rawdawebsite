@@ -7,10 +7,12 @@ import { buttonClass } from "../../../_registry/buttons";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { load } from "../../../_registry/load";
 import { Text } from "../../../_registry/ltr-text";
+import { AddFiles } from "../../../_registry/register-files";
+import { Day, FileLinks, FileName } from "../../../_registry/register-parts";
 import { Badge, Empty, Facts, Field, FieldGrid, inputClass, PageHeader, Section, todayInBeirut } from "../../../_registry/ui";
-import { cancelLetterAction, decideLetterAction, updateLetterAction, withdrawLetterFileAction } from "../../actions";
-import { AddFiles, DecisionFields, FirstNumbers, ReplyField } from "../../letter-form";
-import { Day, DecisionBadge, FileLinks, FileName, LetterNo } from "../../parts";
+import { cancelLetterAction, decideLetterAction, finishLetterFileAction, startLetterFileAction, updateLetterAction, withdrawLetterFileAction } from "../../actions";
+import { DecisionFields, FirstNumbers, ReplyField } from "../../letter-form";
+import { DecisionBadge, LetterNo } from "../../parts";
 
 export const dynamic = "force-dynamic";
 
@@ -135,7 +137,7 @@ export default async function LetterPage({ params }: { params: Promise<{ place: 
         {can.addFiles && (
           <div className="mt-4">
             <Disclosure label="إضافة ملفّ">
-              <AddFiles place={place.key} letterId={l.id} />
+              <AddFiles start={startLetterFileAction.bind(null, l.id)} finish={finishLetterFileAction.bind(null, place.key, l.id)} hint="صورة الكتاب الموقّع أو نسخته:" />
             </Disclosure>
           </div>
         )}
@@ -237,7 +239,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
               <FileName name={f.originalName} size={f.sizeBytes} />
               <span className="block text-xs text-brand-ink/55">من المرسِل</span>
             </span>
-            <FileLinks id={f.id} name={f.originalName} />
+            <FileLinks href={`/admin/letters/files/${f.id}`} name={f.originalName} />
           </li>
         ))}
         {live.map((f) => (
@@ -249,7 +251,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
               </span>
             </span>
             <span className="flex flex-wrap items-start gap-2">
-              <FileLinks id={f.id} name={f.originalName} />
+              <FileLinks href={`/admin/letters/files/${f.id}`} name={f.originalName} />
               {can.withdrawFiles && (
                 <Disclosure label="سحب" variant="danger">
                   <ActionForm action={withdrawLetterFileAction.bind(null, place.key, letter.id, f.id)} submitLabel="سحب الملفّ" variant="danger" success="سُحب الملفّ.">
@@ -270,7 +272,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
                 سحبه حساب «{f.withdrawnBy}» في {formatDateTime(f.withdrawnAt)}. السبب: <Text value={f.withdrawReason} />
               </span>
             </span>
-            {can.openWithdrawn && <FileLinks id={f.id} name={f.originalName} />}
+            {can.openWithdrawn && <FileLinks href={`/admin/letters/files/${f.id}`} name={f.originalName} />}
           </li>
         ))}
       </ul>

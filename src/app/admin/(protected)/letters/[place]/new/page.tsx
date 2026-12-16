@@ -2,9 +2,10 @@ import { requireActor } from "@/lib/session";
 import { getLetterForm } from "@/modules/registry";
 import { load } from "../../../_registry/load";
 import { Text } from "../../../_registry/ltr-text";
+import { Day, FileLinks, FileName } from "../../../_registry/register-parts";
 import { Empty, Facts, PageHeader, Section } from "../../../_registry/ui";
 import { LetterForm } from "../../letter-form";
-import { Day, FileLinks, FileName, LetterNo } from "../../parts";
+import { LetterNo } from "../../parts";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export default async function NewLetterPage({
                 {source.files.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-purple/10 p-3">
                     <FileName name={f.originalName} size={f.sizeBytes} />
-                    <FileLinks id={f.id} name={f.originalName} />
+                    <FileLinks href={`/admin/letters/files/${f.id}`} name={f.originalName} />
                   </li>
                 ))}
               </ul>

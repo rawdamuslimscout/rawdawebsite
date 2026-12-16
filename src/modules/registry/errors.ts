@@ -266,8 +266,13 @@ const MESSAGES = {
   HEALTH_CHANGE_CLOSED: "لم يعد هذا التعديل ينتظر: وُوفق عليه أو رُفض، أو سُحب، أو حلّ محلّه تعديل أحدث. حدّث الصفحة.",
   HEALTH_CHANGE_OWN: "أنت من اقترح هذا التعديل، فيوافق عليه أو يرفضه غيرك.",
 
+  // The offices' registers and their files (12-offices.md §5)
+  REGISTER_NOT_FOUND: "هذا السجلّ غير موجود.",
+  REGISTER_FILE_NOT_FOUND: "هذا الملفّ غير موجود.",
+  REGISTER_FILE_DUPLICATE: "هذا الملفّ نفسه مرفوع هنا من قبل.",
+  REGISTER_FILES_FULL: "لكلّ كتاب أو محضر 10 ملفّات على الأكثر.",
+
   // The secretariat's letters (increment 12b1, D118)
-  LETTER_REGISTER_NOT_FOUND: "هذا السجلّ غير موجود.",
   LETTER_NOT_FOUND: "هذا الكتاب غير موجود.",
   LETTER_REGISTER_CLOSED: "لا تُسجَّل كتب جديدة في هذا السجلّ: المجموعة مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء.",
   LETTER_TO_CLOSED: "لا يصل الكتاب إلى هذه المجموعة: هي مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء. اختر جهة أخرى.",
@@ -281,9 +286,28 @@ const MESSAGES = {
   LETTER_BEFORE_SENT: "تاريخ وصول الكتاب قبل تاريخ إرساله.",
   LETTER_REPLY: "اختر كتابًا غير ملغى من السجلّ نفسه: الصادر جواب على وارد، والوارد جواب على صادر.",
   LETTER_NUMBER_FIXED: "يُحدَّد الرقم لأوّل كتاب في السجلّ فقط، ثمّ يتسلسل الترقيم وحده.",
-  LETTER_FILE_NOT_FOUND: "هذا الملفّ غير موجود.",
-  LETTER_FILE_DUPLICATE: "هذا الملفّ نفسه مرفوع لهذا الكتاب من قبل.",
-  LETTER_FILES_FULL: "لكلّ كتاب 10 ملفّات على الأكثر.",
+
+  // The councils' meetings and minutes (increment 12b2, D119)
+  MEETING_NOT_FOUND: "هذه الجلسة غير موجودة.",
+  MEETING_BODY_CLOSED: "لا تُسجَّل جلسات جديدة هنا: المجموعة مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء.",
+  MEETING_PLAN_PAST: "موعد الجلسة قبل اليوم. إن كانت قد عُقدت فسجّل محضرها مباشرةً.",
+  MEETING_FUTURE: "لا يُكتب محضر جلسة لم يأتِ يومها بعد.",
+  MEETING_YEAR_FIXED: "رقم المحضر يعود إلى سنته، فلا يُنقل إلى سنة أخرى. ألغِه وسجّله من جديد بتاريخه الصحيح.",
+  MEETING_NUMBER_FIXED: "يُحدَّد الرقم لأوّل محضر فقط، ثمّ يتسلسل الترقيم وحده.",
+  MEETING_CANCELLED: "هذه الجلسة ملغاة: لا تُعدَّل ولا يُضاف إليها شيء.",
+  MEETING_NOT_HELD: "لم تُسجَّل هذه الجلسة على أنّها عُقدت. سجّل ذلك أوّلًا، ثمّ اكتب محضرها.",
+  MEETING_STILL_OPEN: "ما زال هذا المحضر قيد الكتابة. أقفله أوّلًا.",
+  MEETING_CLOSED: "أُقفل هذا المحضر وينتظر الاعتماد. أعِد فتحه قبل أن تغيّر فيه شيئًا.",
+  MEETING_APPROVED: "اعتُمد هذا المحضر، فلا يتغيّر فيه شيء. التصحيح يُكتب في محضر الجلسة التالية.",
+  MEETING_EMPTY: "لا شيء في هذا المحضر بعد: ارفع ملفّه، أو اكتب فيه موضوعًا أو مقرّرًا واحدًا على الأقلّ.",
+  MEETING_CHANGED: "أُعيد فتح هذا المحضر بعد أن فتحت الصفحة. حدّثها واقرأه من جديد قبل اعتماده.",
+  MEETING_NOT_IN_BODY: "في اللائحة اسم ليس من أعضاء هذا المجلس في يوم الجلسة. حدّث الصفحة وأعد المحاولة.",
+  MEETING_LETTER: "اختر كتبًا غير ملغاة من وارد هذا المستوى نفسه.",
+  MEETING_ITEM_NOT_FOUND: "هذا البند غير موجود. حدّث الصفحة.",
+  MEETING_ITEMS_FULL: "في كلّ محضر 300 بند على الأكثر.",
+  MEETING_ITEM_FOLLOWED: "سُجّل تنفيذ هذا البند أو أُنشئ نشاطه، فلا يُحذف.",
+  MEETING_DONE_DATE: "تاريخ التنفيذ بين يوم الجلسة واليوم.",
+  MEETING_ACTIVITY_CREATED: "أُنشئ هذا النشاط من قبل. حدّث الصفحة.",
 
   // Online join applications (increment 9a, D109)
   JOIN_APPLICATION_NOT_FOUND: "طلب الانتساب غير موجود.",
@@ -456,8 +480,27 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_LETTER_BEFORE_SENT: "LETTER_BEFORE_SENT",
   RF_LETTER_REPLY: "LETTER_REPLY",
   RF_LETTER_NUMBER_FIXED: "LETTER_NUMBER_FIXED",
-  RF_REGISTER_FILES_FULL: "LETTER_FILES_FULL",
-  RF_REGISTER_FILE_FIXED: "LETTER_FILE_NOT_FOUND",
+  // The councils' meetings and minutes (increment 12b2)
+  RF_MEETING_STARTS_OPEN: "INVALID_INPUT",
+  RF_MEETING_GROUP_ARCHIVED: "MEETING_BODY_CLOSED",
+  RF_MEETING_CANCELLED: "MEETING_CANCELLED",
+  RF_MEETING_APPROVED: "MEETING_APPROVED",
+  RF_MEETING_CLOSED: "MEETING_CLOSED",
+  RF_MEETING_STILL_OPEN: "MEETING_STILL_OPEN",
+  RF_MEETING_NOT_HELD: "MEETING_NOT_HELD",
+  RF_MEETING_STEP: "MEETING_CHANGED",
+  RF_MEETING_YEAR_FIXED: "MEETING_YEAR_FIXED",
+  RF_MEETING_NUMBER_FIXED: "MEETING_NUMBER_FIXED",
+  RF_MEETING_FUTURE: "MEETING_FUTURE",
+  RF_MEETING_EMPTY: "MEETING_EMPTY",
+  RF_MEETING_LETTER: "MEETING_LETTER",
+  RF_MEETING_ITEM_FOLLOWED: "MEETING_ITEM_FOLLOWED",
+  RF_MEETING_DONE_DATE: "MEETING_DONE_DATE",
+  RF_MEETING_ACTIVITY_CREATED: "MEETING_ACTIVITY_CREATED",
+  RF_MEETING_ACTIVITY_ELSEWHERE: "INVALID_INPUT",
+  // The registers' files
+  RF_REGISTER_FILES_FULL: "REGISTER_FILES_FULL",
+  RF_REGISTER_FILE_FIXED: "REGISTER_FILE_NOT_FOUND",
   // Online join applications (increment 9a)
   RF_JOIN_INSERTED_DECIDED: "INVALID_INPUT",
   RF_JOIN_LATE_CHILD: "INVALID_INPUT",
@@ -497,7 +540,9 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "OfficeOption", column: "permission", code: "OFFICE_OPTIONS_CHANGED" }, // OfficeOption_one_per_place
   { model: "HealthChangeRequest", column: "memberId", code: "HEALTH_STALE" }, // HealthChangeRequest_one_waiting_per_member
   { model: "Letter", column: "sourceId", code: "LETTER_ALREADY_RECEIVED" }, // Letter_received_once
-  { model: "RegisterFile", column: "sha256", code: "LETTER_FILE_DUPLICATE" }, // RegisterFile_once
+  { model: "RegisterFile", column: "sha256", code: "REGISTER_FILE_DUPLICATE" }, // RegisterFile_once, _once_in_meeting
+  { model: "MeetingAttendance", column: "memberId", code: "MEETING_CHANGED" }, // MeetingAttendance_meetingId_memberId_key
+  { model: "MeetingLetter", column: "letterId", code: "MEETING_CHANGED" }, // MeetingLetter_pkey
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
   { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
   { model: "CourseParticipation", column: "courseId", code: "ALREADY_IN_COURSE" }, // CourseParticipation_one_per_member

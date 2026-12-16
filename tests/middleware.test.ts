@@ -110,8 +110,8 @@ test("only the pages with an upload form, signed in, may send files to R2's API 
   for (const name of ["img-src", "media-src", "frame-src", "default-src", "script-src"]) {
     assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(page, name)), `${name} must not allow the R2 API endpoint`);
   }
-  // A register's new letter, and each of its letters (increment 12b1).
-  for (const path of ["/admin/letters/troop/new", "/admin/letters/unit-clxunit01/new", "/admin/letters/unit-clxunit01/clxletter01", "/admin/letters/group-clxgroup01/clxletter01"]) {
+  // A register's new letter or minutes, and each of them (increments 12b1, 12b2).
+  for (const path of ["/admin/meetings/troop/new", "/admin/meetings/unit-clxunit01/clxmeeting01", "/admin/meetings/group-clxgroup01/new", "/admin/letters/troop/new", "/admin/letters/unit-clxunit01/new", "/admin/letters/unit-clxunit01/clxletter01", "/admin/letters/group-clxgroup01/clxletter01"]) {
     const letter = await middleware(request(path, session));
     assert.ok(directive(letter, "connect-src").split(" ").includes(api), path);
     assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(letter, "img-src")), path);
@@ -119,6 +119,9 @@ test("only the pages with an upload form, signed in, may send files to R2's API 
   // Anywhere else, and without a session, the API stays out of the policy.
   for (const res of [
     await middleware(request("/admin/letters", session)),
+    await middleware(request("/admin/meetings", session)),
+    await middleware(request("/admin/meetings/troop", session)),
+    await middleware(request("/admin/meetings/files/clxfile01", session)),
     await middleware(request("/admin/letters/troop", session)),
     await middleware(request("/admin/letters/files/clxfile01", session)),
     await middleware(request("/admin/letters/troop/new")),
