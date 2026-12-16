@@ -266,6 +266,25 @@ const MESSAGES = {
   HEALTH_CHANGE_CLOSED: "لم يعد هذا التعديل ينتظر: وُوفق عليه أو رُفض، أو سُحب، أو حلّ محلّه تعديل أحدث. حدّث الصفحة.",
   HEALTH_CHANGE_OWN: "أنت من اقترح هذا التعديل، فيوافق عليه أو يرفضه غيرك.",
 
+  // The secretariat's letters (increment 12b1, D118)
+  LETTER_REGISTER_NOT_FOUND: "هذا السجلّ غير موجود.",
+  LETTER_NOT_FOUND: "هذا الكتاب غير موجود.",
+  LETTER_REGISTER_CLOSED: "لا تُسجَّل كتب جديدة في هذا السجلّ: المجموعة مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء.",
+  LETTER_TO_CLOSED: "لا يصل الكتاب إلى هذه المجموعة: هي مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء. اختر جهة أخرى.",
+  LETTER_FUTURE: "لا يكون تاريخ الكتاب في المستقبل.",
+  LETTER_YEAR_FIXED: "رقم الكتاب يعود إلى سنته، فلا يُنقل إلى سنة أخرى. ألغِه وسجّله من جديد بتاريخه الصحيح.",
+  LETTER_CANCELLED: "هذا الكتاب ملغى: لا يُعدَّل ولا يُضاف إليه شيء.",
+  LETTER_RECEIVED: "سُجّل هذا الكتاب في وارد الجهة المرسَل إليها: لا يتغيّر موضوعه ولا تاريخه ولا ملفّاته. إن كان فيه خطأ فألغِه وسجّل كتابًا جديدًا.",
+  LETTER_ALREADY_RECEIVED: "سُجّل هذا الكتاب في الوارد من قبل. حدّث الصفحة.",
+  LETTER_SOURCE_CANCELLED: "ألغى المرسِل هذا الكتاب، فلا يُسجَّل في الوارد.",
+  LETTER_FROM_INSIDE: "هذا الكتاب من داخل الفوج: لا يتغيّر موضوعه ولا المرسِل ولا المرسَل إليه.",
+  LETTER_BEFORE_SENT: "تاريخ وصول الكتاب قبل تاريخ إرساله.",
+  LETTER_REPLY: "اختر كتابًا غير ملغى من السجلّ نفسه: الصادر جواب على وارد، والوارد جواب على صادر.",
+  LETTER_NUMBER_FIXED: "يُحدَّد الرقم لأوّل كتاب في السجلّ فقط، ثمّ يتسلسل الترقيم وحده.",
+  LETTER_FILE_NOT_FOUND: "هذا الملفّ غير موجود.",
+  LETTER_FILE_DUPLICATE: "هذا الملفّ نفسه مرفوع لهذا الكتاب من قبل.",
+  LETTER_FILES_FULL: "لكلّ كتاب 10 ملفّات على الأكثر.",
+
   // Online join applications (increment 9a, D109)
   JOIN_APPLICATION_NOT_FOUND: "طلب الانتساب غير موجود.",
   JOIN_NOTE_NOT_FOUND: "هذه الملاحظة غير موجودة.",
@@ -423,6 +442,22 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_HEALTH_CHANGE_CLOSED: "HEALTH_CHANGE_CLOSED",
   RF_HEALTH_CHANGE_STARTS_WAITING: "INVALID_INPUT",
   RF_HEALTH_CHANGE_VALUES: "INVALID_INPUT",
+  // The secretariat's letters (increment 12b1)
+  RF_LETTER_INSERTED_CANCELLED: "INVALID_INPUT",
+  RF_LETTER_GROUP_ARCHIVED: "LETTER_REGISTER_CLOSED",
+  RF_LETTER_CANCELLED: "LETTER_CANCELLED",
+  RF_LETTER_YEAR_FIXED: "LETTER_YEAR_FIXED",
+  RF_LETTER_FROM_INSIDE: "LETTER_FROM_INSIDE",
+  RF_LETTER_RECEIVED: "LETTER_RECEIVED",
+  RF_LETTER_FUTURE: "LETTER_FUTURE",
+  RF_LETTER_NOT_SENT_HERE: "LETTER_NOT_FOUND",
+  RF_LETTER_SOURCE_CANCELLED: "LETTER_SOURCE_CANCELLED",
+  RF_LETTER_ALREADY_RECEIVED: "LETTER_ALREADY_RECEIVED",
+  RF_LETTER_BEFORE_SENT: "LETTER_BEFORE_SENT",
+  RF_LETTER_REPLY: "LETTER_REPLY",
+  RF_LETTER_NUMBER_FIXED: "LETTER_NUMBER_FIXED",
+  RF_REGISTER_FILES_FULL: "LETTER_FILES_FULL",
+  RF_REGISTER_FILE_FIXED: "LETTER_FILE_NOT_FOUND",
   // Online join applications (increment 9a)
   RF_JOIN_INSERTED_DECIDED: "INVALID_INPUT",
   RF_JOIN_LATE_CHILD: "INVALID_INPUT",
@@ -461,6 +496,8 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "RoleAssignment", column: "officialAssignmentId", code: "OFFICE_ACCESS_NONE" }, // RoleAssignment_one_live_per_appointment
   { model: "OfficeOption", column: "permission", code: "OFFICE_OPTIONS_CHANGED" }, // OfficeOption_one_per_place
   { model: "HealthChangeRequest", column: "memberId", code: "HEALTH_STALE" }, // HealthChangeRequest_one_waiting_per_member
+  { model: "Letter", column: "sourceId", code: "LETTER_ALREADY_RECEIVED" }, // Letter_received_once
+  { model: "RegisterFile", column: "sha256", code: "LETTER_FILE_DUPLICATE" }, // RegisterFile_once
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
   { model: "MemberAddress", column: "memberId", code: "ADDRESS_ALREADY_CURRENT" }, // MemberAddress_one_current
   { model: "CourseParticipation", column: "courseId", code: "ALREADY_IN_COURSE" }, // CourseParticipation_one_per_member
@@ -529,6 +566,12 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   HealthChangeRequest_waiting: "INVALID_INPUT",
   HealthChangeRequest_four_eyes: "HEALTH_CHANGE_OWN",
   HealthChangeRequest_note: "INVALID_INPUT",
+  Letter_required: "INVALID_INPUT",
+  Letter_lengths: "INVALID_INPUT",
+  Letter_to_itself: "INVALID_INPUT",
+  Letter_direction: "INVALID_INPUT",
+  Letter_cancelled: "INVALID_INPUT",
+  RegisterFile_withdrawn: "INVALID_INPUT",
   JoinSettings_values: "INVALID_INPUT",
   JoinSubmission_required: "INVALID_INPUT",
   JoinSubmission_lengths: "INVALID_INPUT",

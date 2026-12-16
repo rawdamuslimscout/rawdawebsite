@@ -32,6 +32,14 @@ const PERSONAL: OfficeOptionDef = {
 const REPORTS: OfficeOptionDef = { permission: "reports.view", label: "التقارير", needs: "members.read" };
 const ACTIVITIES: OfficeOptionDef = { permission: "activities.manage", label: "إنشاء الأنشطة وتعديلها وإلغاؤها", handedOut: true };
 const ATTENDANCE: OfficeOptionDef = { permission: "attendance.record", label: "تسجيل الحضور", handedOut: true };
+// The register of the office's own level (increment 12b1).
+const LETTERS: OfficeOptionDef = { permission: "letters.read", label: "الصادر والوارد (اطّلاع)" };
+const LETTERS_KEEPING: OfficeOptionDef = {
+  permission: "letters.manage",
+  label: "تسجيل الصادر والوارد وملفّاتهما",
+  handedOut: true,
+  needs: "letters.read",
+};
 
 export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
   TROOP: [
@@ -46,6 +54,9 @@ export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
     { permission: "courses.write", label: "الدورات والدراسات ومن شارك فيها", handedOut: true, needs: "members.read" },
     ACTIVITIES,
     ATTENDANCE,
+    LETTERS,
+    { permission: "letters.oversee", label: "الصادر والوارد في الوحدات والمجموعات (اطّلاع)", needs: "letters.read" },
+    LETTERS_KEEPING,
     { permission: "site.content", label: "محتوى الموقع العامّ" },
   ],
   UNIT: [
@@ -54,13 +65,15 @@ export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
     REPORTS,
     ACTIVITIES,
     ATTENDANCE,
+    LETTERS,
+    LETTERS_KEEPING,
     {
       permission: "placement.manage",
       label: "الانتساب داخل الوحدة: توزيع الأعضاء على المجموعات، وتسجيل ترك الوحدة",
       needs: "members.read",
     },
   ],
-  GROUP: [GENERAL, PERSONAL, ACTIVITIES, ATTENDANCE],
+  GROUP: [GENERAL, PERSONAL, ACTIVITIES, ATTENDANCE, LETTERS, LETTERS_KEEPING],
 };
 
 /**

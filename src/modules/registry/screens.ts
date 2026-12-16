@@ -19,6 +19,8 @@ import { listBadgeGuides, unitBadgeGuide } from "./badges";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
 import { seesHealthEdits } from "./health-edits";
+import { seesLetters } from "./letter-screens";
+import { readsLetters } from "./letters";
 import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
 import { groupOfficeAllowed, managesOffices, officeAccessOf, waitingOfficeAccess, type OfficeAccessState } from "./offices";
@@ -97,6 +99,8 @@ export async function getWorkspace(actor: Actor) {
         applications: holdsAt(grants, "applications.read", ORGANIZATION),
         /** «التعديلات الصحية» (increment 12a2): the troop secretary, and the units' secretaries while they may propose. */
         healthEdits: await seesHealthEdits(db, grants),
+        /** «الصادر والوارد» (increment 12b1): the registers of the levels the reader reads. */
+        letters: await seesLetters(db, grants),
         /** «التقارير» (increment 10a): whoever holds reports.view, in any scope; each report checks its own. */
         reports: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },
@@ -587,6 +591,7 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
         setGender: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
         setBadgeGuide: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
         setOffices: canAt(grants, "offices.manage", unitTarget(unit.id)),
+        readLetters: readsLetters(grants, { level: "UNIT", unitId: unit.id, groupId: null }),
       },
     };
   });

@@ -186,6 +186,13 @@ const FIELD_LABELS: Record<string, string> = {
   isOpen: "حالة النموذج",
   replyDays: "مدّة الردّ",
   closedMessage: "رسالة النموذج المغلق",
+  // The secretariat's letters (increment 12b1)
+  subject: "الموضوع",
+  party: "المرسِل أو المرسَل إليه",
+  senderNumber: "رقم صادرها",
+  decision: "القرار",
+  decisionNote: "توضيح القرار",
+  first: "رقم الكتاب والمتسلسل",
 };
 
 function invalidMessage(fields: string[]): string {

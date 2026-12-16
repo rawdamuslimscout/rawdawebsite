@@ -145,11 +145,24 @@ test("a stand-in storage server is accepted only on this machine", async () => {
 });
 
 test("documents open through a route that checks the session and lets the service decide", () => {
-  const route = readFileSync(join(process.cwd(), "src/app/admin/(protected)/members/[id]/documents/[documentId]/route.ts"), "utf8");
-  assert.match(route, /await getSessionUserId\(\)/);
-  assert.match(route, /openDocument\(\{ userId \}/);
-  assert.doesNotMatch(route, /@\/lib\/prisma|prisma\.|@\/lib\/r2/, "no database or storage access of its own");
-  assert.match(route, /"Cache-Control": "no-store"/);
+  const source = (path: string) => readFileSync(join(process.cwd(), "src/app/admin/(protected)", path), "utf8");
+  const shared = source("_registry/open-file.ts");
+  assert.match(shared, /await getSessionUserId\(\)/);
+  assert.match(shared, /await open\(\{ userId \}/);
+  assert.match(shared, /"Cache-Control": "no-store"/);
+  // The letters' files open the same way (increment 12b1).
+  for (const [path, service] of [
+    ["members/[id]/documents/[documentId]/route.ts", "openDocument"],
+    ["letters/files/[fileId]/route.ts", "openLetterFile"],
+  ]) {
+    const route = source(path);
+    assert.match(route, new RegExp(`return openFile\\(req, [^\\n]*\\(actor, inline\\) =>\\s*${service}\\(actor, `), path);
+    assert.doesNotMatch(route + shared, /@\/lib\/prisma|prisma\.|@\/lib\/r2/, "no database or storage access of its own");
+  }
+  // Every link to a letter's file is a plain one: opened in a new tab, no prefetching, no Referer.
+  const parts = source("letters/parts.tsx");
+  assert.equal([...parts.matchAll(/<a href=\{[^>]*rel="noopener noreferrer"/g)].length, 2);
+  assert.doesNotMatch(parts, /next\/link/);
   // The page links to it without prefetching (each opening is an audited access),
   // and without a Referer for the bucket (the middleware owns Referrer-Policy).
   const page = readFileSync(join(process.cwd(), "src/app/admin/(protected)/members/[id]/documents/page.tsx"), "utf8");

@@ -125,7 +125,7 @@ test("the migration: the troop secretary downloads reports too, logged; nobody e
     by: "migration 20261215120000_reports_troop_secretary",
   });
   const role = await prisma.role.findUniqueOrThrow({ where: { key: "troop_secretary" } });
-  assert.match(role.description, /وتنزيل التقارير\.$/);
+  assert.match(role.description, /وتنزيل التقارير/);
 });
 
 test("who sees «التقارير»: reports.view in any scope; each report as the reader's permissions allow", async () => {

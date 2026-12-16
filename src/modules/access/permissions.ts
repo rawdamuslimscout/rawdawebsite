@@ -45,6 +45,11 @@ export const PERMISSIONS = [
   // Activities (later)
   "activities.manage",
   "attendance.record",
+  // The secretariat's letters (increment 12b1, D118). letters.read and letters.manage apply to the register of the
+  // grant's own level only, not to those of the levels below it (registry/letters.ts).
+  "letters.read",
+  "letters.oversee", // the registers of every level below too: the troop leader and the troop's secretary
+  "letters.manage", // recording letters, their files and decisions, cancelling
   // Members' badges (increment 8b): choosing, requirements passed, earning, presenting, removing
   "badges.manage",
   // Configuration

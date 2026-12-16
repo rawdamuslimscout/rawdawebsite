@@ -42,6 +42,11 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
         <Link href={`/admin/units/${unit.id}/badges`} className={buttonClass("secondary")}>
           سجلّ التقدّم الشخصي
         </Link>
+        {can.readLetters && (
+          <Link href={`/admin/letters/unit-${unit.id}`} className={buttonClass("secondary")}>
+            الصادر والوارد
+          </Link>
+        )}
         {can.setOffices && (
           <Link href={`/admin/offices?place=unit:${unit.id}`} className={buttonClass("secondary")}>
             صلاحيات المهامّ
