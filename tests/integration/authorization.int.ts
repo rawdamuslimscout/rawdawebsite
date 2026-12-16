@@ -310,7 +310,13 @@ test("only roles.grant.health confers health permissions, and nobody can grant m
   // The troop leader manages accounts and ordinary roles…
   await grantRole(troopLeader, { userId: target.id, roleId: await roleId("unit_admin"), scopeType: "UNIT", unitId: org.scoutsA.id });
   // …but not the secretariat's roles: the scouting records (records.write) are theirs, not the troop leader's (2026-12-08)…
-  await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("registry_officer"), scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
+  const scoutingRecords = await createRole(admin, { nameAr: "السجلّ الكشفي", scopeTypes: ["ORGANIZATION"], permissions: ["members.read", "records.write"] });
+  await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: scoutingRecords.id, scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
+  // …nor, for anyone, the two roles no office of the troop matches (D115): they stay only where they were given.
+  for (const key of ["registry_officer", "health_officer"]) {
+    await rejectsWith(grantRole(admin, { userId: target.id, roleId: await roleId(key), scopeType: "ORGANIZATION" }), "ROLE_RETIRED");
+  }
+  assert.equal(await userCan(prisma, officer.userId, "members.create", { kind: "organization" }), true, "kept by whoever holds it");
   // …nor roles that carry health data, nor "all permissions".
   await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("unit_leader"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
   await rejectsWith(grantRole(troopLeader, { userId: target.id, roleId: await roleId("troop_secretary"), scopeType: "ORGANIZATION" }), "HEALTH_GRANT_REQUIRED");
@@ -389,13 +395,20 @@ test("account administration is troop-level, and accounts are checked when creat
   }
   await rejectsWith(createUser(admin, { username: "weak-password", displayName: "x", password: "short" }), "INVALID_INPUT");
 
+  // This member leads their group: the account they are linked to has that office's access (D115), and only while linked.
+  const ofB1 = { kind: "group", unitId: org.scoutsB.id, groupId: gB1.id } as const;
   const first = await createUser(admin, { username: "linked-one", displayName: "مرتبط", memberId: mB1.id });
+  assert.equal(await userCan(prisma, first.id, "members.read", ofB1), true);
   const second = await createUser(admin, { username: "linked-two", displayName: "مرتبط ثانٍ" });
   await rejectsWith(linkUserToMember(admin, { userId: second.id, memberId: mB1.id }), "MEMBER_HAS_ACCOUNT");
   await linkUserToMember(admin, { userId: first.id, memberId: null });
+  await rejectsWith(getMemberRecord({ userId: first.id }, mB1.id), "FORBIDDEN");
   await linkUserToMember(admin, { userId: second.id, memberId: mB1.id });
-  // Linking an account to a member gives it nothing by itself.
-  await rejectsWith(getMemberRecord({ userId: second.id }, mB1.id), "FORBIDDEN");
+  assert.equal(await userCan(prisma, second.id, "members.read", ofB1), true);
+  assert.equal(await userCan(prisma, second.id, "members.read", { kind: "unit", unitId: org.scoutsB.id }), false, "their group only");
+  // Linking an account to a member with no office gives it nothing.
+  await linkUserToMember(admin, { userId: first.id, memberId: mU.id });
+  await rejectsWith(getMemberRecord({ userId: first.id }, mU.id), "FORBIDDEN");
 });
 
 // ---------------------------------------------------------------- #10
@@ -473,20 +486,34 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   assert.deepEqual(
     [...roles.keys()].sort(),
     [
+      "deputy_troop_leader",
       "group_leader",
+      "group_quartermaster",
       "group_secretary",
+      "group_treasurer",
       "health_officer",
+      "office_holder",
       "registry_officer",
       "site_editor",
       "system_admin",
+      "training_leader",
+      "troop_council_member",
       "troop_leader",
+      "troop_quartermaster",
       "troop_secretary",
+      "troop_treasurer",
       "unit_admin",
+      "unit_assistant",
+      "unit_council_member",
       "unit_leader",
+      "unit_quartermaster",
       "unit_secretary",
+      "unit_treasurer",
       "viewer",
     ],
   );
+  // No office of the troop matches these two (D115, question 7): kept for their history, not granted again.
+  assert.deepEqual([...roles.values()].filter((r) => r.retiredAt).map((r) => r.key).sort(), ["health_officer", "registry_officer"]);
   for (const role of roles.values()) {
     for (const p of role.permissions) assert.ok(isPermission(p), `${role.key}: ${p}`);
     assert.equal(role.grantsAll, role.key === "system_admin");
@@ -505,8 +532,8 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
   // Everything except the protected permissions and what is the secretariat's: the scouting records
   // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
-  // processing join applications (9a, D109: the troop leader keeps reading them).
-  const secretariat = new Set(["records.write", "activities.manage", "attendance.record", "badges.manage", "applications.process"]);
+  // processing join applications (9a, D109: the troop leader keeps reading them); and the training leader's: courses.write (D115).
+  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process"]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -518,6 +545,44 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     ["group_secretary", "unit_secretary"],
   );
   // ...and they open their members' files: general, personal (emergency contacts included) and health (D104).
+  // Health data is edited by the troop secretary (D115, question 8) — and by whoever still holds the retired role.
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("members.health.write")).map((r) => r.key).sort(),
+    ["health_officer", "troop_secretary"],
+  );
+  // The leader of each level sets what its offices may do (D115, question 9).
+  assert.deepEqual(
+    [...roles.values()].filter((r) => r.permissions.includes("offices.manage")).map((r) => r.key).sort(),
+    ["group_leader", "troop_leader", "unit_leader"],
+  );
+  // The new offices start with what 12-offices.md §10 says, and nothing more.
+  const starts: Record<string, string[]> = {
+    deputy_troop_leader: [
+      "applications.read",
+      "dashboard.view",
+      "members.former.read",
+      "members.personal.read",
+      "members.read",
+      "members.restricted.read",
+      "reports.view",
+    ],
+    training_leader: ["courses.write", "dashboard.view", "members.read"],
+    unit_assistant: ["dashboard.view", "members.personal.read", "members.read"],
+    ...Object.fromEntries(
+      [
+        "troop_treasurer",
+        "troop_quartermaster",
+        "troop_council_member",
+        "unit_treasurer",
+        "unit_quartermaster",
+        "unit_council_member",
+        "group_treasurer",
+        "group_quartermaster",
+        "office_holder",
+      ].map((key) => [key, ["dashboard.view"]]),
+    ),
+  };
+  for (const [key, permissions] of Object.entries(starts)) assert.deepEqual([...get(key).permissions].sort(), permissions, key);
   const secretaryOfUnitOrGroup = [
     "activities.manage",
     "attendance.record",
@@ -538,14 +603,14 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("badges.manage")).map((r) => r.key),
     ["troop_secretary"],
   );
-  // Join applications (9a, D109): the troop secretary processes them, the troop leader reads them.
+  // Join applications (9a, D109): the troop secretary processes them, the troop leader and their deputy (D115) read them.
   assert.deepEqual(
     [...roles.values()].filter((r) => r.permissions.includes("applications.process")).map((r) => r.key),
     ["troop_secretary"],
   );
   assert.deepEqual(
     [...roles.values()].filter((r) => r.permissions.includes("applications.read")).map((r) => r.key).sort(),
-    ["troop_leader", "troop_secretary"],
+    ["deputy_troop_leader", "troop_leader", "troop_secretary"],
   );
   assert.ok(get("unit_leader").permissions.includes("members.health.read"));
   assert.ok(get("unit_leader").permissions.includes("members.personal.read"), "emergency contacts (question 11)");
@@ -565,6 +630,8 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
       "members.former.manage",
       "members.former.read",
       "members.health.read",
+      // Editing health data (D115, question 8).
+      "members.health.write",
       // Downloading the statistics and reports (10a, D111 question 6).
       "reports.export",
     ],

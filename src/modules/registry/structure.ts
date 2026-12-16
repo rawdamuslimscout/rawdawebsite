@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Gender, PositionCategory, PositionLevel } from "@prisma/client";
+import type { Gender, PositionCategory, PositionLevel, Prisma } from "@prisma/client";
 import { authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
@@ -19,6 +19,8 @@ export type UnitContext = {
     unitTermAr: string;
     unitTermFemaleAr: string | null;
     groupTermAr: string;
+    /** Whether its groups have offices: not the cubs' (D115). */
+    groupOffices: boolean;
   } | null;
 };
 
@@ -36,7 +38,16 @@ export async function loadUnit(db: Tx, unitId: string): Promise<UnitContext> {
       stage: {
         select: {
           registryStage: {
-            select: { id: true, key: true, labelAr: true, unitTermAr: true, unitTermFemaleAr: true, groupTermAr: true, isActive: true },
+            select: {
+              id: true,
+              key: true,
+              labelAr: true,
+              unitTermAr: true,
+              unitTermFemaleAr: true,
+              groupTermAr: true,
+              groupOffices: true,
+              isActive: true,
+            },
           },
         },
       },
@@ -50,13 +61,43 @@ export async function loadUnit(db: Tx, unitId: string): Promise<UnitContext> {
     gender: unit.unitProfile?.gender ?? null,
     stage:
       s && s.isActive
-        ? { id: s.id, key: s.key, labelAr: s.labelAr, unitTermAr: s.unitTermAr, unitTermFemaleAr: s.unitTermFemaleAr, groupTermAr: s.groupTermAr }
+        ? {
+            id: s.id,
+            key: s.key,
+            labelAr: s.labelAr,
+            unitTermAr: s.unitTermAr,
+            unitTermFemaleAr: s.unitTermFemaleAr,
+            groupTermAr: s.groupTermAr,
+            groupOffices: s.groupOffices,
+          }
         : null,
   };
 }
 
+/**
+ * What a title needs of its unit: the stage's terms, and the unit's gender
+ * («باقة» for girls). UnitContext is one; other queries add TITLE_UNIT_SELECT
+ * to the unit they read and pass it through titleUnit().
+ */
+export type TitleUnit = {
+  gender: Gender | null;
+  stage: { id: string; unitTermAr: string; unitTermFemaleAr: string | null; groupTermAr: string } | null;
+};
+
+export const TITLE_STAGE_SELECT = { id: true, unitTermAr: true, unitTermFemaleAr: true, groupTermAr: true } as const satisfies Prisma.StageDefinitionSelect;
+
+export const TITLE_UNIT_SELECT = {
+  unitProfile: { select: { gender: true } },
+  stage: { select: { registryStage: { select: TITLE_STAGE_SELECT } } },
+} as const satisfies Prisma.OrgNodeSelect;
+
+export const titleUnit = (unit: { unitProfile: { gender: Gender | null } | null; stage: { registryStage: TitleUnit["stage"] } | null }): TitleUnit => ({
+  gender: unit.unitProfile?.gender ?? null,
+  stage: unit.stage?.registryStage ?? null,
+});
+
 /** The unit's own term: قطيع / باقة / فرقة / عشيرة… (null when the unit has no stage). */
-export function unitTerm(unit: UnitContext): string | null {
+export function unitTerm(unit: TitleUnit): string | null {
   if (!unit.stage) return null;
   return unit.gender === "FEMALE" && unit.stage.unitTermFemaleAr ? unit.stage.unitTermFemaleAr : unit.stage.unitTermAr;
 }
@@ -96,6 +137,8 @@ const stageTermsInput = z.object({
   unitTermAr: requiredTextSchema(40).optional(),
   unitTermFemaleAr: textSchema(40).nullable().optional(),
   groupTermAr: requiredTextSchema(40).optional(),
+  /** Whether the stage's groups have a secretary, a treasurer and a quartermaster (D115). */
+  groupOffices: z.boolean().optional(),
   unitNamingHint: textSchema(120).optional(),
   groupNamingHint: textSchema(120).optional(),
 });
@@ -203,13 +246,20 @@ type TitledPosition = {
   titles: { stageId: string; titleAr: string }[];
 };
 
-/** The title to show for a position in a unit of the given stage: stage-specific when defined. */
-export function positionTitle(position: TitledPosition, stageId: string | null | undefined): string {
-  if (stageId) {
-    const own = position.titles.find((t) => t.stageId === stageId);
-    if (own) return own.titleAr;
-  }
-  return position.titleAr;
+const definite = (term: string) => (term.startsWith("ال") ? term : `ال${term}`);
+
+/**
+ * The title to show for a position in a unit: the one defined for the unit's
+ * stage, or else its own title with the stage's terms in place of «الوحدة»
+ * and «المجموعة» («أمين سرّ الوحدة» → «أمين سرّ الفرقة»، «أمين صندوق المجموعة»
+ * → «أمين صندوق الطليعة»; D115, question 3).
+ */
+export function positionTitle(position: TitledPosition, unit: TitleUnit | null | undefined): string {
+  if (!unit?.stage) return position.titleAr;
+  const { stage } = unit;
+  const own = position.titles.find((t) => t.stageId === stage.id);
+  if (own) return own.titleAr;
+  return position.titleAr.replaceAll("الوحدة", definite(unitTerm(unit) ?? "وحدة")).replaceAll("المجموعة", definite(stage.groupTermAr));
 }
 
 /**
@@ -225,7 +275,9 @@ export async function listPositionsForUnit(actor: Actor, unitId: string) {
       include: { titles: { select: { stageId: true, titleAr: true } } },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
     });
-    return positions.map((p) => ({ ...p, displayTitle: positionTitle(p, unit.stage?.id) }));
+    return positions
+      .filter((p) => p.level !== "GROUP" || !p.office || unit.stage?.groupOffices !== false)
+      .map((p) => ({ ...p, displayTitle: positionTitle(p, unit) }));
   });
 }
 
@@ -278,6 +330,9 @@ function positionScope(position: { unitId: string | null }) {
   return position.unitId ? ({ kind: "unit", unitId: position.unitId } as const) : ({ kind: "organization" } as const);
 }
 
+/** The role of the positions the troop or a unit adds: it opens nothing by itself (12-offices.md §10). */
+export const OFFICE_HOLDER_ROLE = "role_office_holder";
+
 /** Creates a position: troop-wide (troop administrators) or a unit's own (that unit's leadership). */
 export async function createPosition(actor: Actor, input: z.input<typeof createPositionInput>) {
   const data = parseInput(createPositionInput, input);
@@ -299,6 +354,7 @@ export async function createPosition(actor: Actor, input: z.input<typeof createP
         unitId,
         maxHolders: data.maxHolders,
         order: data.order,
+        roleId: OFFICE_HOLDER_ROLE,
         createdById: actor.userId,
       },
     });

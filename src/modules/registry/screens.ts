@@ -20,11 +20,12 @@ import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
 import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
+import { groupOfficeAllowed, managesOffices, officeAccessOf, waitingOfficeAccess, type OfficeAccessState } from "./offices";
 import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
 import { loadScoutingSections } from "./scouting-screens";
 import { changeableRecords, currentRecordDocuments, loadMemberRecords, recordDocumentStates } from "./record-documents";
-import { loadUnit, positionTitle, unitTerm } from "./structure";
+import { loadUnit, positionTitle, TITLE_UNIT_SELECT, titleUnit, unitTerm } from "./structure";
 
 /**
  * What the admin screens show, read in one place per screen. Every function
@@ -83,6 +84,8 @@ export async function getWorkspace(actor: Actor) {
         positions: holdsAt(grants, "members.read", ORGANIZATION),
         users: holdsAt(grants, "users.manage", ORGANIZATION),
         roles: holdsAt(grants, "users.manage", ORGANIZATION) || holdsAt(grants, "roles.manage", ORGANIZATION),
+        /** «صلاحيات المهامّ» (increment 12a): the leaders, each for their level. */
+        offices: managesOffices(grants),
         site: holdsAt(grants, "site.content", ORGANIZATION),
         profileConfig: holdsAt(grants, "profile-config.edit", ORGANIZATION) || holdsAt(grants, "profile-config.publish", ORGANIZATION),
         // Purging retained medical documents (each row is checked on its member).
@@ -131,6 +134,7 @@ export async function getMyAccount(actor: Actor) {
             role: { select: { nameAr: true } },
             unit: { select: { title: true } },
             group: { select: { name: true, unit: { select: { title: true } } } },
+            officialAssignment: OFFICE_SELECT,
           },
         },
       },
@@ -173,7 +177,18 @@ export async function getMyAccount(actor: Actor) {
   });
 }
 
-/** A role grant as the screens show it: the role's name and where it applies. */
+/** The appointment a grant came from, for its title. */
+const OFFICE_SELECT = {
+  select: {
+    startDate: true,
+    position: { select: { titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
+    unitMembership: { select: { unit: { select: TITLE_UNIT_SELECT } } },
+    groupMembership: { select: { group: { select: { unit: { select: TITLE_UNIT_SELECT } } } } },
+  },
+} as const satisfies Prisma.RoleAssignment$officialAssignmentArgs;
+type OfficeRow = Prisma.OfficialAssignmentGetPayload<typeof OFFICE_SELECT>;
+
+/** A role grant as the screens show it: the role's name, where it applies, and the appointment it came from (if any). */
 function scopeLabelled(ra: {
   id: string;
   scopeType: string;
@@ -181,6 +196,7 @@ function scopeLabelled(ra: {
   role: { nameAr: string };
   unit: { title: string } | null;
   group: { name: string; unit: { title: string } } | null;
+  officialAssignment: OfficeRow | null;
 }) {
   const scope =
     ra.scopeType === "ORGANIZATION"
@@ -190,7 +206,16 @@ function scopeLabelled(ra: {
         : ra.group
           ? `${ra.group.name} (${ra.group.unit.title})`
           : "مجموعة";
-  return { id: ra.id, scopeType: ra.scopeType, grantedAt: ra.grantedAt, roleName: ra.role.nameAr, scope };
+  const a = ra.officialAssignment;
+  const unit = a?.groupMembership?.group.unit ?? a?.unitMembership?.unit ?? null;
+  return {
+    id: ra.id,
+    scopeType: ra.scopeType,
+    grantedAt: ra.grantedAt,
+    roleName: ra.role.nameAr,
+    scope,
+    office: a && { title: positionTitle(a.position, unit && titleUnit(unit)), startDate: a.startDate },
+  };
 }
 
 // ==================================================================== members
@@ -337,9 +362,7 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
     // Appointment choices: positions whose scope the reader manages, with the anchor groups for group positions.
     const appointOptions: { positionId: string; title: string; level: "GROUP" | "UNIT" | "TROOP"; groups: { id: string; name: string }[] }[] = [];
     if (!ended) {
-      const stageId = currentUnit
-        ? (await loadUnit(db, currentUnit.unitId)).stage?.id ?? null
-        : null;
+      const unit = currentUnit ? await loadUnit(db, currentUnit.unitId) : null;
       const positions = await db.position.findMany({
         where: {
           isActive: true,
@@ -349,7 +372,8 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
       });
       for (const p of positions) {
-        const title = positionTitle(p, stageId);
+        if (!groupOfficeAllowed(p, unit?.stage)) continue;
+        const title = positionTitle(p, unit);
         if (p.level === "TROOP") {
           if (canAt(grants, "appointments.manage", ORG)) appointOptions.push({ positionId: p.id, title, level: "TROOP", groups: [] });
         } else if (p.level === "UNIT") {
@@ -402,6 +426,10 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
         ? [...(await changeableRecords(db, grants, await loadMemberRecords(db, id, { kind: "APPOINTMENT" })))].map((ref) => ref.slice("APPOINTMENT:".length))
         : [];
 
+    // Whether each current appointment's access is in force (increment 12a): for whoever appoints there, and account administrators.
+    const access = endAssignmentIds.length || holdsAt(grants, "users.manage", ORGANIZATION) ? await officeAccessOf(db, id) : new Map<string, OfficeAccessState>();
+    const seesAccess = (appointmentId: string) => holdsAt(grants, "users.manage", ORGANIZATION) || endAssignmentIds.includes(appointmentId);
+
     // The member's account, for account administrators.
     let account: { id: string; username: string; isActive: boolean } | null = null;
     const manageUsers = holdsAt(grants, "users.manage", ORGANIZATION);
@@ -425,6 +453,8 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
     return {
       record,
       joinedVia,
+      /** By current appointment: the state of its access, where the reader may know. */
+      officeAccess: Object.fromEntries([...access].filter(([appointmentId]) => seesAccess(appointmentId))) as Record<string, OfficeAccessState>,
       /** By appointment id: its current documents' state and count; appointments without any are absent. */
       appointmentDocuments: Object.fromEntries([...appointmentDocuments].map(([ref, v]) => [ref.slice("APPOINTMENT:".length), v])),
       can: {
@@ -539,12 +569,12 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
       badgeGuide,
       badgeGuides,
       groups: groups.map(({ _count, ...g }) => ({ ...g, members: _count.memberships })),
-      positions: ownPositions.map(({ _count, ...p }) => ({ ...p, displayTitle: positionTitle(p, unit.stage?.id), used: _count.assignments > 0 })),
+      positions: ownPositions.map(({ _count, ...p }) => ({ ...p, displayTitle: positionTitle(p, unit), used: _count.assignments > 0 })),
       appointments: appointments.map((a) => ({
         id: a.id,
         startDate: a.startDate,
         member: a.member,
-        title: positionTitle(a.position, unit.stage?.id),
+        title: positionTitle(a.position, unit),
         groupName: a.groupMembership?.group.name ?? null,
       })),
       stages,
@@ -553,6 +583,7 @@ export async function getUnitScreen(actor: Actor, unitId: string) {
         managePositions: canAt(grants, "positions.manage", unitTarget(unit.id)),
         setGender: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
         setBadgeGuide: canAt(grants, "reference-data.manage", unitTarget(unit.id)),
+        setOffices: canAt(grants, "offices.manage", unitTarget(unit.id)),
       },
     };
   });
@@ -567,7 +598,7 @@ export async function getPositionsScreen(actor: Actor) {
     const [positions, stages] = await Promise.all([
       db.position.findMany({
         where: { unitId: null },
-        include: { titles: { select: { stageId: true, titleAr: true } }, _count: { select: { assignments: true } } },
+        include: { titles: { select: { stageId: true, titleAr: true } }, role: { select: { nameAr: true } }, _count: { select: { assignments: true } } },
         orderBy: [{ isActive: "desc" }, { order: "asc" }, { createdAt: "asc" }],
       }),
       db.stageDefinition.findMany({ orderBy: { order: "asc" } }),
@@ -611,6 +642,7 @@ const raSelect = {
   role: { select: { nameAr: true } },
   unit: { select: { title: true } },
   group: { select: { name: true, unit: { select: { title: true } } } },
+  officialAssignment: OFFICE_SELECT,
 } as const satisfies Prisma.RoleAssignmentSelect;
 
 /** The accounts, for account administrators (users.manage for the troop). Never a password hash. */
@@ -654,8 +686,13 @@ export async function getUsersScreen(actor: Actor, input: z.input<typeof usersIn
         },
       }),
     ]);
-    const members = await visibleMembers(db, grants, users.flatMap((u) => (u.memberId ? [u.memberId] : [])));
+    const [members, waiting] = await Promise.all([
+      visibleMembers(db, grants, users.flatMap((u) => (u.memberId ? [u.memberId] : []))),
+      waitingOfficeAccess(db, actor, grants),
+    ]);
     return {
+      /** «صلاحيات بانتظار التأكيد» (12-offices.md §4), whatever the search. */
+      waiting,
       total,
       page,
       pageSize: USERS_PAGE_SIZE,
@@ -719,8 +756,9 @@ export async function getUserScreen(actor: Actor, userId: string) {
       (await db.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]),
     );
 
-    const [roles, units, groups] = await Promise.all([
+    const [roles, units, groups, waiting] = await Promise.all([
       db.role.findMany({
+        where: { retiredAt: null },
         orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
         select: { id: true, nameAr: true, scopeTypes: true, grantsAll: true, permissions: { select: { permission: true } } },
       }),
@@ -730,6 +768,7 @@ export async function getUserScreen(actor: Actor, userId: string) {
         orderBy: [{ unitId: "asc" }, { name: "asc" }],
         select: { id: true, name: true, unit: { select: { title: true } } },
       }),
+      waitingOfficeAccess(db, actor, grants, user.id),
     ]);
     const live = user.accountLinks[0] ?? null;
     const confers = (role: { grantsAll: boolean; permissions: { permission: string }[] }) => canConfer(grants, role);
@@ -760,6 +799,7 @@ export async function getUserScreen(actor: Actor, userId: string) {
         revocable: ra.revokedAt === null && confers(ra.role),
       })),
       liveLink: live,
+      waiting,
       options: {
         roles: roles.filter(confers).map((r) => ({ id: r.id, nameAr: r.nameAr, scopeTypes: r.scopeTypes })),
         units,
@@ -803,15 +843,18 @@ export async function getRolesScreen(actor: Actor) {
       orderBy: [{ isSystem: "desc" }, { createdAt: "asc" }],
       include: {
         permissions: { select: { permission: true }, orderBy: { permission: "asc" } },
+        positions: { where: { isActive: true }, select: { titleAr: true, unitId: true }, orderBy: { order: "asc" } },
         _count: { select: { assignments: { where: { revokedAt: null } } } },
       },
     });
     const held = new Set(PERMISSIONS.filter((p) => holdsAt(grants, p, ORGANIZATION)));
     return {
-      roles: roles.map(({ permissions, _count, ...r }) => ({
+      roles: roles.map(({ permissions, positions, _count, ...r }) => ({
         ...r,
         permissions: permissions.map((p) => p.permission),
         activeGrants: _count.assignments,
+        /** The troop's positions whose holders get it. */
+        givenWith: positions.filter((p) => p.unitId === null).map((p) => p.titleAr),
       })),
       can: {
         manageRoles,

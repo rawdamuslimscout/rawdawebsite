@@ -1,11 +1,16 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { beirutToday } from "@/lib/beirut-day";
+import { withOfficeOptions } from "./office-options";
 import { FORMER_UNIT_READABLE, isPermission, PROTECTED_PERMISSIONS, type Permission } from "./permissions";
 
 /**
  * Authorization evaluation (docs/platform/04-authorization.md §3–4).
  *
  * A user's grants are their active (not revoked) role assignments, loaded
- * from the database; an inactive or unknown user has none. A permission is
+ * from the database; an inactive or unknown user has none. A grant that came
+ * from an appointment (12-offices.md §4) applies from the appointment's first
+ * day, with what the level's leader changed in that office; the database ends
+ * it with the appointment. A permission is
  * allowed when an assignment's role grants it ("all permissions" never covers
  * the protected ones) and the assignment's scope covers the target:
  *
@@ -49,6 +54,20 @@ export type ResolvedTarget =
 
 export const ORGANIZATION: ScopeRef = { type: "ORGANIZATION" };
 
+/** An office at its place: the troop (neither), a unit, or a group (its unit may be given too: the group names the place). */
+type OfficePlace = { positionId: string; unitId: string | null; groupId: string | null };
+
+/** What the leaders changed in these offices, at their places: the choices of each. */
+export async function loadOfficeChoices(db: Db, offices: readonly OfficePlace[]) {
+  const rows = offices.length
+    ? await db.officeOption.findMany({
+        where: { OR: offices.map((o) => ({ positionId: o.positionId, groupId: o.groupId, ...(o.groupId ? {} : { unitId: o.unitId }) })) },
+        select: { positionId: true, unitId: true, groupId: true, permission: true, allowed: true },
+      })
+    : [];
+  return (o: OfficePlace) => rows.filter((c) => c.positionId === o.positionId && c.groupId === o.groupId && (o.groupId !== null || c.unitId === o.unitId));
+}
+
 /** The active grants of an active user, or null (unknown or deactivated user: no access at all). */
 export async function loadGrants(db: Db, userId: string): Promise<Grants | null> {
   if (typeof userId !== "string" || !userId) return null;
@@ -65,24 +84,34 @@ export async function loadGrants(db: Db, userId: string): Promise<Grants | null>
           unitId: true,
           groupId: true,
           role: { select: { id: true, key: true, grantsAll: true, permissions: { select: { permission: true } } } },
+          officialAssignment: { select: { startDate: true, endDate: true, positionId: true, position: { select: { key: true, level: true } } } },
         },
       },
     },
   });
   if (!user || !user.isActive) return null;
+  const today = beirutToday();
+  const officeAt = (ra: (typeof user.roleAssignments)[number]) =>
+    ra.officialAssignment && { positionId: ra.officialAssignment.positionId, unitId: ra.unitId, groupId: ra.groupId };
+  const choicesOf = await loadOfficeChoices(db, user.roleAssignments.flatMap((ra) => officeAt(ra) ?? []));
   const grants: Grant[] = [];
   for (const ra of user.roleAssignments) {
+    const office = ra.officialAssignment;
+    if (office && (office.endDate !== null || office.startDate > today)) continue; // ended, or not started yet
     let scope: ScopeRef;
     if (ra.scopeType === "ORGANIZATION") scope = ORGANIZATION;
     else if (ra.scopeType === "UNIT" && ra.unitId) scope = { type: "UNIT", unitId: ra.unitId };
     else if (ra.scopeType === "GROUP" && ra.groupId) scope = { type: "GROUP", groupId: ra.groupId };
     else continue; // malformed (the database CHECK forbids it): grants nothing
+    const permissions = ra.role.permissions.map((p) => p.permission);
     grants.push({
       assignmentId: ra.id,
       roleId: ra.role.id,
       roleKey: ra.role.key,
       grantsAll: ra.role.grantsAll,
-      permissions: new Set(ra.role.permissions.map((p) => p.permission).filter(isPermission)),
+      permissions: office
+        ? withOfficeOptions(office.position, permissions, choicesOf(officeAt(ra)!))
+        : new Set(permissions.filter(isPermission)),
       scope,
     });
   }

@@ -533,6 +533,9 @@ test("the scouting page: general data for every reader of the member; forms by p
     editDetails: false,
     editRecords: false,
     removeEntries: false,
+    // The courses have their own permission too (the training leader, D115).
+    editCourses: false,
+    removeCourses: false,
     editShared: false,
     addListNames: false,
     viewProfile: false,

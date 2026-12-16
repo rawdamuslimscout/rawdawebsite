@@ -1,0 +1,458 @@
+# 12 — The troop's offices (الأمانات) and their records: design
+
+**Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
+increments (§14). 12a, structure and access, is built (2026-12-16, D116, §16).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
+
+Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
+[3 What exists today](#3-what-exists-today) · [4 Offices and access](#4-offices-and-access) ·
+[5 Rules common to every register](#5-rules-common-to-every-register) ·
+[6 The secretariat](#6-the-secretariat-أمانة-السر) · [7 The treasury](#7-the-treasury-أمانة-الصندوق) ·
+[8 Equipment](#8-equipment-أمانة-التجهيزات) · [9 An activity's budget and report](#9-an-activitys-budget-and-report) ·
+[10 Permissions](#10-permissions) · [11 Screens](#11-screens) · [12 Privacy, security and audit](#12-privacy-security-and-audit) ·
+[13 Model](#13-model) · [14 Increments](#14-increments) · [15 Earlier decisions this changes](#15-earlier-decisions-this-changes) ·
+[16 As built: 12a](#16-as-built-12a-structure-and-access)
+
+---
+
+## 1. The request
+
+The user, 2026-12-15 (translated): the troop has a structure of leaders and offices at
+three levels, and "what matters is that each one, according to their task, can manage it
+in the best way in the system". There is no «أمين السجلّ» and no «أمين الصحّة» in the
+troop. The offices' work is described in the association's book «كتاب العريف ونظام
+الطلائع» (جمعية الكشاف المسلم في لبنان), pages 30–39, written for paper. The user wants "the
+same concept, made modern". For example, the secretary uploads each incoming and outgoing
+letter's file and manages it. The tasks are about the same at every level.
+
+## 2. The troop's structure
+
+| Level | Leadership | Offices | Council |
+|---|---|---|---|
+| Troop (فوج) | عميد الفوج، نائب عميد الفوج، قائد التدريب | أمين سرّ، أمين صندوق، أمين تجهيزات; other offices such as الإعلام and نادي الفوج | مجلس الفوج: the above and council members |
+| Unit (وحدة), units of every stage | قائد الوحدة | أمين سرّ، أمين صندوق، أمين تجهيزات | مجلس الوحدة: the above and council members |
+| Small group (مجموعة) | its leader | أمين سرّ، أمين صندوق، أمين تجهيزات | — |
+
+The groups of «الجراميز والزهرات» (سداسيات) have their سادوس only, and no offices (D115,
+question 2).
+
+**Names by stage** (the user: "name the unit according to its stage"). The system already
+holds these terms per stage (`StageDefinition`, seeded in increment 1, editable in
+«المهامّ والمراحل»):
+
+| Stage | Unit | Group |
+|---|---|---|
+| الجراميز والزهرات | قطيع، for girls باقة | سداسية |
+| الكشافة والمرشدات | فرقة | طليعة |
+| الكشاف المتقدّم | فرقة (as the scouts', D110; confirmed by D115) | طليعة (same) |
+| الجوّالة والدليلات | عشيرة | رهط |
+
+Every screen of this part names a unit or group by its stage's term: «أمين سرّ الفرقة»,
+«صندوق الطليعة», «سجلّ وارد القطيع». Today only the unit's page does (`unitTerm`).
+
+## 3. What exists today
+
+**Positions** (seeded in increment 1, 02 §1):
+- troop: عميد الفوج، نائب عميد الفوج، قائد تدريب الفوج، أمين سرّ الفوج، أمين صندوق الفوج;
+- unit: قائد الوحدة (أكيلا / قائد / شيخ عشيرة)، عريف أوّل، معاون، مساعد، أمين تجهيزات الوحدة;
+- group: its leader (سادوس / عريف / رائد رهط).
+
+The troop can add its own, troop-wide or for one unit. **Missing:** the troop's أمين
+تجهيزات, the unit's أمين سرّ and أمين صندوق, the three offices of a group, the council
+members, and the troop's other offices.
+
+**Access** comes only from roles given by hand (04 §6). "Being «قائد فرقة» grants nothing in
+the software" (04 §1). Roles that match no office in the troop: «أمين السجلّ», «المسؤول
+الصحي», «مسؤول الوحدة» and «مُطّلع». On production only the system administrator and the
+troop leader hold roles (2026-12-15).
+
+**Health data** is written only with `members.health.write`, held only by «المسؤول الصحي»
+(D37). Nobody holds that role, so nobody can write health data on the live system today.
+
+**The book's registers against the system:**
+
+| Office | Register (the book) | In the system |
+|---|---|---|
+| السرّ | سجلّ الحضور | attendance per activity and day (7a), summaries (7b) |
+| السرّ | سجلّ الطليعة (name, class, birth, joining, address, phones, task) | the member files; printed with «قائمة الأعضاء» and those columns (10b) |
+| السرّ | السجلّ الصحي | the health page (D37) and an activity's health sheet (10c) |
+| السرّ | سجلّ النشاطات | the activities (7a) |
+| السرّ | سجلّ الصادر، سجلّ الوارد | **new** (§6) |
+| السرّ | محضر الجلسة, following the decisions up | **new** (§6) |
+| الصندوق | الاشتراكات الأسبوعية، سجلّ الصندوق، تقرير حركة الصندوق، البيان السنوي، الموازنة، التدقيق الفصلي | **new** (§7, §9); 9b records only the day the joining fee was paid, no amount |
+| التجهيزات | سجلّ الممتلكات، سجلّ الإعارة، التقرير الشهري | **new** (§8) |
+| all three | التقرير الكشفي (a part per office) | **new** (§9) |
+
+## 4. Offices and access
+
+**Offices are positions.** The missing ones are seeded as system positions at their level
+(§3), named by stage (§2). An office in the troop that isn't seeded is added as today, in
+«المهامّ». Appointing someone stays what it is: an appointment in the member's file
+(`OfficialAssignment`), with its dates, its authority and its reference, kept forever.
+
+**Access follows the office** (question 5 (أ)). It replaces the rule that a position grants
+nothing (04 §1), as the user asked:
+- Each office position names the **role** its holders get. One role per office and level,
+  for example «أمين صندوق الوحدة» with its permissions (§10).
+- Appointing a member **who has an account** gives the office's role at the
+  appointment's scope: the troop for a troop office, the unit for a unit office, the group
+  for a group office. The scope comes from the stored appointment, never from the screen.
+- The grant starts at once if the person appointing holds everything the role gives, at the
+  appointment's own level (the no-escalation rule of 04 §5, applied to that level).
+  Otherwise it waits in «صلاحيات بانتظار التأكيد» for someone who may grant the role. A role
+  carrying health reading or writing needs a holder of `roles.grant.health`, as today.
+- **Ending the appointment ends the access**, in the same transaction, done by the
+  database: an ended appointment, a transfer, an ended group membership or an ended
+  membership. No path can forget it.
+- An account created or linked later is offered the access of the member's current
+  offices, under the same confirmation.
+- A grant that came from an appointment changes only through the appointment. Roles
+  given by hand remain, for what no office covers (the system administrator).
+
+**Roles that match no office** (question 7 (ب)): «أمين السجلّ» and «المسؤول الصحي» are
+**retired**: kept with their history and not granted again. «مسؤول الوحدة» and «مُطّلع» stay,
+given by hand. Nobody holds any of the four on production. The troop secretary already
+holds every permission of «أمين السجلّ».
+
+**Writing health data** (question 8, with the user's note), under every rule of D37 (own
+page, each opening logged, four eyes on review):
+- the **troop secretary** writes it, for the whole troop (`members.health.write`);
+- the troop secretary has a **setting** that lets the units' secretaries edit their own
+  members' health data. It is off until they turn it on;
+- a unit secretary's edit **waits for the troop secretary's approval**. Until then the
+  member's data is unchanged, and whoever opens the health page or an activity's health
+  sheet sees that an edit is waiting, so that nobody relies on an answer about to change.
+
+**Group offices** (question 6 (ب), as today): the group's secretary reads the personal and
+health data of their group (D104 stands). Their role carries health reading, so it starts
+only when a holder of `roles.grant.health` confirms it. The group's treasurer and equipment
+officer read neither.
+
+**What each office may do, chosen by the leader of its level** (question 9, with the user's
+note: "make this editable, with many options, so the leader of the troop, the unit or the
+group decides"). Each office starts with the defaults below. The level's leader then turns
+options on or off for that level only, on «صلاحيات المهامّ»:
+- نائب عميد الفوج reads what the troop leader reads, without accounts and roles;
+- قائد التدريب keeps «الدورات والدراسات» and the members' courses;
+- the unit leader's assistants (معاون، مساعد، عريف أوّل) read their unit's members, general
+  and personal data, and its attendance;
+- a council member reads their council's minutes, decisions and the tasks given, and
+  nothing else (question 10).
+
+The options are a fixed list per level (§10). Health data, accounts, roles and
+appointments are never among them. A leader can't open data they don't read themselves.
+The leaders' and the secretaries' own offices aren't options.
+
+## 5. Rules common to every register
+
+- **Each register belongs to a level**: the troop, one unit, or one group. A row carries
+  its level and unit or group, checked by the database (composite keys, as for
+  activities). A unit's offices never see another unit's registers.
+- **Oversight** (questions 11 and 17): the troop leader reads every level;
+  the troop's secretary reads every level's letters and minutes; the troop's treasurer
+  every level's funds; the troop's equipment officer every store.
+- **Nothing is deleted** (database). A wrong entry is **cancelled** with a reason. It stays
+  visible, struck through, out of every total, and its number is never given again.
+- **Numbers come from the database**: a serial per register and level that never restarts
+  (the book's «متسلسل لا يعود إلى الصفر»), and for letters and minutes a number per year,
+  «7/2026». Two people saving at the same time can't get the same number.
+- **Files** (letters, invoices, signed minutes) go to the **private bucket**, as member
+  documents do (D71–D72):
+  - the server authorizes and records the upload, then signs a 5-minute PUT for the
+    exact type and size;
+  - PDF, JPEG, PNG or WebP, up to 10 MB;
+  - opened through a 60-second link after the permission check, each opening logged;
+  - never a public address.
+- **Printing**: every register prints on A4 as the book's tables. The reports (a fund's
+  month, an activity's report) print as letters, with the association's and the troop's
+  header. No downloads in this part; they can be added if the troop asks.
+- **Dates** in the Gregorian calendar. The minutes also show the Hijri date, computed
+  (Umm al-Qura) and correctable by a day (question 12).
+- **Audit**: every change, by whom and when; never a value of personal data.
+
+## 6. The secretariat (أمانة السرّ)
+
+**Outgoing and incoming letters** (سجلّ الصادر والوارد), question 11:
+- **Outgoing**: serial, «رقم/سنة ص», subject, to whom, the date sent, notes, the signed
+  letter's file.
+- **Incoming**: serial, «رقم/سنة و», subject, from whom, the date received, the sender's
+  number («…/… ص»), the decision (موافقة، رفض، للعلم), the file, notes, our reply (an
+  outgoing letter).
+- **Inside the troop**, a letter from one level to another, such as a unit's
+  letter to the troop, reaches the receiver's incoming register by itself. Their secretary
+  gives it an incoming number and records the decision. Each side keeps its own entry.
+- A letter outside the troop (the commissionate, a school, a municipality) is recorded by
+  hand, with its file.
+
+**Meetings and minutes** (محضر الجلسة), question 12:
+- **Bodies** (question 12): مجلس الفوج, each unit's council, and the groups' meetings. A
+  body's members are the holders of its offices and its council members, read from the
+  current appointments.
+- **Before**: the secretary sets the date and place. The system lists those invited and
+  prepares the invitation's text to paste into WhatsApp. It sends nothing itself (D28).
+- **The minutes**, as the book's page 38:
+  - the heading: number «رقم/سنة», place, Gregorian and Hijri dates, opening time, chair;
+  - attendance: present, excused, absent without excuse, from the body's members;
+  - the previous minutes approved;
+  - the incoming letters read, chosen from the incoming register;
+  - the topics, the decisions and the **tasks given**, each with its person and due date;
+  - the **planned activities**, each turned into a draft activity (7a) in one click;
+  - the closing time.
+- **Signing**: the secretary closes the minutes, then the body's leader approves them in
+  the system. Both act as signatures, and the minutes are then frozen. A later correction
+  goes into the next minutes. The signed scan may be attached.
+- **Following up** (the book's task 7): a page of the open decisions and tasks per body,
+  marked done by the secretary with a date and a note; late ones are flagged.
+
+## 7. The treasury (أمانة الصندوق)
+
+- **A fund per level** (question 13): the troop, each unit, each group where there are groups.
+  Each entry is in US dollars or Lebanese pounds, with a balance per currency and no
+  conversion (question 14).
+- **The cash book** (سجلّ الصندوق), per entry:
+  - serial, date, in or out, amount, currency;
+  - description (البيان) and kind (dues, activity fee, donation, purchase, transport,
+    food, other);
+  - the activity it belongs to, if any;
+  - for an expense, the invoice's file.
+
+  The balance is computed, never stored: the book's «الرصيد السابق + (الداخل − الخارج)».
+- **No signature in the system** for an expense (question 15 (ج)): the treasurer records it,
+  with its invoice.
+- **Dues** (question 16, with the user's note: "this must be very customizable"). Today: $15 a
+  month for the troop, collected by the units' treasurers and handed to the troop's
+  treasurer. A dues plan therefore sets, from a given date:
+  - how often (weekly, monthly, yearly), the amount and its currency;
+  - whose fund it is for (the troop's, a unit's, a group's) and who collects it;
+  - the units or groups it concerns.
+
+  A change is a new plan from its date; what was paid before stays as it was. Then:
+  - a grid, members by periods, where the collector marks who paid;
+  - a member may be exempted, with a note only the treasurers concerned and the leader see;
+  - what was collected goes into the collector's cash book by itself;
+  - handing it over is one movement, out of the unit's fund and into the troop's.
+- **The month's report** (تقرير حركة الصندوق), computed: the previous balance, total in,
+  total out, the new balance, in figures and in words. The council members don't see it
+  (question 17).
+- **The year's statement** (البيان السنوي) over the scouting year (1 September to 31
+  August, D111).
+- **The troop treasurer's audit**, every three months (the book's task 9): they review a
+  unit's or group's fund and record «دُقِّق حتى …» with a note. What they audited is
+  locked; a later correction is a new entry.
+
+## 8. Equipment (أمانة التجهيزات)
+
+- **A store per level** (question 18):
+  - the inventory (سجلّ الممتلكات): serial, item, kind, quantity, value per unit and
+    currency, condition (ممتاز، جيد جدًّا، جيد، سيّئ), source (bought, donated by whom,
+    from the troop), date acquired, notes;
+  - items in different conditions are separate lines;
+  - an item never disappears: it **leaves** the store with a date and a reason (تلف،
+    فقدان، إهداء، نقل);
+  - moving items to another level's store is one movement, recorded in both.
+- **Lending** (سجلّ الإعارة):
+  - the item, quantity, borrower, the dates lent, due and returned, the condition when
+    lent and when returned, notes (late, damaged);
+  - the borrower is a member, another level of the troop, or someone outside it, by name;
+  - overdue loans are listed.
+- **The month's report**: a stocktake. The equipment officer confirms each item's
+  quantity and condition, and the report shows what changed and what is out on loan.
+
+## 9. An activity's budget and report
+
+**Not built** (question 19, the user's note: "no need for this; these are considered ordinary
+letters and are put in the outgoing register"). The secretary uploads a budget or a التقرير
+الكشفي as an outgoing letter (§6), and the cash book's entries still name their activity
+(§7). What follows is the proposal, kept for later.
+
+**The budget** (الموازنة, the book's page 34), on an activity's page (7a), before it:
+1. the equipment officer lists what the activity needs, marking what the store has;
+2. the treasurer prices the rest and adds transport and other costs;
+3. the expected number of participants gives the cost per scout;
+4. the proposed fee is that cost plus a margin the treasurer sets.
+
+**The activity report** (التقرير الكشفي, page 39, question 19), after the activity, in three parts, each
+written and signed by its office at the activity's level:
+- **the secretariat**:
+  - filled in: the place and time, and the participants from the attendance;
+  - written: the leadership (for courses), the programme, a summary, the evaluation of
+    the parts and of the leadership;
+- **the treasury**: the fee, the paying participants, the income, the expenses with their
+  invoices (the cash book's entries for the activity), the final balance, against the
+  budget;
+- **equipment**: what was used and the condition it came back in.
+
+Then the activity's leader approves the report. It takes an outgoing number, goes into the
+outgoing register, and is sent to the level above (a unit's to the troop) as in §6. It
+prints on the association's paper.
+
+## 10. Permissions
+
+New permissions, each granted at a scope like the others (04 §3):
+
+| Permission | Allows |
+|---|---|
+| `offices.manage` (12a) | choosing what the offices of a level may do (§4) |
+| `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
+| `letters.read`, `letters.manage` (12b) | the level's letters: reading; recording, numbering, files, cancelling |
+| `meetings.read`, `meetings.manage`, `meetings.approve` (12b) | minutes: reading; writing and following up; the leader's approval |
+| `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
+| `equipment.read`, `equipment.manage` (12d) | the store and its loans |
+
+The options a leader may turn on or off (§4):
+
+| Level | Options |
+|---|---|
+| Troop | members' general, personal and restricted data; former members; reports and their downloads; join applications (reading); courses and studies; activities; attendance; the website's content |
+| Unit | members' general and personal data; reports; activities; attendance; placing members in the unit's groups |
+| Group | members' general and personal data; activities; attendance |
+
+Roles, one per office (names by stage on screen):
+
+| Role | Scope | Main permissions |
+|---|---|---|
+| عميد الفوج | troop | as today, plus every `*.read`, `meetings.approve`, `offices.manage` |
+| نائب عميد الفوج، قائد التدريب | troop | the defaults of §4, then the troop leader's options |
+| أمين سرّ الفوج | troop | as today, plus letters and minutes of the troop, reading every level's, health writing and its setting (§4) |
+| أمين صندوق الفوج | troop | `funds.manage` for the troop, `funds.read` and `funds.audit` for every level |
+| أمين تجهيزات الفوج | troop | `equipment.manage` for the troop, `equipment.read` for every level |
+| قائد الوحدة | unit | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the unit |
+| معاون، مساعد، عريف أوّل | unit | the defaults of §4, then the unit leader's options |
+| أمين سرّ / صندوق / تجهيزات الوحدة | unit | the office's `*.manage` for the unit; the secretary as today (D104), plus health edits to approve when the setting is on (§4) |
+| قائد المجموعة | group | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the group |
+| أمين سرّ / صندوق / تجهيزات المجموعة | group | the office's `*.manage` for the group; the secretary as today (D104) |
+| عضو مجلس الفوج / الوحدة | troop / unit | `meetings.read` for their council |
+| أمين الإعلام | troop | the website's content (`site.content`) |
+| any other office the troop adds | its level | nothing by default, then its leader's options |
+
+Health permissions keep their protection (04 §5): no grant from an appointment carries
+health reading or writing without a holder of `roles.grant.health`.
+
+## 11. Screens
+
+- **«مكتبي»** (my office), on the home page: for each office the user holds, its level and
+  its registers, the tasks due, the overdue loans, the letters waiting for a decision.
+- **Under each level** (the troop's page, each unit's, each group's), tabs per office:
+  - «السرّ»: الصادر، الوارد، المحاضر، المتابعة;
+  - «الصندوق»: السجلّ، الاشتراكات، تقرير الشهر، البيان السنوي;
+  - «التجهيزات»: المخزن، الإعارة، الجرد.
+- **«صلاحيات المهامّ»**: each level's offices and their options, for the level's leader (§4).
+- **«صلاحيات بانتظار التأكيد»** on the accounts page, for those who may confirm (§4).
+- Built for phones first: the offices are kept by scouts and leaders between meetings.
+
+## 12. Privacy, security and audit
+
+- **Scope**: every query is limited by the reader's grants in the database
+  (`memberScopeWhere`'s pattern), never filtered after loading.
+- **Members' names** appear in the dues grid, the loans, the minutes and the reports. A
+  member's dues and exemption are visible only to the fund's treasurer, its leader, and
+  the troop's treasurer and leader.
+- **Health** never appears in these registers. The health sheet stays the only health
+  report (10c).
+- **Files** as member documents (§5). A letter or an invoice may hold personal data, so
+  each opening is logged.
+- **Money**: nothing deleted, cancellations with a reason, and the troop treasurer's audit
+  locking what they audited.
+- **Children**: most of a group's offices are held by scouts. The group secretary's reading
+  of personal and health data (question 6 (ب)) starts only once a holder of
+  `roles.grant.health` confirms it, and each health page opened is logged.
+
+## 13. Model
+
+About 20 new tables, each with RLS like every other table, nothing deleted (triggers),
+amounts as `numeric(14,2)` with a currency:
+
+| Part | Tables |
+|---|---|
+| Access (12a) | `Position.roleId` and `Position.office`; `RoleAssignment.officialAssignmentId` (one live grant per appointment); `OfficeOption` (the leaders' options); `Role.retiredAt`; `StageDefinition.groupOffices`; triggers: a grant must match its appointment, and ends with it. The waiting grants are computed: the current appointments of members with an account that have no live grant |
+| Health edits (12a2) | `HealthChangeRequest`, and the setting |
+| Letters (12b) | `Letter` (level, direction, serial, year and number, subject, counterpart, internal twin, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
+| Minutes (12b) | `Council`, `Meeting`, `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up) |
+| Treasury (12c) | `Fund`, `FundEntry`, `DuesPlan`, `DuesPayment`, `DuesExemption`, `FundAudit` |
+| Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
+
+The level of a row reuses `PositionLevel` (TROOP, UNIT, GROUP) with the unit and group
+under composite keys, as `ScoutingActivity` does.
+
+## 14. Increments
+
+Each is built, tested, rehearsed on a copy of production when it has a migration, and
+approved before the next, in this order (question 20):
+1. **12a: structure and access.** The missing office positions, names by stage, a role per
+   office, access following the appointment, the leaders' options, two roles retired, the
+   troop secretary writing health data.
+   **12a2: the units' secretaries' health edits**: the troop secretary's setting, and the
+   approval of each edit.
+2. **12b: the secretariat.** Letters with their files, internal letters, meetings and
+   minutes, following up.
+3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
+   report, the year's statement, the audit.
+4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
+
+12e, an activity's budget and report, isn't built (§9).
+
+The import (11) stays last.
+
+## 15. Earlier decisions this changes
+
+With D115, these change:
+- **04 §1**, "system roles ≠ scouting positions": access follows the office (§4).
+- **D37**, health written by the health officer alone: the troop secretary writes it, and
+  the units' secretaries when allowed, each edit approved (§4).
+- **D100**, "no «أمين سرّ» position": the secretaries become positions, and their role
+  comes with the appointment.
+- **04 §6**, the shipped roles: two retired (question 7), new ones per office (§10).
+
+## 16. As built: 12a, structure and access
+
+Migration `20261215180000_offices_access`; code in `src/modules/access/office-options.ts`,
+`src/modules/access/grants.ts` and `src/modules/registry/offices.ts`; the screens
+«صلاحيات المهامّ» (`/admin/offices`) and «صلاحيات بانتظار التأكيد» (on «الحسابات», on each
+account, and counted on the home page). The rules chosen while building are in D116.
+
+**Positions.** Nine added: the group's three offices, the unit's secretary, treasurer and
+council member, the troop's equipment officer, أمين الإعلام and the troop's council member.
+Every position names a role. One the troop or a unit adds gets «صاحب مهمّة», which opens
+nothing but the portal until its level's leader turns something on. A title that says
+«الوحدة» or «المجموعة» is shown with the stage's own word («أمين سرّ الفرقة»، «أمين صندوق
+الطليعة»، «أمين سرّ الباقة» for a girls' unit), unless the stage has its own title («أكيلا»).
+
+**Access, step by step:**
+
+| What happens | The office's access |
+|---|---|
+| A member with an active account is appointed, by someone who holds all the role gives there | starts at once |
+| The same, by someone who doesn't | waits, in «صلاحيات بانتظار التأكيد» |
+| The member has no account, or a deactivated one | starts (or waits) when the account is created, linked or reactivated, by the rights of whoever does that |
+| The appointment starts on a later day | applies from that day, in Beirut |
+| The appointment ends in any way; the account is unlinked or linked to someone else | ends in the same transaction, by the database, logged |
+| An administrator withdraws the grant while the appointment lasts | ends, and waits again for a confirmation |
+
+Waiting is computed, never stored, so it can't disagree with the appointments. Confirming
+needs `users.manage` and all the role gives; health needs `roles.grant.health`. In practice:
+- the unit leader's appointments of assistants, treasurers, equipment officers and council
+  members start at once;
+- the secretaries of every level (health), the training leader and the unit leaders wait
+  for the system administrator.
+
+**The options.** Only the differences from the role are stored (`OfficeOption`), per
+position and place. An option brings what it needs (downloads → reports → general data).
+Turning off is always possible. Turning on needs holding it there, except for three kinds
+of work a leader hands out without doing it (activities, attendance, courses and
+studies). Two guards follow from that:
+- **one's own office**: nobody turns on there what they don't hold, and appointing oneself
+  to an office with more than one holds waits;
+- **someone else's account**: what was turned on in an office (apart from that handed-out
+  work) counts like its role for whoever gives the access, or manages its holder's
+  account (a new password link, deactivation). An account administrator can't reach data
+  they don't read by way of an office holder's account.
+
+Fixed, with no options: the leader and the secretary of each level, and the council
+members. Council members have nothing to read until the minutes (12b), treasurers and
+equipment officers until their registers (12c, 12d), beyond what their leader turns on.
+
+**Health data** is written by the troop secretary, who can therefore also add medical
+documents (04 §6). The units' secretaries' edits come with 12a2.
+
+**The cubs' groups** have their سادوس only. It is a setting of the stage, in «المهامّ
+والمراحل»: turning it off for a stage stops new appointments and leaves existing ones.

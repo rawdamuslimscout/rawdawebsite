@@ -147,6 +147,13 @@ export {
   listRoles,
 } from "./accounts";
 export {
+  confirmOfficeAccess,
+  countWaitingOfficeAccess,
+  getOfficesScreen,
+  setOfficeOptions,
+  type OfficeAccessState,
+} from "./offices";
+export {
   issueAccountLink,
   cancelAccountLink,
   redeemAccountLink,

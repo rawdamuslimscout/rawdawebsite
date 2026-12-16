@@ -11,7 +11,7 @@ import {
   type RecordKind,
 } from "./document-rules";
 import { memberTarget } from "./placement";
-import { positionTitle } from "./structure";
+import { positionTitle, TITLE_UNIT_SELECT, titleUnit } from "./structure";
 
 /**
  * Documents of records (increment 5c, D85–D92): a document may support one
@@ -105,20 +105,18 @@ export async function loadMemberRecords(db: Tx, memberId: string, only?: { kind:
             endDate: true,
             position: { select: { titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
             groupMembership: { select: { unitId: true, groupId: true, group: { select: { name: true } } } },
-            unitMembership: { select: { unitId: true, unit: { select: { stage: { select: { registryStage: { select: { id: true } } } } } } } },
+            unitMembership: { select: { unitId: true, unit: { select: TITLE_UNIT_SELECT } } },
           },
           orderBy: [{ startDate: "asc" }, { createdAt: "asc" }],
         })
       : [],
   ]);
 
-  // The stage of a group's unit, to title a group-level appointment as the member page does.
+  // A group's unit, to title a group-level appointment as the member page does.
   const groupUnits = [...new Set(assignments.flatMap((a) => (a.groupMembership ? [a.groupMembership.unitId] : [])))];
-  const stageOfUnit = new Map(
+  const titleOfUnit = new Map(
     groupUnits.length
-      ? (
-          await db.orgNode.findMany({ where: { id: { in: groupUnits } }, select: { id: true, stage: { select: { registryStage: { select: { id: true } } } } } })
-        ).map((u) => [u.id, u.stage?.registryStage?.id ?? null])
+      ? (await db.orgNode.findMany({ where: { id: { in: groupUnits } }, select: { id: true, ...TITLE_UNIT_SELECT } })).map((u) => [u.id, titleUnit(u)])
       : [],
   );
 
@@ -132,14 +130,12 @@ export async function loadMemberRecords(db: Tx, memberId: string, only?: { kind:
     ...positions.map((r) => of("EXTERNAL_POSITION", r, joined(r.title, r.scopeName))),
     ...tasks.map((r) => of("TASK", r, r.title)),
     ...assignments.map((a): MemberRecordRef => {
-      const stageId = a.groupMembership
-        ? (stageOfUnit.get(a.groupMembership.unitId) ?? null)
-        : (a.unitMembership?.unit.stage?.registryStage?.id ?? null);
+      const unit = a.groupMembership ? titleOfUnit.get(a.groupMembership.unitId) : a.unitMembership ? titleUnit(a.unitMembership.unit) : null;
       return {
         kind: "APPOINTMENT",
         id: a.id,
         ref: recordRef("APPOINTMENT", a.id),
-        label: joined(positionTitle(a.position, stageId), a.groupMembership?.group.name),
+        label: joined(positionTitle(a.position, unit), a.groupMembership?.group.name),
         removed: false,
         ended: a.endDate !== null,
         section: null,

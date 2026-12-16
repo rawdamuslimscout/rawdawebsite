@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { holdsAt, ORGANIZATION } from "@/modules/access";
-import { actorGrants, authorize, type Actor } from "./access";
+import { actorGrants, allowed, authorize, type Actor } from "./access";
 import {
   auditTx,
   blank,
@@ -18,7 +18,7 @@ import {
 } from "./common";
 import { fail } from "./errors";
 import { loadMember, memberTarget } from "./placement";
-import { courseTypeForSession, STUDY_TRACKS, studyTypeForSession } from "./course-lists";
+import { courseTypeForSession, keepsCourses, STUDY_TRACKS, studyTypeForSession } from "./course-lists";
 
 /**
  * Profile sections 6–8 (02-member-registry.md §4): the scouting record, the
@@ -102,6 +102,17 @@ async function canWrite(tx: Tx, actor: Actor, permission: "members.write" | "rec
   await loadMember(tx, memberId);
   return authorize(tx, actor, permission, memberTarget(memberId));
 }
+
+/** Courses and studies: whoever writes the scouting records, or the training leader (courses.write, D115). */
+async function canWriteCourses(tx: Tx, actor: Actor, memberId: string) {
+  await loadMember(tx, memberId);
+  const grants = await actorGrants(tx, actor);
+  const target = memberTarget(memberId);
+  if (!(await allowed(tx, grants, "records.write", target)) && !(await allowed(tx, grants, "courses.write", target))) fail("FORBIDDEN");
+  return grants;
+}
+
+const isCourseRow = (kind: ScoutingRowKind) => kind === "course" || kind === "study";
 
 /** Copies the given keys, turning "" into NULL (notes stay text); absent keys stay absent ("not changed"). */
 function pick<K extends string>(data: Partial<Record<K, unknown>>, keys: readonly K[]) {
@@ -200,7 +211,7 @@ const auditRow = (tx: Tx, actor: Actor, kind: ScoutingRowKind, verb: string, row
 async function rowForChange(tx: Tx, actor: Actor, kind: ScoutingRowKind, id: string) {
   const row = await rows(tx, kind).findUnique({ where: { id }, select: { id: true, memberId: true, removedAt: true } });
   if (!row) fail("ENTRY_NOT_FOUND");
-  const grants = await canWrite(tx, actor, "records.write", row.memberId);
+  const grants = isCourseRow(kind) ? await canWriteCourses(tx, actor, row.memberId) : await canWrite(tx, actor, "records.write", row.memberId);
   if (row.removedAt) fail("ENTRY_REMOVED");
   return { row, grants };
 }
@@ -220,7 +231,8 @@ export async function removeScoutingEntry(actor: Actor, input: z.input<typeof re
   const { kind, id, reason } = parseInput(removeInput, input);
   return inTransaction(async (tx) => {
     const { row, grants } = await rowForChange(tx, actor, kind, id);
-    if (!holdsAt(grants, "records.write", ORGANIZATION)) fail("RECORD_REMOVAL_NEEDS_TROOP_LEVEL");
+    const troopLevel = isCourseRow(kind) ? keepsCourses(grants) : holdsAt(grants, "records.write", ORGANIZATION);
+    if (!troopLevel) fail("RECORD_REMOVAL_NEEDS_TROOP_LEVEL");
     await rows(tx, kind).update({ where: { id }, data: { removedAt: new Date(), removedById: actor.userId, removeReason: reason } });
     await auditRow(tx, actor, kind, "remove", row);
   });
@@ -394,7 +406,7 @@ const updateCourseInput = z.object({ courseId: idSchema, ...courseShape, notes: 
 export async function addCourseParticipation(actor: Actor, input: z.input<typeof addCourseInput>) {
   const data = parseInput(addCourseInput, input);
   return inTransaction(async (tx) => {
-    const grants = await canWrite(tx, actor, "records.write", data.memberId);
+    const grants = await canWriteCourses(tx, actor, data.memberId);
     let courseId = blank(data.courseId);
     if (courseId) {
       if (!(await tx.scoutingCourse.findUnique({ where: { id: courseId }, select: { id: true } }))) fail("COURSE_NOT_FOUND");
@@ -446,7 +458,7 @@ export async function updateCourse(actor: Actor, input: z.input<typeof updateCou
   const { courseId, typeId, newName, year, ...fields } = parseInput(updateCourseInput, input);
   return inTransaction(async (tx) => {
     const grants = await actorGrants(tx, actor);
-    if (!holdsAt(grants, "records.write", ORGANIZATION)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
+    if (!keepsCourses(grants)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
     const before = await tx.scoutingCourse.findUnique({ where: { id: courseId } });
     if (!before) fail("COURSE_NOT_FOUND");
     const data = pick(fields, COURSE_KEYS);
@@ -492,7 +504,7 @@ const updateStudyInput = z.object({ studyId: idSchema, ...studyShape, notes: not
 export async function addStudyParticipation(actor: Actor, input: z.input<typeof addStudyInput>) {
   const data = parseInput(addStudyInput, input);
   return inTransaction(async (tx) => {
-    const grants = await canWrite(tx, actor, "records.write", data.memberId);
+    const grants = await canWriteCourses(tx, actor, data.memberId);
     let studyId = blank(data.studyId);
     if (studyId) {
       if (!(await tx.leadershipStudy.findUnique({ where: { id: studyId }, select: { id: true } }))) fail("STUDY_NOT_FOUND");
@@ -539,7 +551,7 @@ export async function updateStudy(actor: Actor, input: z.input<typeof updateStud
   const { studyId, typeId, newName, newTrack, year, ...fields } = parseInput(updateStudyInput, input);
   return inTransaction(async (tx) => {
     const grants = await actorGrants(tx, actor);
-    if (!holdsAt(grants, "records.write", ORGANIZATION)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
+    if (!keepsCourses(grants)) fail("SHARED_EDIT_NEEDS_TROOP_LEVEL");
     const before = await tx.leadershipStudy.findUnique({ where: { id: studyId } });
     if (!before) fail("STUDY_NOT_FOUND");
     const data = pick(fields, STUDY_KEYS);

@@ -57,6 +57,8 @@ export default async function AdminLayout({
       links: [
         ...(can.users ? [{ href: "/admin/users", label: "الحسابات" }] : []),
         ...(can.roles ? [{ href: "/admin/roles", label: "الأدوار" }] : []),
+        // What each level's leader lets its offices do (increment 12a).
+        ...(can.offices ? [{ href: "/admin/offices", label: "صلاحيات المهامّ" }] : []),
       ],
     },
   ];

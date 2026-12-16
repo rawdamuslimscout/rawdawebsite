@@ -2160,6 +2160,79 @@ not exist), the activities, «التقارير» and «قائمة الأعضاء
 `/join`, `/join/apply` and `mis`'s sign-in page answered 200. Step 3 waits for someone
 who reads health data: nobody holds such a role on production yet.
 
+### Applying increment 12a: the troop's offices and their access
+
+One migration, `20261215180000_offices_access` (06 D115–D116). It only adds:
+- one table (`OfficeOption`), one enum, five columns (`Position.roleId`, `Position.office`,
+  `RoleAssignment.officialAssignmentId`, `Role.retiredAt`, `StageDefinition.groupOffices`),
+  four triggers; `rf_role_assignment_guard` and the index
+  `RoleAssignment_no_duplicate_active` replaced by wider ones;
+- 12 roles and 9 positions; a role named by every position;
+- `offices.manage` for the troop, unit and group leaders, `members.health.write` for the
+  troop secretary, `courses.write` for the training leader;
+- «أمين السجلّ» and «المسؤول الصحي» retired; the cubs' groups without offices;
+- 18 `audit_d115_` entries, and one more per position the troop had added.
+
+It gives **nobody** access: existing appointments of members with an account only appear
+as waiting for a confirmation. The running release keeps working after the migration.
+Apply the migration first, then merge. No setting or variable changes.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-offices-apply`.
+2. Read-only precheck (`checks-12a.cjs precheck`, counts and keys only). Expect: 36
+   applied, the last one `20261215120000_reports_troop_secretary`, none unfinished; 11
+   system positions and 12 system roles; no position with one of the new titles (an
+   active one would stop the migration); 106 tables with RLS; 126 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12a.cjs verify`): no drift; 20 positions, 24 roles, the permissions as
+   above; no grant changed; 107 tables with RLS; 130 `rf_*` triggers; the other tables'
+   contents identical to the snapshot.
+5. Merge to `main` (Vercel deploys it).
+6. Smoke test, signed out: `mis…/admin/offices` goes to the sign-in page. Signed in as the
+   system administrator: «صلاحيات المهامّ» in the menu; «صلاحيات بانتظار التأكيد» on
+   «الحسابات», with the troop secretary appointed since 2026-12-08, whose access starts when
+   it is confirmed.
+
+Rollback (rehearsed), in one transaction: `rollback-offices-access.sql`, kept with the
+snapshot in `../rawda-backups/2026-12-16-before-offices`. It ends every access that came
+from an appointment (logged), and takes back the permissions, the triggers, the columns
+and the table, so what the leaders set in «صلاحيات المهامّ» is lost. Positions and roles
+never used are deleted; a used position is archived and a used role kept, since history
+names them. Appointments, members and accounts stay. Then promote the previous deployment
+on Vercel at once: the 12a code doesn't run without the migration.
+
+**Rehearsal, 2026-12-16.** On a local copy: production's 36 migrations applied, then a
+read-only snapshot of production taken that day (`../rawda-backups/2026-12-16-before-offices`)
+loaded into it:
+- the precheck and the verify scripts passed; no drift; the tables changed only as
+  expected (`AuditLog` +18, `Position` 11 → 20, `Role` 12 → 24, `RolePermission` 116 → 142);
+- the rollback gave back the schema identical and every table identical apart from
+  `AuditLog`; re-applying gave the same result;
+- through the new code, as production's system administrator: the appointed troop
+  secretary listed as waiting, with nothing open before and their work open after the
+  confirmation; the six units' offices named by their stage; a made-up member appointed
+  to two offices, an option turned on, an appointment ended and its access with it;
+- rolled back once more after that use: the schema identical again, two used positions
+  archived and one used role kept.
+The copy was deleted afterwards.
+
+Checked before merging, 2026-12-16:
+- 216 unit tests (6 new) and 223 integration tests (18 new in `offices.int.ts`: at once or
+  waiting, who confirms, the same confirmation three times at once, the five ways an
+  appointment ends, a role also given by hand, the account created, linked, unlinked and
+  reactivated, a later first day, the options and their limits, one's own office, an
+  account administrator kept out, the cubs' groups, the training leader, the database's
+  own refusals). The tests of older rules changed by D115 were rewritten to the new
+  ones. Typecheck, lint, the production build.
+- The built app ran locally on made-up data, in a browser, as ten people (69 checks):
+  each office's menu and pages; an appointment made on the member's page; the options
+  saved; the waiting access confirmed; the appointment ended; pages at a computer's and
+  a phone's width.
+- Found and fixed while testing: what a leader had added to an office did not count for
+  an account administrator opening that office holder's account (D116); the reason given
+  for a refusal depended on the order of the permissions.
+- Seen once and not again: one hydration warning (React 418) in the browser's console
+  during the first run, on a page not identified; none in about 300 later page loads.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

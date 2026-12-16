@@ -100,7 +100,8 @@ test("the migration: the troop secretary processes applications, the troop leade
   const holders = async (permission: string) =>
     (await prisma.rolePermission.findMany({ where: { permission }, select: { roleId: true }, orderBy: { roleId: "asc" } })).map((h) => h.roleId);
   assert.deepEqual(await holders("applications.process"), ["role_troop_secretary"]);
-  assert.deepEqual(await holders("applications.read"), ["role_troop_leader", "role_troop_secretary"]);
+  // The deputy reads what the troop leader reads (D115).
+  assert.deepEqual(await holders("applications.read"), ["role_deputy_troop_leader", "role_troop_leader", "role_troop_secretary"]);
   const logged = await prisma.auditLog.findMany({ where: { id: { startsWith: "audit_9a_" } }, orderBy: { id: "asc" } });
   assert.equal(logged.length, 3);
   for (const entry of logged) {

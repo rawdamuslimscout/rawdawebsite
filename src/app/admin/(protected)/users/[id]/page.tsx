@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { beirutToday } from "@/lib/beirut-day";
 import { requireActor } from "@/lib/session";
 import { getUserScreen } from "@/modules/registry";
-import { LINK_PURPOSE_LABELS, SCOPE_TYPE_LABELS, formatDateTime } from "@/modules/registry/labels";
+import { LINK_PURPOSE_LABELS, SCOPE_TYPE_LABELS, formatDateTime, formatDay } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
 import { ActionForm, Disclosure } from "../../_registry/forms";
 import { Badge, Empty, Facts, Field, FieldGrid, PageHeader, Section, Table, inputClass } from "../../_registry/ui";
+import { WaitingAccess } from "../../_registry/waiting-access";
 import IssueLink from "../IssueLink";
 import {
   cancelLinkAction,
@@ -22,7 +24,8 @@ export const dynamic = "force-dynamic";
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { user, grants, liveLink, options, can } = await load(() => getUserScreen(actor, id));
+  const { user, grants, liveLink, waiting, options, can } = await load(() => getUserScreen(actor, id));
+  const today = formatDay(beirutToday());
   const active = grants.filter((g) => !g.revokedAt);
   const revoked = grants.filter((g) => g.revokedAt);
 
@@ -113,7 +116,16 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         </Section>
       )}
 
-      <Section title="الأدوار" description="الدور يحدّد ما يراه الحساب وما يعدّله، في الفوج كلّه أو في وحدة أو مجموعة.">
+      {waiting.length > 0 && (
+        <Section title="صلاحيات بانتظار التأكيد" description="من مهامّ صاحب الحساب الحالية. تسري بعد تأكيدها، وتنتهي بانتهاء المهمّة.">
+          <WaitingAccess rows={waiting} showAccount={false} />
+        </Section>
+      )}
+
+      <Section
+        title="الأدوار"
+        description="الدور يحدّد ما يراه الحساب وما يعدّله، في الفوج كلّه أو في وحدة أو مجموعة. ما جاء مع مهمّة ينتهي بانتهائها؛ والباقي ممنوح يدويًّا ويبقى حتّى يُسحب."
+      >
         {active.length === 0 ? (
           <Empty>لا أدوار لهذا الحساب (يرى ملفّه فقط إن كان مرتبطًا بعضو).</Empty>
         ) : (
@@ -123,13 +135,26 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge>{g.roleName}</Badge>
                   <span>{g.scope}</span>
+                  {g.office && (
+                    <Badge tone="green">
+                      مع مهمّة «{g.office.title}»
+                    </Badge>
+                  )}
+                  {g.office && formatDay(g.office.startDate) > today && (
+                    <Badge tone="gray">
+                      تسري من&nbsp;<bdi dir="ltr">{formatDay(g.office.startDate)}</bdi>
+                    </Badge>
+                  )}
                   {g.protected && <Badge tone="amber">يشمل البيانات الصحية</Badge>}
                   <span className="text-xs text-brand-ink/50">
                     منذ {formatDateTime(g.grantedAt)}
-                    {g.grantedBy ? ` — منحه ${g.grantedBy}` : ""}
+                    {g.grantedBy ? ` — ${g.office ? "أعطاه" : "منحه"} ${g.grantedBy}` : ""}
                   </span>
                 </div>
                 {g.note && <p className="mt-1 text-xs text-brand-ink/60">{g.note}</p>}
+                {g.office && g.revocable && (
+                  <p className="mt-1 text-xs leading-5 text-brand-ink/60">إن سحبته والمهمّة قائمة، عاد إلى «بانتظار التأكيد». لإنهاء المهمّة نفسها: صفحة العضو.</p>
+                )}
                 {g.revocable && (
                   <div className="mt-2">
                     <Disclosure label="سحب الدور" variant="danger">
@@ -156,7 +181,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             <Disclosure label="منح دور" variant="primary">
               <ActionForm action={grantRoleAction.bind(null, user.id)} submitLabel="منح" success="مُنح الدور، ويسري فورًا.">
                 <FieldGrid>
-                  <Field label="الدور" hint="تظهر فقط الأدوار التي تملك أنت صلاحياتها على مستوى الفوج.">
+                  <Field label="الدور" hint="لمن لا مهمّة له تعطيه الصلاحية. تظهر فقط الأدوار التي تملك أنت صلاحياتها على مستوى الفوج.">
                     <select name="roleId" required className={inputClass}>
                       {options.roles.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -199,7 +224,10 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             <Table head={["الدور", "النطاق", "مُنح", "سُحب", "السبب"]}>
               {revoked.map((g) => (
                 <tr key={g.id} className="text-brand-ink/70">
-                  <td className="px-2 py-2">{g.roleName}</td>
+                  <td className="px-2 py-2">
+                    {g.roleName}
+                    {g.office && <span className="block text-xs text-brand-ink/55">مع مهمّة «{g.office.title}»</span>}
+                  </td>
                   <td className="px-2 py-2">{g.scope}</td>
                   <td className="px-2 py-2 text-xs">
                     {formatDateTime(g.grantedAt)}

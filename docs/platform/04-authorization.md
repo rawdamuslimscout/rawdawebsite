@@ -24,6 +24,9 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 * **System roles ≠ scouting positions.** Being «قائد فرقة» grants nothing in the software.
   An administrator grants roles explicitly. (Suggesting a role when a position is
   assigned is possible later, but it will always need a human to confirm.)
+  **Changed by D115 (2026-12-15), in increment 12a ([12-offices.md](12-offices.md) §4, §16):**
+  each office position names a role. An appointment gives it at the appointment's scope, at
+  once or after someone who may grant it confirms, and ending the appointment ends it.
 
 ## 2. Permission catalog (defined in code)
 
@@ -33,13 +36,13 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R), `members.health.read` 🔒 (H); the same with `.write` |
 | Member lifecycle | `members.create`, `members.status` (suspend, reactivate, end, re-admit; activity status), `members.archive`, `members.verify`, `members.export`, `members.export.health` 🔒, `members.former.read` (members whose membership ended), `members.former.manage` (per departure: may the unit still see them) |
 | Placement and appointments | `placement.manage` (unit/group memberships, transfers), `groups.manage`, `positions.manage`, `appointments.manage` |
-| Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks) |
+| Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks); `courses.write` (since 12a: courses and studies only, their lists and participants, the training leader's part of it) |
 | Documents | `documents.upload`, `documents.verify`, `documents.purge` (reading follows the class: identity documents need R, medical need H) |
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
-| Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read` |
+| Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read`; `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
 
 🔒 = protected (§5). `RolePermission.permission` stores these strings; the service rejects
@@ -88,6 +91,10 @@ can(user, permission, target):
   → allowed if any assignment matches
 ```
 
+A grant that came from an appointment (`officialAssignmentId`, since 12a) applies from the
+appointment's first day, and its role's permissions are taken with what the level's leader
+turned on or off in that office (`OfficeOption`, 12 §16).
+
 * The decision is `evaluate(grants, permission, target)`, a pure function (unit-tested
   case by case), on a target resolved from the database (`resolveTarget`: the member's
   current unit and groups, the departures opened to their unit). Grants and placement are
@@ -121,7 +128,9 @@ can(user, permission, target):
   user holds for the whole troop; a role with "all permissions" only by someone who holds
   one. So the troop leader (every permission except the protected ones) manages accounts
   and ordinary roles, but can't hand out health access, can't make anyone a system
-  administrator, and can't deactivate one.
+  administrator, and can't deactivate one. Since 12a, an office's access given by an
+  appointment is weighed at the appointment's own place rather than the whole troop, and
+  what its leader turned on in it counts too (12 §16, 06 D116).
 * The database keeps at least one active system administrator at all times (revoking the
   last grant or deactivating the last holder is refused, race-free).
 * Every health read (profile view with the health tab, medical document access, an
@@ -138,7 +147,7 @@ can(user, permission, target):
 | Role | Scope | Permissions (summary) |
 |---|---|---|
 | مدير النظام (system administrator) | ORGANIZATION | `grantsAll` (all except 🔒) |
-| أمين السجل (registry officer) | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
+| أمين السجل (registry officer), **retired** since 12a (06 D115): not granted any more | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
 | قائد وحدة (unit leader) | UNIT | members G/P read in the unit, **health read 🔒 and emergency contacts** for the unit (question 9, 11), positions of the unit (create/edit/archive its own, question 3), placement and appointments in the unit |
@@ -146,9 +155,15 @@ can(user, permission, target):
 | أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; no writing to member files |
 | أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
 | عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108), `applications.process` (since 9a, 06 D109: the troop leader reads the join applications); former members, `members.former.manage` |
-| مسؤول صحي (health officer) | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
+| مسؤول صحي (health officer), **retired** since 12a (06 D115): not granted any more | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
+| نائب عميد الفوج (deputy troop leader), since 12a | ORGANIZATION | reads what the troop leader reads: members G/P/R, former members, reports, join applications; then the troop leader's options |
+| قائد تدريب الفوج (training leader), since 12a | ORGANIZATION | members G read, `courses.write`; then the troop leader's options |
+| مساعدو قائد الوحدة (معاون، مساعد، عريف أوّل), since 12a | UNIT | members G/P read for the unit; then the unit leader's options |
+| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view` until their registers (12c, 12d); then their leader's options |
+| عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view` until the minutes (12b); no options |
+| صاحب مهمّة (office holder), since 12a | any | `dashboard.view`: the role of every position the troop or a unit adds; then its leader's options |
 
 Today's admins become `User`s with the **same ids** (the audit trail and current sessions
 stay valid) and get the system administrator role; no one loses access at the switch.
@@ -175,6 +190,12 @@ the unit leader general and personal read (emergency contacts are personal data)
 for their unit. Shipped roles keep their key, flags and scopes; their names and
 permissions can be edited under the rules of §5.
 
+Since increment 12a (migration `20261215180000_offices_access`, 06 D115–D116): these roles
+come with the appointment to their position (12 §16) and can still be given by hand for
+what no office covers; `offices.manage` for the troop leader, the unit leader and the group
+leader; `members.health.write` for the troop secretary; `courses.write` for the training
+leader (so, like the secretariat's permissions, not held by the troop leader).
+
 Documents (increment 5a, 06 D70): uploading needs `documents.upload` **and** the write
 permission of the document's class, reviewing `documents.verify` and its read permission,
 purging a health document `documents.purge` and `members.health.read`. As shipped,
@@ -185,6 +206,8 @@ the system administrator has all three but never the health permissions. So **no
 role can upload or purge a medical document**: the health officer's "medical documents"
 above was never given `documents.upload`, and no role holds both `documents.purge` and
 `members.health.read`. Until the troop decides (06 D70), an account can hold two roles.
+**Since 12a** the troop secretary writes health data (06 D115, question 8), and holds
+`documents.upload`, so they also add medical documents; purging one still takes two roles.
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
@@ -203,7 +226,8 @@ reviewing it need only what any document needs.
 The **lists of courses and studies** (increment 4e, 06 D96–D97): adding, renaming,
 annotating or withdrawing an entry, including typing a new name while adding a session,
 needs `records.write` for the whole troop (held at troop level). As shipped, that is the
-registry officer and the troop secretary. Reading the lists and each entry's page needs
+registry officer and the troop secretary; since 12a `courses.write` for the whole troop is
+enough, as the training leader holds. Reading the lists and each entry's page needs
 `members.read` somewhere. The participants shown are only the members the reader may
 read, filtered in the database by the same member scope as the member list.
 
@@ -215,7 +239,8 @@ Deactivation keeps the user and their audit trail, revokes sessions, and never t
 the linked `Member`. Login stays rate-limited and audited (built).
 
 Built in increment 2: creating an account (optionally with a password, otherwise it can't
-sign in yet), linking it to a member (grants nothing by itself), deactivation (sessions
+sign in yet), linking it to a member (since 12a it gives the access of the member's current
+offices, 12 §16; nothing otherwise), deactivation (sessions
 end at once; the roles are kept and apply again on reactivation), reactivation. Accounts
 are never deleted (the database refuses). Usernames are stored lower-case, sign-in is
 case-insensitive, and a deactivated account or one without a password is answered like a
@@ -239,5 +264,6 @@ never return out-of-scope rows; revoked role effective on the next request.
 Built: `tests/access.test.ts` (the decision, case by case) and
 `tests/integration/authorization.int.ts` (scenarios 8, 9 and 10 of the brief, former
 members, protected permissions and the no-escalation rule, the database rules on users,
-roles and grants, the shipped roles), plus `tests/integration/auth.int.ts` for sign-in.
+roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` and
+`tests/integration/offices.int.ts` (access following the appointment, the options), plus `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).

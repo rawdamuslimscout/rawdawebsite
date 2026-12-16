@@ -292,7 +292,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               removed={p.removed}
               documents={docs("COURSE", p)}
               edit={
-                can.editRecords && (
+                can.editCourses && (
                   <div className="space-y-4">
                     <ActionForm action={updateCourseParticipationAction.bind(null, p.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                       <ParticipationFields p={p} />
@@ -308,11 +308,11 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
                   </div>
                 )
               }
-              remove={can.removeEntries && <RemoveForm kind="course" id={p.id} memberId={m} />}
+              remove={can.removeCourses && <RemoveForm kind="course" id={p.id} memberId={m} />}
             />
           ))}
         </List>
-        {can.editRecords && (
+        {can.editCourses && (
           <Add label="إضافة دورة">
             <ActionForm action={addCourseAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الدورة.">
               <Field label="دورة منعقدة مسجّلة" hint="إن كانت الدورة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دورة منعقدة جديدة» واملأ بياناتها أدناه.">
@@ -835,7 +835,7 @@ function StudySection({
   studies: StudyOption[];
   types: StudyTypeOption[];
   memberId: string;
-  can: { editRecords: boolean; editShared: boolean; removeEntries: boolean; addListNames: boolean };
+  can: { editCourses: boolean; editShared: boolean; removeCourses: boolean; addListNames: boolean };
   docs: DocsOf;
 }) {
   return (
@@ -850,7 +850,7 @@ function StudySection({
             removed={p.removed}
             documents={docs("STUDY", p)}
             edit={
-              can.editRecords && (
+              can.editCourses && (
                 <div className="space-y-4">
                   <ActionForm action={updateStudyParticipationAction.bind(null, p.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                     <ParticipationFields p={p} />
@@ -866,11 +866,11 @@ function StudySection({
                 </div>
               )
             }
-            remove={can.removeEntries && <RemoveForm kind="study" id={p.id} memberId={m} />}
+            remove={can.removeCourses && <RemoveForm kind="study" id={p.id} memberId={m} />}
           />
         ))}
       </List>
-      {can.editRecords && (
+      {can.editCourses && (
         <Add label="إضافة دراسة">
           <ActionForm action={addStudyAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الدراسة.">
             <Field label="دراسة منعقدة مسجّلة" hint="إن كانت الدراسة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دراسة منعقدة جديدة» واملأ بياناتها أدناه.">

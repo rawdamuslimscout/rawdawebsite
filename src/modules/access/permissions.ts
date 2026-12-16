@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   "positions.manage",
   "appointments.manage",
   "records.write",
+  "courses.write", // the lists of courses and studies, and who took part: the training leader's part of records.write (D115)
+  "offices.manage", // what the offices of one's level may do (D115, question 9)
   // Documents
   "documents.upload",
   "documents.verify",
