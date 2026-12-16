@@ -23,7 +23,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | **answered** 2026-12-14 by the user's delegation: each proposal stands (D111) |
 | [11-import.md](11-import.md) | Importing the existing members: sources, mapping, checks, duplicates, preview, commit and undo; permissions, privacy and audit; updates 02 §10 | **proposed** 2026-12-15, waiting for the troop's answers |
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
-| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, built 2026-12-16 (D119) |
+| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, built 2026-12-17 (D120) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
@@ -431,7 +431,7 @@ other's. Rules in D118 and [12-offices.md](12-offices.md) §18. Proven by
 of the app and rehearsed on a local copy of production's data, rollback and re-apply
 included; how it was applied is in the runbook (§4).
 
-**Registry increment 12b2, the minutes (built 2026-12-16, not yet on production):** migration
+**Registry increment 12b2, the minutes (built and live on production 2026-12-16):** migration
 `20261217090000_meetings` (4 new tables, 3 enums, 4 triggers, four permissions for the
 offices' roles; the registers' file tables may now belong to a meeting; nothing dropped).
 «محاضر الجلسات»: the troop's council, each unit's and each group call their meetings and keep
@@ -439,8 +439,16 @@ their minutes, written in the system, uploaded as a file, or both. The secretary
 the leader approves them, and they are frozen; the tasks and decisions are followed up. Rules
 in D119 and [12-offices.md](12-offices.md) §19. Proven by `tests/meeting-rules.test.ts` and
 `tests/integration/meetings.int.ts`; checked on a local copy of the app and rehearsed on a
-local copy of production's data, rollback and re-apply included; how to apply it is in the
+local copy of production's data, rollback and re-apply included; how it was applied is in the
 runbook (§4).
+
+**Registry increment 12b3, the councils' details (built 2026-12-17, not yet on production):**
+migration `20261217120000_units_read_groups` (data only: four role permissions, a title). A
+unit's leader and secretary read their groups' letters and minutes; the council of a cubs'
+unit is «مجلس الصخرة», its leaders from بالو up; a group is its own council. Rules in D120 and
+[12-offices.md](12-offices.md) §20. Proven by `tests/meeting-rules.test.ts`,
+`tests/integration/meetings.int.ts` and `letters.int.ts`; how to apply it is in the runbook
+(§4).
 
 **Not built yet**, in the order the user chose (2026-12-10, then 2026-12-15):
 - the troop's offices' other records, increments 12c (treasury) and 12d (equipment) (design in

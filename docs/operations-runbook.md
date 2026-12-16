@@ -2461,6 +2461,63 @@ Checked before merging, 2026-12-16:
   created; the search; the pages closed to others; the printed minutes; pages at a computer's
   and a phone's width.
 
+**Done on production, 2026-12-16**, with the user's approval:
+- backup `../rawda-backups/2026-12-17-before-minutes-apply` (112 tables); the precheck as
+  expected; the migration applied at 22:09 UTC; the checks as expected, no drift;
+- compared with the backup: `AuditLog` 491 → 508, `RolePermission` 162 → 188, 16
+  descriptions in `Role`, `_prisma_migrations` +1; every other table identical;
+- merged (ed3f463) and pushed at 22:10 UTC; deployed by 22:14 UTC (build
+  `BcgrV-w0pfq8glFp0fB9D`);
+- signed out: the minutes' pages and files go to the sign-in page, `www…/admin/meetings` goes
+  to `mis…`, the public pages answer. The signed-in check of step 6 is the troop
+  secretary's.
+
+### Applying increment 12b3: the councils' details
+
+One migration, `20261217120000_units_read_groups` (06 D120), data only: `letters.oversee` and
+`meetings.oversee` for a unit's leader and secretary (four role permissions), those two roles'
+descriptions where they still read as shipped, the title «عضو مجلس الصخرة» for the cubs'
+stage, 3 `audit_d120_` entries. No table, column, type or function changes.
+
+The running release keeps working after it, and already lets the units' leaders and
+secretaries read their groups' letters and minutes. Apply it first, then merge.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-units-read-groups-apply`.
+2. Read-only precheck (`checks-12b3.cjs precheck`). Expect: 40 applied, the last one
+   `20261217090000_meetings`; 188 role permissions; 14 stage titles; the 2 descriptions as
+   shipped; 116 tables with RLS; 139 `rf_*` triggers.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12b3.cjs verify`): no drift; 192 role permissions; 15 stage titles; the same
+   tables and triggers; the other tables' contents identical to the snapshot.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Signed in as the troop secretary, «محاضر الجلسات»: the cubs' units' councils read «مجلس
+   الصخرة».
+
+Rollback (rehearsed), in one transaction: `rollback-units-read-groups.sql`, kept with the
+snapshot in `../rawda-backups/2026-12-17-before-group-councils`. Nothing the troop recorded is
+lost. Putting back the previous deployment alone is also safe: it runs with this data.
+
+**Rehearsal, 2026-12-17.** On local copies: production's 40 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-17-before-group-councils`):
+- the precheck and the verify scripts passed; no drift; the schema unchanged; the tables
+  changed only as expected (`AuditLog` +3, `RolePermission` 188 → 192, `PositionTitle` 14 →
+  15, 2 descriptions in `Role`);
+- the rollback, on a second copy, gave back every table identical apart from `AuditLog`;
+  re-applied without error;
+- through the new code, with a made-up group, a cubs' unit and eleven made-up people: the
+  whole group listed under its own name; its minutes written, closed and approved by its own
+  secretary and leader; the unit's leader and secretary reading its letters and minutes,
+  changing nothing, and seeing nothing of minutes being written; «مجلس الصخرة» with أكيلا,
+  باغيرا and بالو, without كا.
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-17:
+- 234 unit tests and 284 integration tests (1 new, others updated). Typecheck, lint, the
+  production build.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser (157
+  checks): everything of 12b2 again, the unit's leader's and secretary's lists, a group's
+  minutes being written as they see them, «مجلس الصخرة» with its attendance and invitation.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

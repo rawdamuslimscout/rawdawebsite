@@ -217,7 +217,8 @@ nobody decides on their own proposal (12 §17).
 
 The **letters** (increment 12b1, migration `20261216200000_letters`, 06 D118): as shipped,
 `letters.read` is held by each level's leader, secretary, treasurer and quartermaster and by
-the deputy; `letters.oversee` by the troop leader, the deputy and the troop's secretary;
+the deputy; `letters.oversee` by the troop leader, the deputy and the troop's secretary, and
+since 12b3 (06 D120) by a unit's leader and secretary, for its groups;
 `letters.manage` by the three secretaries. `letters.read` and `letters.manage` count only at
 the level they are given at: a grant for the troop doesn't open a unit's register, and
 nobody, the system administrator included, writes in another level's. A letter's file opens
@@ -226,7 +227,7 @@ for its register's readers and, for a letter inside the troop, for the receiver'
 The **minutes** (increment 12b2, migration `20261217090000_meetings`, 06 D119) follow the same
 rule of level. As shipped, `meetings.read` is held by each level's leader and offices, the
 units' assistants, the training leader, the council members and the deputy; `meetings.oversee`
-by the troop leader, the deputy and the troop's secretary; `meetings.manage` by the three
+by the same as `letters.oversee`; `meetings.manage` by the three
 secretaries; `meetings.approve` by the three leaders, and no option hands it out. While
 minutes are being written, what they say and their files open only for whoever writes or
 approves them (12 §19).
