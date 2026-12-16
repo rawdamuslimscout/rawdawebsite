@@ -17,6 +17,7 @@ export const PERMISSIONS = [
   "members.restricted.write",
   "members.health.read",
   "members.health.write",
+  "members.health.propose", // a unit's secretary: changes that wait for the troop secretary's approval, while their setting allows it (D117)
   // Member lifecycle
   "members.create",
   "members.status", // suspend, reactivate, end, re-admit; activity status
@@ -76,6 +77,7 @@ export function isPermission(value: unknown): value is Permission {
 export const PROTECTED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "members.health.read",
   "members.health.write",
+  "members.health.propose",
   "members.export.health",
   "roles.grant.health",
 ]);

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countHealthEdits, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,13 +50,14 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
     load(() => countBadgeFollowUp(actor)),
     load(() => countNewJoinApplications(actor)),
     load(() => countWaitingOfficeAccess(actor)),
+    load(() => countHealthEdits(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -74,6 +75,21 @@ export default async function AdminHome() {
       count: newApplications.count,
     },
     can.applications && { href: "/admin/applications", icon: ClipboardList, title: "طلبات الانتساب", description: "الطلبات الواردة من الموقع، متابعتها، وفتح النموذج أو إغلاقه" },
+    // Health edits waiting for the troop secretary, and a unit secretary's refused ones (increment 12a2).
+    !!healthEdits?.toDecide && {
+      href: "/admin/health-edits",
+      icon: HeartPulse,
+      title: "تعديلات صحية تنتظر موافقتك",
+      description: "اقترحها أمناء سرّ الوحدات، ولا تسري قبل موافقتك",
+      count: healthEdits.toDecide,
+    },
+    !!healthEdits?.refused && {
+      href: "/admin/health-edits",
+      icon: HeartPulse,
+      title: "تعديلات صحية رُفضت",
+      description: "اقترحتها أنت، ولم يُقترح بعدها تعديل آخر. السبب في الملفّ الصحي للعضو",
+      count: healthEdits.refused,
+    },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {

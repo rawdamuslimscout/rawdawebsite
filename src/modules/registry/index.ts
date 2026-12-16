@@ -77,6 +77,16 @@ export {
 } from "./profile";
 export { getMemberProfileScreen, getMemberHealthScreen } from "./profile-screens";
 export {
+  setHealthEdits,
+  proposeHealthChange,
+  withdrawHealthChange,
+  approveHealthChange,
+  refuseHealthChange,
+  getHealthEditsScreen,
+  countHealthEdits,
+} from "./health-edits";
+export { answerTo, applyProposal, NO_ANSWERS, type HealthAnswers, type HealthField } from "./health-rules";
+export {
   updateScoutingDetails,
   addRankRecord,
   updateRankRecord,

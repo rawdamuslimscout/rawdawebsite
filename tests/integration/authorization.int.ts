@@ -590,7 +590,9 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     "members.personal.read",
     "members.read",
   ];
-  assert.deepEqual([...get("unit_secretary").permissions].sort(), secretaryOfUnitOrGroup);
+  // A unit's secretary alone also proposes health edits, while the troop secretary's setting allows it (D115 question 8, D117).
+  assert.deepEqual([...get("unit_secretary").permissions].sort(), [...secretaryOfUnitOrGroup, "members.health.propose"].sort());
+  assert.deepEqual([...roles.values()].filter((r) => r.permissions.includes("members.health.propose")).map((r) => r.key), ["unit_secretary"]);
   assert.deepEqual([...get("group_secretary").permissions].sort(), secretaryOfUnitOrGroup);
   assert.deepEqual(get("unit_secretary").scopeTypes, ["UNIT"]);
   assert.deepEqual(get("group_secretary").scopeTypes, ["GROUP"]);

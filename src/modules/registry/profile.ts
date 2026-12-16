@@ -4,6 +4,7 @@ import { holdsAt, ORGANIZATION } from "@/modules/access";
 import { authorize, type Actor } from "./access";
 import { auditTx, blank, changedFields, idSchema, inTransaction, nullableDate, nullableId, nullableText, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
+import { healthFields, mergeAnswers, NO_ANSWERS, type HealthAnswers } from "./health-rules";
 import { PHONE_TYPED, toE164 } from "./phone";
 import { loadMember, memberTarget } from "./placement";
 
@@ -499,28 +500,58 @@ export async function updateEmergencyContact(actor: Actor, input: z.input<typeof
 
 // ============================================================ section 5 (H)
 
-const QUESTIONS = ["chronicDiseases", "medicalGlasses", "surgery", "regularMedication", "medicationAllergies"] as const;
-const detailsSchema = nullableText(1000);
-
 const healthInput = z.object({
   memberId: idSchema,
-  bloodType: z.union([z.literal(""), z.enum(["A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG", "UNKNOWN"])]).nullable().optional(),
-  tripleVaccine: answerSchema.optional(),
-  polioVaccine: answerSchema.optional(),
-  otherVaccines: answerSchema.optional(),
-  chronicDiseases: answerSchema.optional(),
-  chronicDiseasesDetails: detailsSchema,
-  medicalGlasses: answerSchema.optional(),
-  medicalGlassesDetails: detailsSchema,
-  surgery: answerSchema.optional(),
-  surgeryDetails: detailsSchema,
-  regularMedication: answerSchema.optional(),
-  regularMedicationDetails: detailsSchema,
-  medicationAllergies: answerSchema.optional(),
-  medicationAllergiesDetails: detailsSchema,
+  ...healthFields,
+  /** The state of the answers the page was opened on (healthSeen): refused when they changed since. */
+  seen: z.string().max(40).optional(),
 });
 
-const HEALTH_KEYS = ["bloodType", "tripleVaccine", "polioVaccine", "otherVaccines", ...QUESTIONS, ...QUESTIONS.map((q) => `${q}Details` as const)];
+/** The health profile's columns, as the audit log names them. */
+const HEALTH_KEYS = Object.keys(NO_ANSWERS) as (keyof HealthAnswers)[];
+const HEALTH_SELECT = { ...Object.fromEntries(HEALTH_KEYS.map((k) => [k, true])), updatedAt: true } as Record<keyof HealthAnswers | "updatedAt", true>;
+
+/** Which state of a member's health answers a page shows: sent back with a change, so nobody overwrites what they didn't see. */
+export const healthSeen = (stored: { updatedAt: Date } | null) => stored?.updatedAt.toISOString() ?? "";
+
+/**
+ * The member's health answers as stored, for a change: the member's row is
+ * locked first, so two changes of the same member's health data wait for
+ * each other. `seen`: refused when they are no longer what the page showed.
+ */
+export async function healthForChange(tx: Tx, memberId: string, seen: string | undefined) {
+  await tx.$queryRaw`SELECT 1 FROM "Member" WHERE "id" = ${memberId} FOR NO KEY UPDATE`;
+  const stored = await tx.memberHealthProfile.findUnique({ where: { memberId }, select: HEALTH_SELECT });
+  if (seen !== undefined && seen !== healthSeen(stored)) fail("HEALTH_STALE");
+  const { updatedAt: _, ...answers } = stored ?? { ...NO_ANSWERS, updatedAt: null };
+  return answers as HealthAnswers;
+}
+
+/**
+ * Stores a member's health answers and writes what changed to the audit log:
+ * the names of the fields, never their values. `from`: the approved proposal
+ * they come from, whose author then counts as the section's last editor
+ * (12-offices.md §4).
+ */
+export async function storeHealth(
+  tx: Tx,
+  actor: Actor,
+  memberId: string,
+  before: HealthAnswers,
+  next: HealthAnswers,
+  from?: { request: string; proposedBy: string },
+) {
+  await tx.memberHealthProfile.upsert({
+    where: { memberId },
+    create: { ...next, memberId, updatedById: actor.userId },
+    update: { ...next, updatedById: actor.userId },
+  });
+  const changed = changedFields(before, next, HEALTH_KEYS);
+  if (changed.length) {
+    await auditTx(tx, actor, "member.health.update", { resource: "member", id: memberId }, { fields: changed.join(","), ...from });
+  }
+  return changed;
+}
 
 /**
  * The health profile (class H, protected). Needs members.health.write on the
@@ -533,28 +564,9 @@ export async function updateHealthProfile(actor: Actor, input: z.input<typeof he
   return inTransaction(async (tx) => {
     await loadMember(tx, data.memberId);
     await authorize(tx, actor, "members.health.write", memberTarget(data.memberId));
-    const before = await tx.memberHealthProfile.findUnique({ where: { memberId: data.memberId } });
-    const next: Prisma.MemberHealthProfileUncheckedUpdateInput = {};
-    if (data.bloodType !== undefined) next.bloodType = blank(data.bloodType);
-    for (const k of ["tripleVaccine", "polioVaccine", "otherVaccines"] as const) if (data[k] !== undefined) next[k] = data[k];
-    for (const q of QUESTIONS) {
-      const answer = data[q] ?? before?.[q] ?? "NOT_PROVIDED";
-      if (data[q] !== undefined) next[q] = data[q];
-      const typed = data[`${q}Details`];
-      const details = typed === undefined ? (before?.[`${q}Details`] ?? null) : blank(typed);
-      if (answer !== "YES") next[`${q}Details`] = null;
-      else if (!details) fail("DETAILS_REQUIRED", { fields: [`${q}Details`] });
-      else next[`${q}Details`] = details;
-    }
-    const after = await tx.memberHealthProfile.upsert({
-      where: { memberId: data.memberId },
-      create: { ...(next as Prisma.MemberHealthProfileUncheckedCreateInput), memberId: data.memberId, updatedById: actor.userId },
-      update: { ...next, updatedById: actor.userId },
-    });
-    const changed = changedFields(before, after, HEALTH_KEYS);
-    if (changed.length) {
-      await auditTx(tx, actor, "member.health.update", { resource: "member", id: data.memberId }, { fields: changed.join(",") });
-    }
-    return { changed };
+    const before = await healthForChange(tx, data.memberId, data.seen);
+    const { next, missing } = mergeAnswers(before, data);
+    if (missing.length) fail("DETAILS_REQUIRED", { fields: missing });
+    return { changed: await storeHealth(tx, actor, data.memberId, before, next) };
   });
 }

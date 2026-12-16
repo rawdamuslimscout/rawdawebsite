@@ -40,6 +40,8 @@ export default async function AdminLayout({
         ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
         // Online join applications (increment 9a).
         ...(can.applications ? [{ href: "/admin/applications", label: "طلبات الانتساب" }] : []),
+        // Health edits proposed by the units' secretaries, and the troop secretary's setting (increment 12a2).
+        ...(can.healthEdits ? [{ href: "/admin/health-edits", label: "التعديلات الصحية" }] : []),
         ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
         // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
         ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),

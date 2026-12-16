@@ -72,10 +72,10 @@ test("'all permissions' never includes the protected health permissions", () => 
   assert.equal(evaluate(withHealth, "members.health.read", inA1), true);
 });
 
-test("the protected set is exactly the four of 04 §5, and all are in the catalog", () => {
+test("the protected set is exactly the five of 04 §5, and all are in the catalog", () => {
   assert.deepEqual(
     [...PROTECTED_PERMISSIONS].sort(),
-    ["members.export.health", "members.health.read", "members.health.write", "roles.grant.health"],
+    ["members.export.health", "members.health.propose", "members.health.read", "members.health.write", "roles.grant.health"],
   );
   for (const p of PROTECTED_PERMISSIONS) assert.ok(isPermission(p));
 });
