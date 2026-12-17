@@ -108,21 +108,7 @@ export default async function AdminHome() {
       count: letters.toDecide,
     },
     can.letters && { href: "/admin/letters", icon: Mail, title: "الصادر والوارد", description: "سجلّ الكتب المرسَلة والمستلَمة وملفّاتها" },
-    // Minutes waiting for the leader, sent back to the secretary, and what they left to do (increment 12b2).
-    !!meetings?.toApprove && {
-      href: "/admin/meetings",
-      icon: NotebookPen,
-      title: "محاضر تنتظر اعتمادك",
-      description: "أقفلها أمين السرّ. اقرأها ثمّ اعتمدها، أو أعِدها للتصحيح",
-      count: meetings.toApprove,
-    },
-    !!meetings?.returned && {
-      href: "/admin/meetings",
-      icon: NotebookPen,
-      title: "محاضر أُعيدت إليك",
-      description: "أعادها القائد للتصحيح، وكتب السبب في المحضر",
-      count: meetings.returned,
-    },
+    // What the secretary left to follow up in the minutes (increment 12b2).
     !!meetings?.late && {
       href: "/admin/meetings",
       icon: NotebookPen,

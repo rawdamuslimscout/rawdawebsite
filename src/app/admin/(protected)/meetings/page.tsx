@@ -58,9 +58,8 @@ function PlaceCard({ place: p, year }: { place: Place; year: number }) {
             </span>
           )}
         </span>
-        {(p.toApprove > 0 || p.toDo > 0 || p.keeps || !p.open) && (
+        {(p.toDo > 0 || p.keeps || !p.open) && (
           <span className="mt-2 flex flex-wrap gap-1">
-            {p.toApprove > 0 && <Badge tone="amber">{p.approves ? "تنتظر اعتمادك" : "تنتظر الاعتماد"}: {p.toApprove}</Badge>}
             {p.toDo > 0 && <Badge tone={p.late ? "red" : "gray"}>للمتابعة: {p.toDo}{p.late > 0 && ` (متأخّر: ${p.late})`}</Badge>}
             {p.keeps && <Badge tone="green">تكتبها أنت</Badge>}
             {!p.open && <Badge tone="gray">مغلق</Badge>}

@@ -72,9 +72,9 @@ test("an option brings what it needs", () => {
   assert.deepEqual([...withNeeded(treasurer, [])], []);
   // Whoever keeps the letters reads them (increment 12b1).
   assert.deepEqual([...withNeeded(treasurer, ["letters.manage"])].sort(), ["letters.manage", "letters.read"]);
-  // And whoever writes the minutes reads them; approving them is never handed out (increment 12b2).
+  // And whoever writes the minutes reads them (increment 12b2); their closing is final, nobody approves them (D120).
   assert.deepEqual([...withNeeded(treasurer, ["meetings.manage"])].sort(), ["meetings.manage", "meetings.read"]);
-  for (const level of LEVELS) assert.ok(!OFFICE_OPTIONS[level].some((o) => o.permission === "meetings.approve"), level);
+  for (const level of LEVELS) assert.ok(!OFFICE_OPTIONS[level].some((o) => (o.permission as string) === "meetings.approve"), level);
 });
 
 test("an office may do its role's permissions, with its leader's changes; unknown, foreign and health rows change nothing", () => {

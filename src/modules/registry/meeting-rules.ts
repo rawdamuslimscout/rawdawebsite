@@ -6,11 +6,15 @@
 
 export const MEETING_STATES = ["PLANNED", "DRAFT", "CLOSED", "APPROVED"] as const;
 export type MeetingStateKey = (typeof MEETING_STATES)[number];
+/**
+ * APPROVED is the final state: minutes closed by their secretary (D120, no
+ * leader's approval). CLOSED alone is left only by minutes closed before D120.
+ */
 export const MEETING_STATE_LABELS: Record<MeetingStateKey, string> = {
   PLANNED: "لم تُعقد بعد",
   DRAFT: "قيد الكتابة",
-  CLOSED: "ينتظر الاعتماد",
-  APPROVED: "معتمَد",
+  CLOSED: "لم يكتمل إقفاله",
+  APPROVED: "مُقفَل",
 };
 
 export const MEETING_ITEM_KINDS = ["TOPIC", "DECISION", "TASK", "ACTIVITY"] as const;
@@ -32,7 +36,7 @@ export const minutesNumber = (m: { number: number | null; year: number }) => (m.
 
 type Body = { level: "TROOP" | "UNIT" | "GROUP"; title: string; stage: string | null };
 
-/** The council of a cubs' unit is «مجلس الصخرة»: its leaders, from بالو up (the user, 2026-12-17; D120). */
+/** The council of a cubs' unit is «مجلس الصخرة»: its leaders from بالو up, and all its offices; not كا (the user, 2026-12-17; D120). */
 export const ROCK_COUNCIL_STAGE = "cubs";
 export const isRockCouncil = (body: Pick<Body, "level" | "stage">) => body.level === "UNIT" && body.stage === ROCK_COUNCIL_STAGE;
 
@@ -44,7 +48,7 @@ export const bodyTitle = (body: Body) => (body.level === "GROUP" ? body.title : 
 
 /** Who sits in it, as the pages say it (meetings.ts bodyMembers). */
 export const bodyMembersLabel = (body: Body) =>
-  body.level === "GROUP" ? "أعضاء المجموعة كلّهم" : isRockCouncil(body) ? "قادة الوحدة، من بالو فما فوق" : "أصحاب المهامّ وأعضاء المجلس";
+  body.level === "GROUP" ? "أعضاء المجموعة كلّهم" : isRockCouncil(body) ? "القادة من بالو فما فوق، والأمناء وأعضاء المجلس" : "أصحاب المهامّ وأعضاء المجلس";
 
 /** Lines in one go: each non-empty line is one. */
 export const splitLines = (text: string) =>

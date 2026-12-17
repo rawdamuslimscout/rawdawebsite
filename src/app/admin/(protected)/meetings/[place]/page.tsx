@@ -38,14 +38,12 @@ export default async function BodyPage({
 function Head({
   place,
   keeps,
-  approves,
   alone,
   toDo,
   tab,
 }: {
   place: { key: string; title: string; open: boolean };
   keeps: boolean;
-  approves?: boolean;
   alone: boolean;
   toDo: number;
   tab: "minutes" | "follow-up";
@@ -60,7 +58,7 @@ function Head({
       <PageHeader
         title={place.title}
         back={alone ? undefined : { href: "/admin/meetings", label: "محاضر الجلسات" }}
-        subtitle={!place.open ? "لا تُسجَّل جلسات جديدة هنا." : keeps ? "محاضر الجلسات" : approves ? "محاضر الجلسات: يكتبها أمين السرّ، وتعتمدها أنت." : "محاضر الجلسات: اطّلاع فقط."}
+        subtitle={!place.open ? "لا تُسجَّل جلسات جديدة هنا." : keeps ? "محاضر الجلسات" : "محاضر الجلسات: اطّلاع فقط."}
       >
         {keeps && place.open && (
           <>
@@ -94,7 +92,7 @@ function Head({
 async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: string; year?: string; q?: string }) {
   const actor = await requireActor();
   const register = await load(() => getMeetingRegister(actor, { place: key, year: wantedYear, q: wantedQ }));
-  const { place, keeps, approves, year, years, q, planned, meetings } = register;
+  const { place, keeps, year, years, q, planned, meetings } = register;
   const base = `/admin/meetings/${place.key}`;
   return (
     <div>
@@ -154,7 +152,7 @@ async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: st
       ) : (
         <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
           {meetings.map((m) => (
-            <MinutesRow key={m.id} line={m} href={`${base}/${m.id}`} mine={keeps || approves} />
+            <MinutesRow key={m.id} line={m} href={`${base}/${m.id}`} />
           ))}
         </ul>
       )}
@@ -163,7 +161,7 @@ async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: st
   );
 }
 
-function MinutesRow({ line: m, href, mine }: { line: Register["meetings"][number]; href: string; mine: boolean }) {
+function MinutesRow({ line: m, href }: { line: Register["meetings"][number]; href: string }) {
   const holds = [
     m.decisions > 0 && countLabel(m.decisions, "مقرّر واحد", "مقرّران", "مقرّرات", "مقرّرًا"),
     m.tasks > 0 && countLabel(m.tasks, "تكليف واحد", "تكليفان", "تكليفات", "تكليفًا"),
@@ -191,7 +189,7 @@ function MinutesRow({ line: m, href, mine }: { line: Register["meetings"][number
               {filesLabel(m.files)}
             </span>
           )}
-          <StateBadge value={m.state} cancelled={!!m.cancelledAt} returned={mine && !!m.returnedAt} />
+          <StateBadge value={m.state} cancelled={!!m.cancelledAt} />
           {m.toDo > 0 && <Badge tone="gray">للمتابعة: {m.toDo}</Badge>}
         </span>
       </a>

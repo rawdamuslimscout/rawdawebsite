@@ -8,7 +8,12 @@ type Data = Awaited<ReturnType<typeof getMeeting>>;
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-/** The minutes on paper, as the book's page 38, with room for the two signatures. Nothing is printed for what was not recorded. */
+/**
+ * The minutes on paper, as the book's page 38, with room for the two
+ * signatures: the secretary's, signed here by closing them, and the leader's,
+ * on the paper only (no approval in the system, D120). Nothing is printed for
+ * what was not recorded.
+ */
 export function PrintedMinutes({ data: { place, meeting: m, attendance, letters, items, files } }: { data: Data }) {
   const names = (presence: Data["attendance"][number]["presence"]) =>
     attendance
@@ -26,7 +31,7 @@ export function PrintedMinutes({ data: { place, meeting: m, attendance, letters,
         <p className="font-semibold">{place.title}</p>
         {m.cancelledAt && <p className="font-semibold">(ملغى)</p>}
         {!m.cancelledAt && m.state === "DRAFT" && <p>(مسودّة)</p>}
-        {m.state === "CLOSED" && <p>(لم يُعتمد بعد)</p>}
+        {m.state === "CLOSED" && <p>(لم يكتمل إقفاله)</p>}
       </header>
 
       <p>
@@ -92,7 +97,7 @@ export function PrintedMinutes({ data: { place, meeting: m, attendance, letters,
 
       <footer className="mt-10 grid break-inside-avoid grid-cols-2 gap-8">
         <Signature title="أمين السرّ" signed={m.closedAt && { by: m.closedBy, at: m.closedAt, verb: "أقفله" }} />
-        <Signature title="القائد" signed={m.approvedAt && { by: m.approvedBy, at: m.approvedAt, verb: "اعتمده" }} />
+        <Signature title="القائد" signed={null} />
       </footer>
     </article>
   );
