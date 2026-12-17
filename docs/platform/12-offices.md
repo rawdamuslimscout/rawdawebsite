@@ -5,7 +5,7 @@ increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
 councils' details, is live too (2026-12-17, D120, §20). 12c1, the funds, is live
-too (2026-12-17, D121, §21). 12c2, the dues, is built (D122, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+too (2026-12-17, D121, §21). 12c2, the dues, is built (D122 and D123, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -360,7 +360,8 @@ health reading or writing without a holder of `roles.grant.health`.
 - **Members' names** appear in the dues grid, the loans, the minutes and the reports. A
   member's dues and exemption are visible only to the readers of the funds concerned (the
   plan's and the collector's); an exemption's note only to the plan's fund's readers and the
-  collector's treasurer (D122).
+  collector's treasurer (D122). A member's siblings are read with their personal data, and
+  a sibling the reader doesn't read is only counted (D123).
 - **Health** never appears in these registers. The health sheet stays the only health
   report (10c).
 - **Files** as member documents (§5). A letter or an invoice may hold personal data, so
@@ -382,7 +383,7 @@ amounts as `numeric(14,2)` with a currency:
 | Health edits (12a2) | `HealthChangeRequest` (the questions, the proposed answers while it waits, who and when), and the setting (`HealthSettings`, one row) |
 | Letters (12b1) | `Letter` (level, direction, serial, year and number, subject, the other side, the level it is sent to, the letter it was sent as, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
 | Minutes (12b2) | `Meeting` (level, state, date, year and number, the two signatures), `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up); `RegisterFile` and `RegisterUpload` belong to a letter or to a meeting. No `Council`: the body is the level itself |
-| Treasury (12c) | `FundEntry`, `FundAudit` (12c1; no `Fund`: a fund is its level); `DuesPlan`, `DuesRate`, `DuesPlanPlace`, `DuesExemption`, `DuesPayment`, `FundTransfer` (12c2) |
+| Treasury (12c) | `FundEntry`, `FundAudit` (12c1; no `Fund`: a fund is its level); `DuesPlan`, `DuesRate` (with the siblings' and councils' options), `DuesPlanPlace`, `DuesExemption`, `DuesPayment` (with the standing it was paid at), `FundTransfer`, and the members' `SiblingGroup` and `SiblingLink` (12c2) |
 | Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
 
 The level of a row reuses `PositionLevel` (TROOP, UNIT, GROUP) with the unit and group
@@ -726,20 +727,22 @@ a description, a note or a reason.
 
 Migration `20261218120000_dues`; code in `src/modules/registry/dues-rules.ts` (periods,
 amounts, collectors, handovers), `dues.ts` (who may, and every change), `fund-transfers.ts`
-(handing over), `dues-screens.ts`; the pages under «الصناديق». The rules chosen while building
-are in D122.
+(handing over), `dues-screens.ts`, `siblings.ts` (siblings in the member file); the pages
+under «الصناديق», and «الإخوة في الفوج» in the member file. The rules chosen while building
+are in D122; the siblings' and the councils' amounts, from the troop's circular 2026/15, in D123.
 
 **The pages**
 
 | Page | Who | What |
 |---|---|---|
 | «الاشتراكات» | a fund's readers | the plans for this fund, and those it collects for another, each with its rate, who collects and whom it concerns; for the treasurer, «اشتراك جديد» |
-| «اشتراك جديد» | the fund's treasurer | the name, the first rate (from, how often, the amount and currency), who collects, the units or groups it concerns, notes |
-| a plan | the readers of its fund, or of a collector's | the grid of a scouting year: the members by periods, each paid, due, exempt or paid in another fund; the collector ticks who paid and records them with the day. «الجمع والتسليم»: what each fund collected, received, waits to be received and still holds. The exemptions, the rates, the details; for the plan's treasurer a new rate, the details, stopping it |
-| a member's dues | the same | the member's payments, each with its entry, and their exemptions; the collector cancels a payment, the plan's treasurer records, changes, ends or cancels an exemption |
+| «اشتراك جديد» | the fund's treasurer | the name, the first rate (from, how often, the amount and currency, and under «حسم الإخوة والمجالس» its options), who collects, the units or groups it concerns, notes |
+| a plan | the readers of its fund, or of a collector's | the grid of a scouting year: the members by periods, each paid, due, exempt or paid in another fund, and with a rate's options each member's standing under their name («عنصر، الأخ الثاني»); the collector ticks who paid and records them with the day. «الجمع والتسليم»: what each fund collected, received, waits to be received and still holds. The exemptions, the rates, the details; for the plan's treasurer a new rate, the details, stopping it |
+| a member's dues | the same | the member's payments, each with its entry and the standing it was paid at, their standing now («حسم الإخوة والمجالس»), and their exemptions; the collector cancels a payment, the plan's treasurer records, changes, ends or cancels an exemption |
 | «تسليم» | the fund's treasurer | to which fund of the branch, the amount and currency, the day, the plan it is for, a note; from a plan's page, filled with what is left to hand over |
 | a fund's book | its readers | «تسليمات بانتظار الاستلام»: what it gave and wasn't received, which the giver may cancel, and what it is to receive, which its treasurer receives with the day |
 | an entry | its readers | a collection's payments, or the handover it is, with the other side's entry |
+| «الإخوة في الفوج», in the member file | the readers of the member's personal data; links by its writers | the member's siblings in the troop, those in a unit the reader doesn't read only counted; for a writer, those accepted from the same join form, a search by name or membership code among the members whose personal data they write, «أخ أو أخت» to link one (with their siblings), «ليس من إخوته» to take one out |
 
 The home page shows a fund's treasurer the handovers they are to receive.
 
@@ -753,7 +756,20 @@ The home page shows a fund's treasurer the handovers they are to receive.
 | handovers | send, receive, cancel what they sent | the same | read | read |
 
 A plan's treasurer is the treasurer of the fund it is for, through `funds.manage` there; a
-reader reads through `funds.read` or `funds.oversee` (D121). No permission was added.
+reader reads through `funds.read` or `funds.oversee` (D121). Siblings are linked by whoever
+writes the members' personal data (`members.personal.write`), both of them. No permission was
+added.
+
+**The siblings' and the councils' amounts (D123).** A rate may carry five options, each empty
+or set: the element's amount from the second sibling, the council member's amount, the council
+member's amount from the second sibling, exempt from the sibling numbered N, and exempt from
+the sibling numbered N when the first N are all of the councils. For each period, the siblings
+the plan concerns are ordered: council members first (a position at the troop's or a unit's
+level any day of the period; in a cubs' unit a leader's from بالو up), then the oldest. The
+member's number among them and whether they are of the councils give the amount; a sibling
+exempted otherwise keeps their place. The troop's circular 2026/15 is 15, 10 from the second,
+10 for a council member, exempt from the fourth, and from the third when the first three are
+of the councils.
 
 **Held by the database, whatever the code does:**
 - nothing is deleted: a plan, a rate, an exemption, a payment, a handover; a cancelled one
@@ -772,11 +788,20 @@ reader reads through `funds.read` or `funds.oversee` (D121). No permission was a
   with all of them; a handover's entries are the giver's out and the receiver's in, of its
   amount, the giver's cancelled only with the handover, the receiver's never;
 - a handover goes between two funds of one branch, one above the other, and is received or
-  cancelled once.
+  cancelled once;
+- a rate's options are above nothing, whole pounds in pounds, the council member's sibling's
+  amount only with the council member's, the numbers from 2 to 20;
+- a payment's standing (of the councils or not, the sibling's number) is the one the database
+  finds from the sibling links, the positions, the units and the stays, and its amount follows
+  from it; a period the siblings' rule exempts is not paid;
+- a sibling link is never deleted and is taken out once, a member has one standing, and a
+  group of siblings never changes or goes.
 
 **What the log says**: `dues.plan.create`, `.update` (the fields changed), `dues.rate.add`,
 `.remove`, `dues.exemption.create`, `.update`, `.cancel` (the period and the share),
 `dues.collect` (the plan, the fund, the entry's serial, the count of payments, the currency,
 the amount and the day), `dues.payment.cancel` (the entry cancelled and the one recorded
 again), `fund.transfer.send`, `.receive`, `.cancel` (the two funds, the currency, the amount,
-the day, the entries); never a name, a note or a reason.
+the day, the entries), `member.siblings.link` (the sibling, the group, how many a merge
+moved), `.unlink` (the sibling, the group); never a name, a note or a reason. `dues.rate.add`
+and `dues.plan.create` carry the rate's options when it has them.

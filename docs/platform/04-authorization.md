@@ -252,7 +252,11 @@ plan and its exemptions; the treasurer of a collector's fund records and cancels
 there; a plan is read by its fund's readers, and its grid at a collector's place by that
 fund's readers. An exemption's note is read only by the plan's fund's readers and the
 collector's treasurer. A handover is sent by the giver's treasurer, received by the
-receiver's, and cancelled by the giver's until then (12 §22).
+receiver's, and cancelled by the giver's until then (12 §22). A member's **siblings**, which
+the dues' siblings' amounts read (06 D123), are linked and taken out by whoever holds
+`members.personal.write` over both members, and read with the member's personal data
+(`members.personal.read`); a sibling the reader doesn't read (`members.read`) is only
+counted.
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open

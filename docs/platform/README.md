@@ -467,13 +467,16 @@ app and rehearsed on a local copy of production's data, rollback and re-apply in
 it was applied is in the runbook (§4).
 
 **Registry increment 12c2, the dues (built, not yet on production):** migration
-`20261218120000_dues` (6 new tables, 2 enums, their guards; no permission added; nothing
+`20261218120000_dues` (8 new tables, 2 enums, their guards; no permission added; nothing
 dropped). «الاشتراكات»: a fund's treasurer keeps dues plans, each with its rates (weekly,
 monthly or yearly, in dollars or pounds), whom it concerns and who collects (the fund itself,
 each unit or each group); the collectors tick a grid of members by periods, and each
 collection is one entry of their cash book. Exemptions in whole or in part, payments cancelled
 and recorded again, and «تسليم», handing money to another fund of the branch, received by its
-treasurer. Rules in D122 and [12-offices.md](12-offices.md) §22. Proven by
+treasurer. The troop's circular 2026/15, editable: a rate may give siblings and council
+members their own amounts and exempt the later siblings; siblings are linked once in the
+members' files («الإخوة في الفوج»), and council members are those holding a position at the
+troop's or a unit's level. Rules in D122, D123 and [12-offices.md](12-offices.md) §22. Proven by
 `tests/dues-rules.test.ts` and `tests/integration/dues.int.ts`; checked on a local copy of the
 app and rehearsed on a local copy of production's data, rollback and re-apply included; how to
 apply it is in the runbook (§4).

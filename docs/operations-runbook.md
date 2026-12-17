@@ -2633,10 +2633,12 @@ once appointed.
 
 ### Applying increment 12c2: the dues
 
-One migration, `20261218120000_dues` (06 D122). It adds:
-- six tables (`DuesPlan`, `DuesRate`, `DuesPlanPlace`, `DuesExemption`, `DuesPayment`,
-  `FundTransfer`), empty, two enums, their guards, and a check at commit that an entry holding
-  payments or a handover agrees with them (11 `rf_*` triggers in all);
+One migration, `20261218120000_dues` (06 D122, D123). It adds:
+- eight tables (`DuesPlan`, `DuesRate`, `DuesPlanPlace`, `DuesExemption`, `DuesPayment`,
+  `FundTransfer`, and the members' `SiblingGroup` and `SiblingLink`), empty, two enums, their
+  guards, the functions that find a payment's standing among its siblings (the troop's
+  circular 2026/15), and a check at commit that an entry holding payments or a handover agrees
+  with them (13 `rf_*` triggers in all);
 - the three treasurers' role descriptions rewritten, where they still read as 12c1 shipped them.
 
 No permission is added and nothing that exists changes. Apply the migration first, then merge:
@@ -2650,26 +2652,27 @@ setting, variable or R2 change.
    RLS; 141 `rf_*` triggers; every `rf_*` function naming its schema.
 3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
 4. Check (`checks-12c2.cjs verify`): no drift; 43 applied; 203 role permissions, unchanged; the
-   3 new descriptions; the 6 tables, empty; 124 tables with RLS; 152 `rf_*` triggers; every
+   3 new descriptions; the 8 tables, empty; 126 tables with RLS; 154 `rf_*` triggers; every
    `rf_*` function naming its schema; the other tables' contents identical to the snapshot but
    for the 3 descriptions (`compare-12c2.cjs`).
 5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
 6. Smoke test, signed out: `mis…/admin/funds/troop/dues` and `mis…/admin/funds/troop/transfer`
    go to the sign-in page. Signed in as the troop leader: «الاشتراكات» on the troop's fund,
-   with no plan yet. The first plan is the troop treasurer's.
+   with no plan yet; «الإخوة في الفوج» in a member's file. The first plan is the troop
+   treasurer's, and the siblings are the troop secretary's to link.
 
 Rollback (rehearsed), in one transaction: `rollback-dues.sql`, kept with the snapshot in
-`../rawda-backups/2026-12-17-before-dues`. While no plan and no handover exists, it gives the
-descriptions back and drops the triggers, the functions, the six tables and the two enums.
-Once a plan or a handover exists it refuses, and changes nothing: fix forward instead. Then
+`../rawda-backups/2026-12-17-before-dues`. While no plan, no handover and no sibling link
+exists, it gives the descriptions back and drops the triggers, the functions, the eight tables
+and the two enums. Once one exists it refuses, and changes nothing: fix forward instead. Then
 promote the previous deployment on Vercel at once: the 12c2 code doesn't run without the
 migration.
 
 **Rehearsal, 2026-12-17.** On local copies: production's 42 migrations, then a read-only
 snapshot of production taken that day (`../rawda-backups/2026-12-17-before-dues`, 3287 rows in
 117 tables):
-- the precheck and the verify scripts passed; no drift; 209 lines of the schema differ, all
-  the dues'; of the rows, only the 3 descriptions in `Role` changed;
+- the precheck and the verify scripts passed; no drift; 252 lines of the schema differ, all
+  the dues' and the siblings'; of the rows, only the 3 descriptions in `Role` changed;
 - the rollback, on a second copy, gave back the schema, the migrations and every row identical;
   re-applied without error;
 - through the new code, with made-up people: a unit's grid of its 4 members over 12 months, the
@@ -2677,21 +2680,32 @@ snapshot of production taken that day (`../rawda-backups/2026-12-17-before-dues`
   only through its payments; the unit's leader collecting nothing; a payment cancelled, the
   rest recorded again (15 USD) and the first entry cancelled; a member exempted by half owing
   half of November; the troop's treasurer with a handover to receive (0 → 1), received in the
-  troop's book, nothing left to hand over;
-- on that used copy, the rollback refused («The dues are in use»).
+  troop's book, nothing left to hand over; a treasurer linking no siblings; four siblings
+  linked by the troop's secretary under a rate as the circular, the unit's leader first as a
+  council member, then the oldest, the youngest fourth; their October 10 USD each and the
+  fourth exempt; collected as one entry of 30 USD with the standings `c1, e2, e3`, accepted by
+  the database; nothing collected from the fourth;
+- on that used copy, the rollback refused («The dues or the siblings are in use»).
 The copies were deleted afterwards.
 
 Checked before merging, 2026-12-17:
-- 252 unit tests (11 new) and 316 integration tests (13 new). Earlier tests changed with it:
+- 258 unit tests (17 new) and 318 integration tests (15 new). One full run failed one test
+  of the offices once (`offices.int.ts`, an account linked after the appointment); it passed
+  alone and in a full run again. Earlier tests changed with it:
   the home page's count of funds now carries the handovers to receive (`funds.int.ts`), the
   dues' and the handover's paths in the middleware (`middleware.test.ts`). Typecheck, lint,
   the production build.
-- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as three
-  people and signed out (61 checks): a troop's plan collected by the units, its grid ticked
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as four
+  people and signed out (94 checks): a troop's plan collected by the units, its grid ticked
   and recorded, a payment cancelled and the rest recorded again, a member exempted by half,
   the handover prefilled with what is left, waiting in the troop's book and on the troop
   treasurer's home page, received; the unit's leader reading the grid without boxes, without
-  cancelling and without the exemption's note; the pages at a computer's and a phone's width.
+  cancelling and without the exemption's note; the troop's secretary finding a member's
+  brother by name and linking him, the search then saying he is one; a plan as the circular,
+  its options listed and the new rate's form starting from them; the grid naming each
+  standing («عنصر، أوّل الإخوة», «عنصر، الأخ الثاني»), the first brother owing 15 and the
+  second 10, collected; the member's page with the standing; the pages at a computer's and a
+  phone's width.
 
 ### Future schema changes
 
