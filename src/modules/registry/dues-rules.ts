@@ -1,13 +1,15 @@
 import type { PositionLevel } from "@prisma/client";
-import { monthLabel, type Cents, type FundCurrencyKey } from "./fund-rules";
+import { formatMoney, monthLabel, type Cents, type FundCurrencyKey } from "./fund-rules";
+import { ROCK_COUNCIL_STAGE } from "./meeting-rules";
 import { registerPlaceKey } from "./register-rules";
 
 /**
  * The dues' rules (increment 12c2; 12-offices.md §7, §22, D122): a plan's
- * periods, what a member owes for one, and who collects it. No I/O, safe in
- * the browser. The database holds to the same (migration
- * 20261218120000_dues): a period counted from its rate's day, the amount less
- * the exemption, the collector's place.
+ * periods, what a member owes for one (by their place among their siblings
+ * and whether they sit in a council, the troop's circular 15/2026), and who
+ * collects it. No I/O, safe in the browser. The database holds to the same
+ * (migration 20261218120000_dues): a period counted from its rate's day, the
+ * amount for the member less the exemption, the collector's place.
  */
 
 export const DUES_FREQUENCIES = ["WEEKLY", "MONTHLY", "YEARLY"] as const;
@@ -39,7 +41,32 @@ export const AHEAD_DAYS = 366;
 
 // ================================================================= periods
 
-export type Rate = { startDate: Date; frequency: DuesFrequencyKey; amount: Cents; currency: FundCurrencyKey };
+/**
+ * A rate's options for siblings and council members (the troop's circular
+ * 15/2026), each optional: unset, everyone pays `amount`.
+ */
+export type RateOptions = {
+  /** An element's from the second sibling on (unset: `amount`). */
+  siblingAmount?: Cents | null;
+  /** A council member's, the first of their siblings (unset: as an element). */
+  councilAmount?: Cents | null;
+  /** A council member's from the second sibling on (unset: `councilAmount`). */
+  councilSiblingAmount?: Cents | null;
+  /** Exempt from this sibling on (the circular: the fourth). */
+  siblingsFreeFrom?: number | null;
+  /** Exempt from this sibling on when the siblings up to it all sit in a council (the circular: the third). */
+  councilSiblingsFreeFrom?: number | null;
+};
+
+export type Rate = { startDate: Date; frequency: DuesFrequencyKey; amount: Cents; currency: FundCurrencyKey } & RateOptions;
+
+/** Whether a rate asks anything by siblings or councils. */
+export const hasOptions = (r: RateOptions) =>
+  r.siblingAmount != null || r.councilAmount != null || r.councilSiblingAmount != null || r.siblingsFreeFrom != null || r.councilSiblingsFreeFrom != null;
+
+/** The sibling bounds a rate may set (the database: 2 to 20). */
+export const FREE_FROM_MIN = 2;
+export const FREE_FROM_MAX = 20;
 
 export type Period = {
   /** Its first day (UTC midnight, as a @db.Date). */
@@ -50,6 +77,8 @@ export type Period = {
   /** The rate's amount, before any exemption. */
   amount: Cents;
   currency: FundCurrencyKey;
+  /** The rate in force, with its options. */
+  rate: Rate;
 };
 
 const DAY = 86_400_000;
@@ -86,7 +115,7 @@ export function rateOn(rates: readonly Rate[], day: Date): Rate | null {
   return found;
 }
 
-const period = (start: Date, r: Rate): Period => ({ start, end: periodEnd(start, r.frequency), frequency: r.frequency, amount: r.amount, currency: r.currency });
+const period = (start: Date, r: Rate): Period => ({ start, end: periodEnd(start, r.frequency), frequency: r.frequency, amount: r.amount, currency: r.currency, rate: r });
 
 /** The day the rate after this one starts, if any. */
 const nextStart = (rates: readonly Rate[], r: Rate) => byStart(rates).find((x) => x.startDate > r.startDate)?.startDate ?? null;
@@ -181,6 +210,111 @@ export function dueCents(amount: Cents, currency: FundCurrencyKey, percent: numb
   if (currency === "USD") return Math.floor((amount * keep + 50) / 100);
   const pounds = amount / 100;
   return Math.floor((pounds * keep + 50) / 100) * 100;
+}
+
+// ================================================== siblings and councils
+
+/** A member's standing for a period (the database's rf_dues_basis). */
+export type Basis = {
+  /** Sat in a council (the troop's or a unit's) any day of it. */
+  council: boolean;
+  /** Their place among their brothers and sisters the plan concerns then: 1 without any. */
+  rank: number;
+  /** How many of those sit in a council: they come first. */
+  councils: number;
+};
+
+/** A member with no sibling in the plan. */
+export const alone = (council: boolean): Basis => ({ council, rank: 1, councils: council ? 1 : 0 });
+
+export type Sibling = { memberId: string; council: boolean; dateOfBirth: Date | null; memberCode: string };
+
+const codeOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Siblings in order: those sitting in a council first, then the oldest (no
+ * birth date: after), then by member code (the user, 2026-12-17; the
+ * database orders the same, byte by byte).
+ */
+export function siblingOrder<T extends Sibling>(siblings: readonly T[]): T[] {
+  return [...siblings].sort(
+    (a, b) =>
+      Number(b.council) - Number(a.council) ||
+      (a.dateOfBirth && b.dateOfBirth ? a.dateOfBirth.getTime() - b.dateOfBirth.getTime() : a.dateOfBirth ? -1 : b.dateOfBirth ? 1 : 0) ||
+      codeOrder(a.memberCode, b.memberCode) ||
+      codeOrder(a.memberId, b.memberId),
+  );
+}
+
+/** A member's standing among the siblings the plan concerns in a period, the member among them. */
+export function siblingBasis(siblings: readonly Sibling[], memberId: string): Basis {
+  const ordered = siblingOrder(siblings);
+  const at = ordered.findIndex((s) => s.memberId === memberId);
+  if (at < 0) throw new Error("the member is one of the siblings");
+  return { council: ordered[at].council, rank: at + 1, councils: ordered.filter((s) => s.council).length };
+}
+
+/**
+ * What a rate asks of a member for a period, before their own exemption (the
+ * database's rf_dues_base): nothing from the sibling the rate exempts on;
+ * else a council member's amount, when the rate has one, or an element's;
+ * the first sibling's, or from the second on the siblings'.
+ */
+export function baseCents(r: Rate, b: Basis): Cents {
+  if (r.siblingsFreeFrom != null && b.rank >= r.siblingsFreeFrom) return 0;
+  if (r.councilSiblingsFreeFrom != null && b.rank >= r.councilSiblingsFreeFrom && b.councils >= r.councilSiblingsFreeFrom) return 0;
+  if (b.council && r.councilAmount != null) return b.rank > 1 ? (r.councilSiblingAmount ?? r.councilAmount) : r.councilAmount;
+  return b.rank > 1 ? (r.siblingAmount ?? r.amount) : r.amount;
+}
+
+/** An appointment, as far as the councils go. */
+export type Appointment = {
+  level: PositionLevel;
+  start: Date;
+  /** The day it ended (excluded), or null. */
+  end: Date | null;
+  category: "LEADERSHIP" | "ADMINISTRATIVE";
+  order: number;
+  /** The unit's stage, for a unit's position. */
+  stageKey: string | null;
+};
+
+/**
+ * Whether a member sat in a council any day of a period: held a position of
+ * the troop or of a unit, but, in a cubs' unit, not one of its leaders' below
+ * بالو (`rockFrom`, its order), as the councils' minutes count them (D120;
+ * meetings.ts bodyMembers; the database's rf_dues_council).
+ */
+export function sitsInCouncil(appointments: readonly Appointment[], p: { start: Date; end: Date }, rockFrom: number): boolean {
+  return appointments.some(
+    (a) =>
+      (a.level === "TROOP" || a.level === "UNIT") &&
+      a.start < p.end &&
+      (!a.end || a.end > p.start) &&
+      !(a.level === "UNIT" && a.stageKey === ROCK_COUNCIL_STAGE && a.category === "LEADERSHIP" && a.order < rockFrom),
+  );
+}
+
+/** «الأوّل», «الثاني»… for a sibling's place. */
+const ORDINALS = ["الأوّل", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"];
+export const ordinal = (n: number) => ORDINALS[n - 1] ?? String(n);
+
+/** A rate's options, a line each: «عضو المجلس: 10.00 $», «يُعفى الأخ الرابع فما فوق». */
+export function optionLines(r: RateOptions & { currency: FundCurrencyKey }): string[] {
+  const out: string[] = [];
+  if (r.siblingAmount != null) out.push(`العنصر من الأخ الثاني فما فوق: ${formatMoney(r.siblingAmount, r.currency)}`);
+  if (r.councilAmount != null) out.push(`عضو المجلس: ${formatMoney(r.councilAmount, r.currency)}`);
+  if (r.councilSiblingAmount != null) out.push(`عضو المجلس من الأخ الثاني فما فوق: ${formatMoney(r.councilSiblingAmount, r.currency)}`);
+  if (r.siblingsFreeFrom != null) out.push(`يُعفى الأخ ${ordinal(r.siblingsFreeFrom)} فما فوق`);
+  if (r.councilSiblingsFreeFrom != null)
+    out.push(`ويُعفى الأخ ${ordinal(r.councilSiblingsFreeFrom)} فما فوق إن كان الإخوة حتى ${ordinal(r.councilSiblingsFreeFrom)} كلّهم من المجالس`);
+  return out;
+}
+
+/** How a payment's or a cell's standing reads: «عضو مجلس، الأخ الثاني». */
+export function basisLabel(b: { council: boolean; rank: number }, siblings: boolean): string {
+  const who = b.council ? "عضو مجلس" : "عنصر";
+  return siblings ? `${who}، ${b.rank === 1 ? "أوّل الإخوة" : `الأخ ${ordinal(b.rank)}`}` : who;
 }
 
 export type Exemption = { fromDate: Date; untilDate: Date | null; percent: number };

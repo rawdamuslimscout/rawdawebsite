@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { beirutToday } from "@/lib/beirut-day";
 import {
   addDuesRate,
+  appoint,
   auditFund,
   cancelDuesExemption,
   cancelDuesPayment,
@@ -21,12 +22,15 @@ import {
   getDuesPlan,
   getFundBook,
   getFundEntry,
+  getMemberProfileScreen,
   getTransferForm,
   joinGroup,
+  linkSiblings,
   placeInUnit,
   receiveFundTransfer,
   removeDuesRate,
   sendFundTransfer,
+  unlinkSiblings,
   updateDuesExemption,
   updateDuesPlan,
   updateFundEntry,
@@ -509,14 +513,174 @@ test("the database holds to the dues' rules whatever the code does", async () =>
   );
 });
 
+// ======================================== siblings (the members' files) and the circular 15/2026
+
+test("siblings are linked in the members' files by whoever writes both members' personal data", async () => {
+  const troopSec = (await userWith("du-ts", { role: "troop_secretary", org: true })).actor;
+  const adminA = (await userWith("du-ua", { role: "unit_admin", unitId: org.scoutsA.id })).actor;
+  const s1 = await member("سامي إخوة", org.scoutsA.id);
+  const s2 = await member("سليم إخوة", org.scoutsA.id);
+  const s3 = await member("سعيد إخوة", org.scoutsB.id);
+  for (const actor of [troopTreasurer, treasurerA, secA, leaderA]) await rejectsWith(linkSiblings(actor, { memberId: s1, siblingId: s2 }), "FORBIDDEN");
+  await linkSiblings(adminA, { memberId: s1, siblingId: s2 });
+  await rejectsWith(linkSiblings(adminA, { memberId: s1, siblingId: s3 }), "FORBIDDEN");
+  await linkSiblings(troopSec, { memberId: s3, siblingId: s1 });
+  const group = async (id: string) => (await prisma.siblingLink.findFirstOrThrow({ where: { memberId: id, removedAt: null } })).groupId;
+  assert.equal(await group(s3), await group(s1), "one joins the other's siblings");
+  assert.equal(await group(s2), await group(s1));
+  await rejectsWith(linkSiblings(troopSec, { memberId: s2, siblingId: s3 }), "SIBLING_ALREADY");
+  await rejectsWith(linkSiblings(troopSec, { memberId: s2, siblingId: s2 }), "SIBLING_SELF");
+
+  // Two families found to be one: the second's links move, the old ones stay, removed.
+  const s4 = await member("سهيل إخوة", org.scoutsB.id);
+  const s5 = await member("سمير إخوة", org.scoutsB.id);
+  await linkSiblings(troopSec, { memberId: s4, siblingId: s5 });
+  const before = await group(s4);
+  await linkSiblings(troopSec, { memberId: s1, siblingId: s4 });
+  assert.equal(await group(s5), await group(s1));
+  assert.equal(await prisma.siblingLink.count({ where: { groupId: before, removedAt: { not: null } } }), 2);
+  assert.equal(await prisma.siblingLink.count({ where: { groupId: await group(s1), removedAt: null } }), 5);
+
+  // In the member's file: the siblings the reader reads, by name; the others counted.
+  const forA = await getMemberProfileScreen(adminA, s1);
+  assert.deepEqual(forA.siblings!.siblings.map((s) => s.id), [s2]);
+  assert.equal(forA.siblings!.hidden, 3);
+  const forTroop = await getMemberProfileScreen(troopSec, s2, { siblingSearch: "إخوة" });
+  assert.equal(forTroop.siblings!.siblings.length, 4);
+  assert.ok(!forTroop.siblings!.found!.some((f) => [s1, s2, s3, s4, s5].includes(f.id)), "a sibling already linked isn't offered");
+  assert.equal((await getMemberProfileScreen(troopLeader, s2)).siblings!.siblings.length, 4);
+
+  // Taking one out; the last two part.
+  await rejectsWith(unlinkSiblings(adminA, { memberId: s1, siblingId: s5 }), "FORBIDDEN");
+  await unlinkSiblings(troopSec, { memberId: s1, siblingId: s5 });
+  assert.equal(await prisma.siblingLink.count({ where: { memberId: s5, removedAt: null } }), 0);
+  await rejectsWith(unlinkSiblings(troopSec, { memberId: s1, siblingId: s5 }), "SIBLING_NOT_LINKED");
+  const s6 = await member("سالم إخوة", org.scoutsA.id);
+  const s7 = await member("ساري إخوة", org.scoutsA.id);
+  await linkSiblings(adminA, { memberId: s6, siblingId: s7 });
+  await unlinkSiblings(adminA, { memberId: s6, siblingId: s7 });
+  assert.equal(await prisma.siblingLink.count({ where: { memberId: { in: [s6, s7] }, removedAt: null } }), 0, "alone, neither stays in the group");
+
+  const log = await audits("member.siblings.link", s1);
+  assert.equal(log.length, 2);
+  assert.ok(!log.some((l) => l.meta.includes("إخوة")), "no name in the log");
+  assert.equal((await audits("member.siblings.unlink", s1)).length, 1);
+
+  // The database: nothing deleted; a removed link changes no more; one group at a time.
+  const link = await prisma.siblingLink.findFirstOrThrow({ where: { memberId: s5 } });
+  await sqlRejects(`DELETE FROM "SiblingLink" WHERE "id" = $1`, /RF_HISTORY_DELETE_FORBIDDEN/, link.id);
+  await sqlRejects(`UPDATE "SiblingLink" SET "removedById" = 'x' WHERE "id" = $1`, /RF_SIBLING_REMOVED/, link.id);
+  await sqlRejects(`INSERT INTO "SiblingLink" ("id", "groupId", "memberId", "createdById") VALUES ($1, $2, $3, 'sql')`, /already exists/, randomUUID(), before, s2);
+  await sqlRejects(`DELETE FROM "SiblingGroup" WHERE "id" = $1`, /RF_HISTORY_DELETE_FORBIDDEN/, before);
+  await sqlRejects(`UPDATE "SiblingGroup" SET "createdById" = 'x' WHERE "id" = $1`, /RF_HISTORY_IDENTITY_IMMUTABLE/, before);
+});
+
+test("the circular's dues: council members first, then the oldest; the fourth sibling exempt, the third when the first three sit in a council", async () => {
+  const troopSec = (await userWith("du-ts2", { role: "troop_secretary", org: true })).actor;
+  const born = async (name: string, unitId: string, dateOfBirth: string) => {
+    const m = await createMember(admin, { fullName: name, gender: "MALE", dateOfBirth });
+    await placeInUnit(admin, { memberId: m.id, unitId, startDate: "2025-09-01" });
+    return m.id;
+  };
+  const mosaed = await prisma.position.findUniqueOrThrow({ where: { key: "assistant_mosaed" } });
+  // The circular's first example: two council members and two elements, in two units.
+  const c1 = await born("كمال عائلة", org.scoutsA.id, "1998-01-01");
+  const c2 = await born("كريم عائلة", org.scoutsB.id, "2000-01-01");
+  const e1 = await born("عادل عائلة", org.scoutsA.id, "2010-01-01");
+  const e2 = await born("عامر عائلة", org.scoutsB.id, "2008-01-01");
+  for (const c of [c1, c2]) await appoint(admin, { memberId: c, positionId: mosaed.id, startDate: "2026-01-01" });
+  for (const s of [c2, e1, e2]) await linkSiblings(troopSec, { memberId: c1, siblingId: s });
+  const circular = monthly({ amount: "15", siblingAmount: "10", councilAmount: "10", siblingsFreeFrom: 4, councilSiblingsFreeFrom: 3 });
+  await rejectsWith(troopPlan("x", "UNIT", [A], { ...circular, councilAmount: "", councilSiblingAmount: "8" } as typeof circular), "DUES_COUNCIL_AMOUNT");
+  await rejectsWith(troopPlan("x", "UNIT", [A], { ...circular, siblingsFreeFrom: 1 } as typeof circular), "INVALID_INPUT");
+  const id = await troopPlan("اشتراك التعميم", "UNIT", [A, B], circular);
+  const meta = JSON.parse((await audits("dues.plan.create", id))[0].meta);
+  assert.deepEqual([meta.amount, meta.siblingAmount, meta.councilAmount, meta.siblingsFreeFrom, meta.councilSiblingsFreeFrom], ["15.00", "10.00", "10.00", 4, 3]);
+
+  // The grid: each one's standing, and what is asked of them.
+  const at = async (actor: Actor, place: string) => {
+    const v = await getDuesPlan(actor, { place, planId: id, year: 2026 });
+    const oct = v.periods.findIndex((p) => iso(p.start) === "2026-10-01");
+    return (memberId: string) => {
+      const row = v.grid!.members.find((m) => m.id === memberId)!;
+      return { state: row.cells[oct].state, amount: row.cells[oct].amount, sibling: row.cells[oct].sibling ?? false, standing: row.standing };
+    };
+  };
+  const inA = await at(treasurerA, A);
+  assert.deepEqual(inA(c1), { state: "due", amount: 1000, sibling: false, standing: { council: true, rank: 1, councils: 2, siblings: 4 } });
+  assert.deepEqual(inA(e1), { state: "exempt", amount: 0, sibling: true, standing: { council: false, rank: 4, councils: 2, siblings: 4 } });
+  assert.deepEqual(inA(m2), { state: "due", amount: 1500, sibling: false, standing: { council: false, rank: 1, councils: 0, siblings: 1 } }, "without siblings, the whole");
+  const inB = await at(treasurerB, B);
+  assert.deepEqual([inB(c2).amount, inB(e2).amount, inB(e2).standing!.rank], [1000, 1000, 3]);
+
+  // Collected, each in their unit: $30 for the four, as the circular's example.
+  await collectDues(treasurerA, { planId: id, place: A, date: DATE, items: [{ memberId: c1, period: "2026-10-01" }] });
+  await rejectsWith(collectDues(treasurerA, { planId: id, place: A, date: DATE, items: [{ memberId: e1, period: "2026-10-01" }] }), "DUES_EXEMPT");
+  await collectDues(treasurerB, {
+    planId: id,
+    place: B,
+    date: DATE,
+    items: [
+      { memberId: c2, period: "2026-10-01" },
+      { memberId: e2, period: "2026-10-01" },
+    ],
+  });
+  const paid = await prisma.duesPayment.findMany({ where: { planId: id }, orderBy: { siblingRank: "asc" } });
+  assert.deepEqual(
+    paid.map((p) => [p.memberId, p.council, p.siblingRank, p.amount.toString()]),
+    [
+      [c1, true, 1, "10"],
+      [c2, true, 2, "10"],
+      [e2, false, 3, "10"],
+    ],
+  );
+  const member1 = await getDuesMember(treasurerA, { place: A, planId: id, memberId: c1 });
+  assert.deepEqual([member1.payments[0].council, member1.payments[0].siblingRank], [true, 1]);
+
+  // The database counts the same, and refuses a payment that says otherwise.
+  const basis = (memberId: string, from: string, until: string) =>
+    prisma.$queryRawUnsafe<{ council: boolean; rank: number; councils: number }[]>(`SELECT * FROM rf_dues_basis($1, $2, $3::date, $4::date)`, id, memberId, from, until);
+  assert.deepEqual((await basis(e1, "2026-10-01", "2026-11-01"))[0], { council: false, rank: 4, councils: 2 });
+  const entry = paid[0].fundEntryId;
+  const insert = `INSERT INTO "DuesPayment" ("id", "planId", "memberId", "periodStart", "amount", "currency", "council", "siblingRank", "level", "unitId", "fundEntryId", "createdById")
+                  VALUES ($1, $2, $3, '2026-11-01', $4, 'USD', $5, $6, 'UNIT', $7, $8, 'sql')`;
+  await sqlRejects(insert, /RF_DUES_AMOUNT/, randomUUID(), id, c1, 10, true, 2, org.scoutsA.id, entry);
+  await sqlRejects(insert, /RF_DUES_AMOUNT/, randomUUID(), id, c1, 15, false, 1, org.scoutsA.id, entry);
+  await sqlRejects(insert, /RF_DUES_EXEMPT/, randomUUID(), id, e1, 10, false, 3, org.scoutsA.id, entry);
+
+  // The second example: from November the third sits in a council too, and is exempt with the fourth: $20.
+  await appoint(admin, { memberId: e2, positionId: mosaed.id, startDate: "2026-11-01" });
+  assert.deepEqual((await basis(e2, "2026-11-01", "2026-12-01"))[0], { council: true, rank: 3, councils: 3 });
+  await rejectsWith(collectDues(treasurerB, { planId: id, place: B, date: DATE, items: [{ memberId: e2, period: "2026-11-01" }] }), "DUES_EXEMPT");
+  const nov = await collectDues(treasurerB, { planId: id, place: B, date: DATE, items: [{ memberId: c2, period: "2026-11-01" }] });
+  assert.equal((await prisma.fundEntry.findUniqueOrThrow({ where: { id: nov.entries[0].id } })).amount.toString(), "10");
+
+  // A sibling exempted otherwise keeps their place (the user, 2026-12-17).
+  await createDuesExemption(troopTreasurer, { planId: id, memberId: c1, fromDate: "2026-09-01", untilDate: "2026-09-01", percent: 100 });
+  await rejectsWith(collectDues(treasurerA, { planId: id, place: A, date: DATE, items: [{ memberId: e1, period: "2026-09-01" }] }), "DUES_EXEMPT");
+  assert.equal((await basis(e1, "2026-09-01", "2026-10-01"))[0].rank, 4);
+
+  // Who sits in a council: in a cubs' unit, not كا (below بالو), as the councils' minutes count them.
+  const pages = await linkStagePages();
+  const cubs = await prisma.orgNode.create({ data: { kind: "unit", title: "dues cubs", parentId: org.troop.id, stageId: pages.cubs } });
+  const kaa = await born("كا الأشبال", cubs.id, "2007-01-01");
+  const baloo = await born("بالو الأشبال", cubs.id, "2006-01-01");
+  await appoint(admin, { memberId: kaa, positionId: (await prisma.position.findUniqueOrThrow({ where: { key: "senior_patrol_leader" } })).id, startDate: "2026-01-01" });
+  await appoint(admin, { memberId: baloo, positionId: (await prisma.position.findUniqueOrThrow({ where: { key: "assistant_moaawen" } })).id, startDate: "2026-01-01" });
+  const sits = async (memberId: string) =>
+    (await prisma.$queryRawUnsafe<{ sits: boolean }[]>(`SELECT rf_dues_council($1, '2026-10-01'::date, '2026-11-01'::date) AS sits`, memberId))[0].sits;
+  assert.deepEqual([await sits(kaa), await sits(baloo), await sits(c1), await sits(m2)], [false, true, true, false]);
+});
+
 test("the tables are closed to Supabase's API, and the functions name their schema", async () => {
-  const tables = ["DuesExemption", "DuesPayment", "DuesPlan", "DuesPlanPlace", "DuesRate", "FundTransfer"];
+  const tables = ["DuesExemption", "DuesPayment", "DuesPlan", "DuesPlanPlace", "DuesRate", "FundTransfer", "SiblingGroup", "SiblingLink"];
   const rls = await prisma.$queryRaw<{ relname: string; relrowsecurity: boolean }[]>`
     SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname = ANY(${tables}) ORDER BY relname`;
   assert.deepEqual(rls.map((t) => [t.relname, t.relrowsecurity]), tables.map((t) => [t, true]));
   const functions = await prisma.$queryRaw<{ proname: string; proconfig: string[] | null }[]>`
     SELECT proname, proconfig FROM pg_proc WHERE pronamespace = 'public'::regnamespace
-       AND (proname LIKE 'rf\\_dues\\_%' OR proname LIKE 'rf\\_fund\\_transfer\\_%' OR proname IN ('rf_fund_entry_agrees', 'rf_fund_entry_links'))`;
-  assert.ok(functions.length >= 11, `${functions.length} functions`);
+       AND (proname LIKE 'rf\\_dues\\_%' OR proname LIKE 'rf\\_fund\\_transfer\\_%' OR proname LIKE 'rf\\_sibling\\_%'
+            OR proname IN ('rf_fund_entry_agrees', 'rf_fund_entry_links'))`;
+  assert.ok(functions.length >= 17, `${functions.length} functions`);
   for (const f of functions) assert.ok(f.proconfig?.some((c) => c.startsWith("search_path=")), f.proname);
 });

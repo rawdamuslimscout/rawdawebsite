@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getDuesPlan } from "@/modules/registry";
-import { collectorLabel, DUES_EVERY, DUES_FREQUENCY_LABELS, exemptionLabel, periodLabel, periodShort } from "@/modules/registry/dues-rules";
+import { basisLabel, collectorLabel, DUES_EVERY, DUES_FREQUENCY_LABELS, exemptionLabel, optionLines, periodLabel, periodShort } from "@/modules/registry/dues-rules";
 import { FUND_CURRENCIES, formatAmount, type Cents, type FundCurrencyKey } from "@/modules/registry/fund-rules";
 import { buttonClass } from "../../../../_registry/buttons";
 import { ActionForm, Disclosure } from "../../../../_registry/forms";
@@ -22,6 +22,18 @@ type Grid = NonNullable<View["grid"]>;
 type Cell = Grid["members"][number]["cells"][number];
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+
+/** The current rate's options, to start the new one from. */
+function optionValues(r: View["plan"]["rates"][number]) {
+  const typed = (cents: Cents | null) => (cents === null ? "" : formatAmount(cents, r.currency));
+  return {
+    siblingAmount: typed(r.siblingAmount),
+    councilAmount: typed(r.councilAmount),
+    councilSiblingAmount: typed(r.councilSiblingAmount),
+    siblingsFreeFrom: r.siblingsFreeFrom,
+    councilSiblingsFreeFrom: r.councilSiblingsFreeFrom,
+  };
+}
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Each currency with something in it, «15.00 $ و150,000 ل.ل.», or «لا شيء». */
@@ -181,6 +193,7 @@ function GridTable({ view, grid, collect }: { view: View; grid: Grid; collect: b
                 <Link href={`/admin/funds/${place.key}/dues/${plan.id}/${m.id}`} className="block truncate text-brand-ink hover:text-brand-purple hover:underline">
                   {m.fullName}
                 </Link>
+                {m.standing && <span className="block truncate text-[11px] font-normal text-brand-ink/55">{basisLabel(m.standing, m.standing.siblings > 1)}</span>}
               </th>
               {m.cells.map((c, i) => (
                 <td key={i} className={`${CELL} ${c.state === "none" ? "bg-gray-50" : ""}`}>
@@ -227,11 +240,16 @@ function CellMark({ cell, collect, memberId, period, name }: { cell: Cell; colle
         ✓<span className="sr-only">دفع {label} في صندوق آخر</span>
       </span>
     );
-  if (cell.state === "exempt") return <span className="text-xs text-brand-ink/50">معفى</span>;
+  if (cell.state === "exempt")
+    return (
+      <span className="text-xs text-brand-ink/50" title={cell.sibling ? "معفى بحسب ترتيبه بين إخوته" : "معفى"}>
+        معفى
+      </span>
+    );
   if (cell.state === "none") return <span className="sr-only">لا يُجمع هنا</span>;
   if (collect)
     return (
-      <label className="inline-flex cursor-pointer flex-col items-center gap-0.5 p-1">
+      <label className="inline-flex cursor-pointer flex-col items-center gap-0.5 p-1" title={formatAmount(cell.amount, cell.currency)}>
         <input
           type="checkbox"
           name="pay"
@@ -257,7 +275,8 @@ function Legend() {
         <span className="text-brand-ink/45">✓</span> دفع في صندوق آخر
       </span>
       <span>— لم يدفع</span>
-      <span>معفى: إعفاء كامل؛ وتحت المربّع نسبة التخفيض</span>
+      <span>معفى: إعفاء كامل، أو بحسب ترتيبه بين إخوته؛ وتحت المربّع نسبة التخفيض</span>
+      <span>تحت الاسم، مع حسم الإخوة والمجالس: صفته وترتيبه بين إخوته في الفترة الحالية</span>
       <span>
         <span className="inline-block h-3 w-3 bg-gray-50 align-middle ring-1 ring-brand-purple/10" /> لا يُجمع منه هنا في هذه الفترة
       </span>
@@ -390,9 +409,16 @@ function Details({ view }: { view: View }) {
       <ul className="divide-y divide-brand-purple/5 rounded-xl border border-brand-purple/10 text-sm">
         {plan.rates.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-            <span>
+            <div>
               من <Day value={r.startDate} />: <Money cents={r.amount} currency={r.currency} /> {DUES_EVERY[r.frequency]} ({DUES_FREQUENCY_LABELS[r.frequency]})
-            </span>
+              {optionLines(r).length > 0 && (
+                <ul className="mt-1 list-inside list-disc text-xs leading-6 text-brand-ink/70">
+                  {optionLines(r).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {can.manage && plan.rates.length > 1 && (!options?.lastPaid || options.lastPaid < r.startDate) && (
               <ActionForm
                 action={removeDuesRateAction.bind(null, place.key, plan.id, r.id)}
@@ -419,7 +445,14 @@ function Details({ view }: { view: View }) {
                 )}
                 {plan.rates.at(-1)!.frequency === "YEARLY" && " وبعد مبلغ سنوي، يبدأ الجديد في أوّل الشهر الذي تبدأ فيه سنواته."}
               </p>
-              <RateFields today={today.toISOString().slice(0, 10)} frequency={plan.rates.at(-1)!.frequency} currency={plan.rates.at(-1)!.currency} startLabel="يسري من" />
+              <RateFields
+                today={today.toISOString().slice(0, 10)}
+                frequency={plan.rates.at(-1)!.frequency}
+                currency={plan.rates.at(-1)!.currency}
+                amount={formatAmount(plan.rates.at(-1)!.amount, plan.rates.at(-1)!.currency)}
+                options={optionValues(plan.rates.at(-1)!)}
+                startLabel="يسري من"
+              />
             </ActionForm>
           </Disclosure>
           <Disclosure label="تعديل الاشتراك">

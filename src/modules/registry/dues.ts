@@ -6,24 +6,32 @@ import { actorGrants, type Actor } from "./access";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import {
   AHEAD_DAYS,
+  alone,
+  baseCents,
   collectorsFor,
   collectorsOf,
   DUES_COLLECTORS,
   DUES_FREQUENCIES,
   dueCents,
   exemptionOn,
+  FREE_FROM_MAX,
+  FREE_FROM_MIN,
   MAX_COLLECTION,
   paidUntil,
   periodAt,
   rateFollows,
+  siblingBasis,
+  sitsInCouncil,
   validRateStart,
+  type Appointment,
+  type Basis,
   type Rate,
   type UnitStay,
 } from "./dues-rules";
 import { fail } from "./errors";
 import { centsToDecimal, FUND_CURRENCIES, parseAmount, toCents, type FundCurrencyKey } from "./fund-rules";
 import { keepsFund, noFuture, notAudited, openFund, readsFund } from "./funds";
-import { addDays } from "./meeting-rules";
+import { addDays, ROCK_COUNCIL_FROM } from "./meeting-rules";
 import { allUnitPlaces, placeColumns, placeMeta, type PlaceIds } from "./register-places";
 import { parseRegisterPlace, registerPlaceKey } from "./register-rules";
 
@@ -64,8 +72,20 @@ async function planToKeep(tx: Tx, actor: Actor, planId: string) {
   return { grants, plan };
 }
 
+const centsOrNull = (v: { toString(): string } | null) => (v === null ? null : toCents(v));
+
 export const toRates = (rates: readonly DuesRate[]): Rate[] =>
-  rates.map((r) => ({ startDate: r.startDate, frequency: r.frequency, amount: toCents(r.amount), currency: r.currency }));
+  rates.map((r) => ({
+    startDate: r.startDate,
+    frequency: r.frequency,
+    amount: toCents(r.amount),
+    currency: r.currency,
+    siblingAmount: centsOrNull(r.siblingAmount),
+    councilAmount: centsOrNull(r.councilAmount),
+    councilSiblingAmount: centsOrNull(r.councilSiblingAmount),
+    siblingsFreeFrom: r.siblingsFreeFrom,
+    councilSiblingsFreeFrom: r.councilSiblingsFreeFrom,
+  }));
 
 /**
  * Whom a plan concerns, from the form's keys («unit-…», «group-…»): units or
@@ -100,6 +120,9 @@ async function concernedPlaces(tx: Tx, fund: PlaceIds, keys: readonly string[]) 
 // ============================================================ a plan's rate
 
 const amountSchema = z.string().trim().min(1).max(40);
+/** An option's amount, as typed; empty: none. */
+const optionalAmountSchema = z.string().trim().max(40).default("");
+const freeFromSchema = z.number().int().min(FREE_FROM_MIN).max(FREE_FROM_MAX).nullable().default(null);
 
 const rateInput = {
   /** Its first day. */
@@ -108,20 +131,73 @@ const rateInput = {
   /** As typed: «15», «150,000». */
   amount: amountSchema,
   currency: z.enum(FUND_CURRENCIES),
+  /** The siblings' and the councils' options (D122), each optional. */
+  siblingAmount: optionalAmountSchema,
+  councilAmount: optionalAmountSchema,
+  councilSiblingAmount: optionalAmountSchema,
+  siblingsFreeFrom: freeFromSchema,
+  councilSiblingsFreeFrom: freeFromSchema,
 };
 
-function rateData(data: { start: Date; frequency: (typeof DUES_FREQUENCIES)[number]; amount: string; currency: FundCurrencyKey }) {
+type RateFields = {
+  start: Date;
+  frequency: (typeof DUES_FREQUENCIES)[number];
+  amount: string;
+  currency: FundCurrencyKey;
+  siblingAmount: string;
+  councilAmount: string;
+  councilSiblingAmount: string;
+  siblingsFreeFrom: number | null;
+  councilSiblingsFreeFrom: number | null;
+};
+
+function rateData(data: RateFields) {
   const cents = parseAmount(data.amount, data.currency);
   if (cents === null) fail("FUND_AMOUNT", { fields: ["amount"] });
   if (!validRateStart(data.start, data.frequency)) fail("DUES_RATE_START", { fields: ["start"] });
-  return { startDate: data.start, frequency: data.frequency, amount: centsToDecimal(cents), currency: data.currency };
+  const option = (field: "siblingAmount" | "councilAmount" | "councilSiblingAmount") => {
+    if (!data[field]) return null;
+    const v = parseAmount(data[field], data.currency);
+    if (v === null) fail("FUND_AMOUNT", { fields: [field] });
+    return centsToDecimal(v);
+  };
+  const councilAmount = option("councilAmount");
+  const councilSiblingAmount = option("councilSiblingAmount");
+  if (councilSiblingAmount !== null && councilAmount === null) fail("DUES_COUNCIL_AMOUNT", { fields: ["councilAmount"] });
+  return {
+    startDate: data.start,
+    frequency: data.frequency,
+    amount: centsToDecimal(cents),
+    currency: data.currency,
+    siblingAmount: option("siblingAmount"),
+    councilAmount,
+    councilSiblingAmount,
+    siblingsFreeFrom: data.siblingsFreeFrom,
+    councilSiblingsFreeFrom: data.councilSiblingsFreeFrom,
+  };
 }
 
-const rateMeta = (r: { startDate: Date; frequency: string; amount: { toString(): string } | string; currency: string }) => ({
+type Shown = { toString(): string } | string | null;
+const rateMeta = (r: {
+  startDate: Date;
+  frequency: string;
+  amount: Shown;
+  currency: string;
+  siblingAmount: Shown;
+  councilAmount: Shown;
+  councilSiblingAmount: Shown;
+  siblingsFreeFrom: number | null;
+  councilSiblingsFreeFrom: number | null;
+}) => ({
   start: isoDay(r.startDate),
   frequency: r.frequency,
   currency: r.currency,
-  amount: r.amount.toString(),
+  amount: r.amount?.toString(),
+  ...(r.siblingAmount !== null ? { siblingAmount: r.siblingAmount.toString() } : {}),
+  ...(r.councilAmount !== null ? { councilAmount: r.councilAmount.toString() } : {}),
+  ...(r.councilSiblingAmount !== null ? { councilSiblingAmount: r.councilSiblingAmount.toString() } : {}),
+  ...(r.siblingsFreeFrom !== null ? { siblingsFreeFrom: r.siblingsFreeFrom } : {}),
+  ...(r.councilSiblingsFreeFrom !== null ? { councilSiblingsFreeFrom: r.councilSiblingsFreeFrom } : {}),
 });
 
 // =================================================================== plans
@@ -405,6 +481,81 @@ export async function memberStays(
   return stays;
 }
 
+/** A member's standing for a period, and how many of their siblings the plan concerns then (them included). */
+export type Standing = Basis & { siblings: number };
+
+/**
+ * Each member's standing for the periods of a window (the database's
+ * rf_dues_basis): whether they sit in a council, and their place among their
+ * brothers and sisters the plan concerns then, the council members first,
+ * then the oldest. Reads their sibling groups (the members' files), the
+ * siblings' stays in the plan's units, everyone's appointments and birth
+ * dates. A sibling exempted otherwise keeps their place.
+ */
+export async function duesStandings(
+  db: Tx,
+  plan: DuesPlan & { places: readonly DuesPlanPlace[] },
+  memberIds: readonly string[],
+  window: { from: Date; to: Date },
+): Promise<(memberId: string, p: { start: Date; end: Date }) => Standing> {
+  const links = memberIds.length
+    ? await db.siblingLink.findMany({ where: { memberId: { in: [...memberIds] }, removedAt: null }, select: { memberId: true, groupId: true } })
+    : [];
+  const groupOf = new Map(links.map((l) => [l.memberId, l.groupId]));
+  const family = links.length
+    ? await db.siblingLink.findMany({ where: { groupId: { in: [...new Set(links.map((l) => l.groupId))] }, removedAt: null }, select: { memberId: true, groupId: true } })
+    : [];
+  const inGroup = new Map<string, string[]>();
+  for (const f of family) inGroup.set(f.groupId, [...(inGroup.get(f.groupId) ?? []), f.memberId]);
+  const everyone = [...new Set([...memberIds, ...family.map((f) => f.memberId)])];
+  const siblings = [...new Set(family.map((f) => f.memberId))];
+  const overlapping = { startDate: { lt: window.to }, OR: [{ endDate: null }, { endDate: { gt: window.from } }] };
+  const [stays, people, held, rock] = await Promise.all([
+    siblings.length ? memberStays(db, plan, window, siblings) : new Map<string, { stays: UnitStay[] }>(),
+    siblings.length ? db.member.findMany({ where: { id: { in: siblings } }, select: { id: true, dateOfBirth: true, memberCode: true } }) : [],
+    everyone.length
+      ? db.officialAssignment.findMany({
+          where: { memberId: { in: everyone }, level: { in: ["TROOP", "UNIT"] }, ...overlapping },
+          select: {
+            memberId: true,
+            level: true,
+            startDate: true,
+            endDate: true,
+            position: { select: { category: true, order: true } },
+            unitMembership: { select: { unit: { select: { stage: { select: { registryStage: { select: { key: true } } } } } } } },
+          },
+        })
+      : [],
+    db.position.findUnique({ where: { key: ROCK_COUNCIL_FROM }, select: { order: true } }),
+  ]);
+  const appointments = new Map<string, Appointment[]>();
+  for (const a of held) {
+    const list = appointments.get(a.memberId) ?? [];
+    list.push({
+      level: a.level,
+      start: a.startDate,
+      end: a.endDate,
+      category: a.position.category,
+      order: a.position.order,
+      stageKey: a.unitMembership?.unit.stage?.registryStage?.key ?? null,
+    });
+    appointments.set(a.memberId, list);
+  }
+  const person = new Map(people.map((p) => [p.id, p]));
+  const rockFrom = rock?.order ?? 0;
+  return (memberId, p) => {
+    const council = (id: string) => sitsInCouncil(appointments.get(id) ?? [], p, rockFrom);
+    const group = groupOf.get(memberId);
+    if (!group) return { ...alone(council(memberId)), siblings: 1 };
+    const concerned = (inGroup.get(group) ?? []).filter((id) => id === memberId || collectorsOf(plan, plan.places, stays.get(id)?.stays ?? [], p).length > 0);
+    const basis = siblingBasis(
+      concerned.map((id) => ({ memberId: id, council: council(id), dateOfBirth: person.get(id)?.dateOfBirth ?? null, memberCode: person.get(id)?.memberCode ?? "" })),
+      memberId,
+    );
+    return { ...basis, siblings: concerned.length };
+  };
+}
+
 // ============================================================== collecting
 
 const collectInput = z.object({
@@ -444,13 +595,14 @@ export async function collectDues(actor: Actor, input: z.input<typeof collectInp
     const periods = data.items.map((i) => periodAt(rates, plan.endDate, i.period) ?? fail("DUES_PERIOD"));
     const starts = periods.map((p) => p.start.getTime());
     const window = { from: new Date(Math.min(...starts)), to: new Date(Math.max(...periods.map((p) => p.end.getTime()))) };
-    const [stays, exemptions, paid] = await Promise.all([
+    const [stays, exemptions, paid, standing] = await Promise.all([
       memberStays(tx, plan, window, memberIds),
       tx.duesExemption.findMany({ where: { planId: plan.id, memberId: { in: memberIds }, cancelledAt: null } }),
       tx.duesPayment.findMany({
         where: { planId: plan.id, memberId: { in: memberIds }, cancelledAt: null, periodStart: { in: data.items.map((i) => i.period) } },
         select: { memberId: true, periodStart: true },
       }),
+      duesStandings(tx, plan, memberIds, window),
     ]);
     const here = registerPlaceKey(place);
     const seen = new Set<string>();
@@ -466,9 +618,10 @@ export async function collectDues(actor: Actor, input: z.input<typeof collectInp
         exemptions.filter((e) => e.memberId === item.memberId),
         period.start,
       );
-      const amount = dueCents(period.amount, period.currency, exemption?.percent ?? null);
+      const basis = standing(item.memberId, period);
+      const amount = dueCents(baseCents(period.rate, basis), period.currency, exemption?.percent ?? null);
       if (amount <= 0) fail("DUES_EXEMPT");
-      return { memberId: item.memberId, periodStart: period.start, amount, currency: period.currency };
+      return { memberId: item.memberId, periodStart: period.start, amount, currency: period.currency, council: basis.council, siblingRank: basis.rank };
     });
 
     const entries: { id: string; serial: number; currency: FundCurrencyKey; count: number }[] = [];
@@ -496,6 +649,8 @@ export async function collectDues(actor: Actor, input: z.input<typeof collectInp
           periodStart: l.periodStart,
           amount: centsToDecimal(l.amount),
           currency,
+          council: l.council,
+          siblingRank: l.siblingRank,
           ...placeColumns(place),
           fundEntryId: entry.id,
           createdById: actor.userId,

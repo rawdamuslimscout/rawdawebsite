@@ -16,7 +16,7 @@ import {
 } from "@/modules/registry";
 import { DUES_COLLECTORS, DUES_FREQUENCIES } from "@/modules/registry/dues-rules";
 import { FUND_CURRENCIES } from "@/modules/registry/fund-rules";
-import { nullableText, optionalText, registryAction, text } from "../_registry/action";
+import { nullableText, optionalNumber, optionalText, registryAction, text } from "../_registry/action";
 import type { ActionResult } from "../_registry/types";
 
 /*
@@ -48,6 +48,11 @@ const rateFields = (form: FormData) => ({
   frequency: oneOf(DUES_FREQUENCIES, text(form, "frequency")),
   amount: text(form, "amount"),
   currency: oneOf(FUND_CURRENCIES, text(form, "currency")),
+  siblingAmount: text(form, "siblingAmount"),
+  councilAmount: text(form, "councilAmount"),
+  councilSiblingAmount: text(form, "councilSiblingAmount"),
+  siblingsFreeFrom: optionalNumber(form, "siblingsFreeFrom"),
+  councilSiblingsFreeFrom: optionalNumber(form, "councilSiblingsFreeFrom"),
 });
 
 export async function createDuesPlanAction(place: string, form: FormData): Promise<ActionResult<{ id: string }>> {

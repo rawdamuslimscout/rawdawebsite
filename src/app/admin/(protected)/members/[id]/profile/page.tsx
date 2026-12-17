@@ -2,6 +2,7 @@ import { requireActor } from "@/lib/session";
 import { getMemberProfileScreen } from "@/modules/registry";
 import { ANSWER_LABELS, GRADUATION_STATUS_LABELS, MARITAL_STATUS_LABELS, PHONE_SOURCE_LABELS, WEEKDAY_LABELS } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
+import { buttonClass } from "../../../_registry/buttons";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../../../_registry/profile-facts";
 import { Check, DateInput, Entry, EnumSelect, NotesInput, OptionSelect, PhoneField, TextField, type Option } from "../../../_registry/profile-fields";
@@ -12,7 +13,9 @@ import {
   addContactAction,
   addEducationAction,
   addEmploymentAction,
+  linkSiblingAction,
   removeEntryAction,
+  unlinkSiblingAction,
   updateAddressAction,
   updateContactAction,
   updateEducationAction,
@@ -39,16 +42,133 @@ function RemoveForm({ kind, id, memberId }: { kind: "address" | "education" | "e
   );
 }
 
+type SiblingsView = NonNullable<Awaited<ReturnType<typeof getMemberProfileScreen>>["siblings"]>;
+type Person = SiblingsView["siblings"][number];
+
+function PersonLine({ p, children }: { p: Person; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <span>
+        <a href={`/admin/members/${p.id}/profile`} className="font-semibold text-brand-ink hover:text-brand-purple hover:underline">
+          {p.fullName}
+        </a>{" "}
+        <span className="text-xs text-brand-ink/60">
+          <bdi dir="ltr">{p.memberCode}</bdi>
+          {p.unit && <> · {p.unit}</>}
+        </span>
+      </span>
+      {children}
+    </li>
+  );
+}
+
+/**
+ * The member's brothers and sisters in the troop (12c2, D122): for the dues'
+ * siblings' discounts. A writer links them (one found by name or code, or
+ * one accepted from the same join form) and takes one out.
+ */
+function Siblings({ memberId, siblings, edit, search }: { memberId: string; siblings: SiblingsView; edit: boolean; search: string | null }) {
+  const add = (p: Person) => (
+    <ActionForm
+      action={linkSiblingAction.bind(null, memberId, p.id)}
+      submitLabel="أخ أو أخت"
+      variant="secondary"
+      success="سُجّلا أخوين."
+      confirm={`يُسجَّل ${p.fullName} أخًا أو أختًا لهذا العضو، ومعه إخوته المسجّلون إن وُجدوا. متابعة؟`}
+      className="flex"
+    />
+  );
+  // A search that finds a sibling already linked says so (the service leaves them out of what may be linked).
+  const q = search?.trim().toLowerCase() ?? "";
+  const listed = q.length >= 2 ? siblings.siblings.filter((s) => s.fullName.toLowerCase().includes(q) || s.memberCode.toLowerCase().includes(q)) : [];
+  return (
+    <div id="siblings">
+      <Section title="الإخوة في الفوج" description="إخوة العضو وأخواته المنتسبون إلى الفوج، لحسم الإخوة في الاشتراكات. يُرتَّب الإخوة: أعضاء المجالس أوّلًا، ثمّ الأكبر سنًّا.">
+        {siblings.siblings.length === 0 && siblings.hidden === 0 ? (
+          <Empty>لم يُسجَّل له إخوة في الفوج.</Empty>
+        ) : (
+          <ul className="divide-y divide-brand-purple/5 text-sm">
+            {siblings.siblings.map((s) => (
+              <PersonLine key={s.id} p={s}>
+                {edit && (
+                  <ActionForm
+                    action={unlinkSiblingAction.bind(null, memberId, s.id)}
+                    submitLabel="ليس من إخوته"
+                    variant="danger"
+                    success="أُزيل من إخوته."
+                    confirm={`يُزال ${s.fullName} من إخوة هذا العضو. متابعة؟`}
+                    className="flex"
+                  />
+                )}
+              </PersonLine>
+            ))}
+            {siblings.hidden > 0 && <li className="py-2 text-brand-ink/65">وإخوة آخرون ({siblings.hidden}) في وحدة لا تطّلع على أعضائها.</li>}
+          </ul>
+        )}
+        {edit && siblings.suggestions.length > 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-semibold text-brand-ink">قُدِّمت طلبات انتسابهم مع هذا العضو في استمارة واحدة:</p>
+            <ul className="divide-y divide-brand-purple/5 text-sm">
+              {siblings.suggestions.map((p) => (
+                <PersonLine key={p.id} p={p}>
+                  {add(p)}
+                </PersonLine>
+              ))}
+            </ul>
+          </div>
+        )}
+        {edit && (
+          <div className="mt-4">
+            <form method="get" action={`/admin/members/${memberId}/profile#siblings`} className="flex flex-wrap items-end gap-2">
+              <Field label="إضافة أخ أو أخت" hint="ابحث بالاسم أو برقم العضوية، بين من تعدّل بياناتهم الشخصية.">
+                <input name="sibling" defaultValue={search ?? ""} minLength={2} maxLength={80} required className={inputClass} />
+              </Field>
+              <button type="submit" className={buttonClass("secondary")}>
+                بحث
+              </button>
+            </form>
+            {siblings.found &&
+              (siblings.found.length || listed.length ? (
+                <ul className="mt-2 divide-y divide-brand-purple/5 text-sm">
+                  {siblings.found.map((p) => (
+                    <PersonLine key={p.id} p={p}>
+                      {add(p)}
+                    </PersonLine>
+                  ))}
+                  {listed.map((p) => (
+                    <PersonLine key={p.id} p={p}>
+                      <span className="text-xs font-semibold text-brand-ink/65">من إخوته</span>
+                    </PersonLine>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-brand-ink/65">لا أحد بهذا الاسم أو الرقم ممّن تعدّل بياناتهم.</p>
+              ))}
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
 /**
  * A member's profile (sections 1–4 of the official form and the emergency
  * contacts). Each section appears only to readers whose roles cover its
  * class of data; the forms only to those who may change it. Health data is
  * on its own page.
  */
-export default async function MemberProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MemberProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, personal, restricted, custom, options, can } = await load(() => getMemberProfileScreen(actor, id));
+  const query = await searchParams;
+  const search = typeof query.sibling === "string" ? query.sibling : null;
+  const { member, personal, restricted, custom, options, siblings, can } = await load(() => getMemberProfileScreen(actor, id, { siblingSearch: search }));
   const m = member.id;
 
   return (
@@ -97,6 +217,8 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
           )}
         </Section>
       )}
+
+      {siblings && <Siblings memberId={m} siblings={siblings} edit={can.editPersonal} search={search} />}
 
       {restricted && (
         <Section title="الجنسية والسجلّ" description="بيانات مقيّدة: تظهر للأدوار المخوّلة فقط. رقم السجلّ لا يُعتبر فريدًا.">

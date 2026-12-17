@@ -5,7 +5,9 @@ import {
   addEducation,
   addEmergencyContact,
   addEmployment,
+  linkSiblings,
   removeProfileEntry,
+  unlinkSiblings,
   updateAddress,
   updateEducation,
   updateEmergencyContact,
@@ -46,6 +48,21 @@ export async function updatePersonalAction(memberId: string, form: FormData): Pr
     });
     return undefined;
   }, { revalidate: paths(memberId) });
+}
+
+/** Siblings in the troop (12c2): the service checks that the reader writes both members' personal data. */
+export async function linkSiblingAction(memberId: string, siblingId: string): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await linkSiblings(actor, { memberId, siblingId });
+    return undefined;
+  }, { revalidate: [...paths(memberId), `/admin/members/${siblingId}/profile`] });
+}
+
+export async function unlinkSiblingAction(memberId: string, siblingId: string): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await unlinkSiblings(actor, { memberId, siblingId });
+    return undefined;
+  }, { revalidate: [...paths(memberId), `/admin/members/${siblingId}/profile`] });
 }
 
 export async function updateRestrictedAction(memberId: string, form: FormData): Promise<ActionResult> {

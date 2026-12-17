@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  alone,
+  baseCents,
+  basisLabel,
   collectorsFor,
   collectorsOf,
   dueCents,
@@ -14,8 +17,13 @@ import {
   periodOf,
   periodsBetween,
   periodShort,
+  optionLines,
   rateFollows,
+  siblingBasis,
+  siblingOrder,
+  sitsInCouncil,
   validRateStart,
+  type Appointment,
   type PlaceRef,
   type Rate,
   type UnitStay,
@@ -188,4 +196,104 @@ test("money is handed only up or down a branch; a plan's collector depends on it
   assert.deepEqual(collectorsFor("TROOP"), ["FUND", "UNIT", "GROUP"]);
   assert.deepEqual(collectorsFor("UNIT"), ["FUND", "GROUP"]);
   assert.deepEqual(collectorsFor("GROUP"), ["FUND"]);
+});
+
+// ------------------------------------------------ siblings and councils (the troop's circular 15/2026)
+
+/** The circular's rate: an element $15, from the second sibling $10; a council member $10; the fourth sibling exempt, the third when the first three sit in a council. */
+const circular: Rate = {
+  ...rate("2026-09-01", "MONTHLY", 1500),
+  siblingAmount: 1000,
+  councilAmount: 1000,
+  councilSiblingAmount: null,
+  siblingsFreeFrom: 4,
+  councilSiblingsFreeFrom: 3,
+};
+
+/** What each of a family pays, in their order: «C» sits in a council, «E» is an element. */
+const family = (who: string, r: Rate = circular) => {
+  const sibs = [...who].map((c, i) => ({ memberId: `m${i}`, council: c === "C", dateOfBirth: d(`200${i}-01-01`), memberCode: `RF-${i}` }));
+  return sibs.map((s) => baseCents(r, siblingBasis(sibs, s.memberId)));
+};
+const total = (cents: number[]) => cents.reduce((a, b) => a + b, 0);
+
+test("the circular's examples: two council members and two elements pay $30; three council members and an element pay $20", () => {
+  assert.deepEqual(family("CCEE"), [1000, 1000, 1000, 0], "example 1: the third, an element, pays as a sibling; the fourth is exempt");
+  assert.equal(total(family("CCEE")), 3000);
+  assert.deepEqual(family("CCCE"), [1000, 1000, 0, 0], "example 2: the first three sit in a council, so the third is exempt, and the fourth");
+  assert.equal(total(family("CCCE")), 2000);
+});
+
+test("the circular's other cases: elements alone, councils alone, a mixed three", () => {
+  assert.deepEqual(family("E"), [1500], "an element alone pays the whole");
+  assert.deepEqual(family("C"), [1000], "a council member alone pays the council's");
+  assert.deepEqual(family("EE"), [1500, 1000], "the second element pays the siblings'");
+  assert.deepEqual(family("EEE"), [1500, 1000, 1000], "three elements: no one is exempt");
+  assert.deepEqual(family("EEEEE"), [1500, 1000, 1000, 0, 0], "the fourth element and after are exempt");
+  assert.deepEqual(family("CC"), [1000, 1000]);
+  assert.deepEqual(family("CCC"), [1000, 1000, 0], "three council members: the third is exempt");
+  assert.deepEqual(family("CCE"), [1000, 1000, 1000], "mixed, three: the third is exempt only when the first three sit in a council");
+  assert.deepEqual(family("CEE"), [1000, 1000, 1000]);
+});
+
+test("a rate without options asks the same of everyone; each option is the treasurer's to set", () => {
+  const plain = rate("2026-09-01", "MONTHLY", 1500);
+  assert.deepEqual(family("CCEE", plain), [1500, 1500, 1500, 1500]);
+  assert.equal(baseCents(plain, alone(true)), 1500);
+  // A council member's sibling amount, the fifth exempt, the third only when all of the first three sit in a council.
+  const other: Rate = { ...plain, councilAmount: 1200, councilSiblingAmount: 800, siblingsFreeFrom: 5, councilSiblingsFreeFrom: null };
+  assert.deepEqual(family("CCEEE", other), [1200, 800, 1500, 1500, 0], "no siblings' amount for elements: they pay the whole; the fifth is exempt");
+  assert.equal(dueCents(baseCents(circular, { council: false, rank: 2, councils: 0 }), "USD", 50), 500, "the member's own exemption comes after");
+});
+
+test("siblings in order: those sitting in a council first, then the oldest, without a birth date last, then by member code", () => {
+  const sibs = [
+    { memberId: "a", council: false, dateOfBirth: d("2012-05-01"), memberCode: "RF-3" },
+    { memberId: "b", council: false, dateOfBirth: null, memberCode: "RF-1" },
+    { memberId: "c", council: true, dateOfBirth: d("2005-01-01"), memberCode: "RF-9" },
+    { memberId: "d", council: false, dateOfBirth: d("2010-02-01"), memberCode: "RF-7" },
+    { memberId: "e", council: false, dateOfBirth: d("2010-02-01"), memberCode: "RF-2" },
+  ];
+  assert.deepEqual(siblingOrder(sibs).map((s) => s.memberId), ["c", "e", "d", "a", "b"]);
+  assert.deepEqual(siblingBasis(sibs, "a"), { council: false, rank: 4, councils: 1 });
+  assert.deepEqual(siblingBasis(sibs, "c"), { council: true, rank: 1, councils: 1 });
+  assert.deepEqual(alone(false), { council: false, rank: 1, councils: 0 });
+  assert.throws(() => siblingBasis(sibs, "z"));
+});
+
+test("who sits in a council: a troop's or a unit's position, not a cubs' leader below بالو, not a group's", () => {
+  const p = { start: d("2026-10-01"), end: d("2026-11-01") };
+  const at = (over: Partial<Appointment>): Appointment => ({
+    level: "UNIT",
+    start: d("2026-01-01"),
+    end: null,
+    category: "LEADERSHIP",
+    order: 40,
+    stageKey: "scouts",
+    ...over,
+  });
+  const rock = 30;
+  assert.equal(sitsInCouncil([at({})], p, rock), true, "a unit's leader");
+  assert.equal(sitsInCouncil([at({ level: "TROOP", stageKey: null })], p, rock), true, "a troop's position");
+  assert.equal(sitsInCouncil([at({ level: "GROUP" })], p, rock), false, "a group's position is not a council's");
+  assert.equal(sitsInCouncil([at({ stageKey: "cubs", order: 20 })], p, rock), false, "كا, below بالو");
+  assert.equal(sitsInCouncil([at({ stageKey: "cubs", order: 30 })], p, rock), true, "بالو");
+  assert.equal(sitsInCouncil([at({ stageKey: "cubs", order: 10, category: "ADMINISTRATIVE" })], p, rock), true, "a cubs' unit's office");
+  assert.equal(sitsInCouncil([at({ end: d("2026-10-01") })], p, rock), false, "ended before the period");
+  assert.equal(sitsInCouncil([at({ start: d("2026-10-31") })], p, rock), true, "any day of the period");
+  assert.equal(sitsInCouncil([at({ start: d("2026-11-01") })], p, rock), false, "begun after it");
+  assert.equal(sitsInCouncil([], p, rock), false);
+});
+
+test("the options and a standing, in words", () => {
+  assert.deepEqual(optionLines(circular), [
+    "العنصر من الأخ الثاني فما فوق: 10.00 $",
+    "عضو المجلس: 10.00 $",
+    "يُعفى الأخ الرابع فما فوق",
+    "ويُعفى الأخ الثالث فما فوق إن كان الإخوة حتى الثالث كلّهم من المجالس",
+  ]);
+  assert.deepEqual(optionLines(rate("2026-09-01", "MONTHLY")), []);
+  assert.equal(basisLabel({ council: true, rank: 2 }, true), "عضو مجلس، الأخ الثاني");
+  assert.equal(basisLabel({ council: false, rank: 1 }, true), "عنصر، أوّل الإخوة");
+  assert.equal(basisLabel({ council: false, rank: 1 }, false), "عنصر");
 });

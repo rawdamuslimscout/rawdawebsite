@@ -349,6 +349,11 @@ const MESSAGES = {
   DUES_EXEMPTION_CANCELLED: "هذا الإعفاء ملغى، فلا يتغيّر.",
   DUES_PAYMENT_NOT_FOUND: "هذه الدفعة غير موجودة.",
   DUES_PAYMENT_CANCELLED: "هذه الدفعة ملغاة.",
+  DUES_COUNCIL_AMOUNT: "يُكتب مبلغ عضو المجلس من الأخ الثاني مع مبلغ عضو المجلس. اكتبه، أو اترك الاثنين فارغين.",
+  SIBLING_SELF: "اختر عضوًا آخر: لا يكون العضو أخًا لنفسه.",
+  SIBLING_ALREADY: "هذان العضوان أخوان في الملفّ من قبل.",
+  SIBLING_NOT_LINKED: "هذا العضو ليس من إخوته في الملفّ. حدّث الصفحة.",
+  SIBLING_CHANGED: "تغيّر إخوة أحد العضوين بعد أن فتحت الصفحة. حدّثها وأعد المحاولة.",
   FUND_TRANSFER_NOT_FOUND: "هذا التسليم غير موجود.",
   FUND_TRANSFER_TO: "يكون التسليم إلى صندوق من الفرع نفسه، فوقه أو تحته: من مجموعة إلى وحدتها أو إلى الفوج، ومن وحدة إلى الفوج أو إلى إحدى مجموعاتها، ومن الفوج إلى وحدة أو مجموعة.",
   FUND_TRANSFER_DONE: "استُلم هذا التسليم أو أُلغي، فلا يتغيّر.",
@@ -581,6 +586,8 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_FUND_TRANSFER_ENTRY: "FUND_ENTRY_LINKED",
   RF_FUND_TRANSFER_PLAN: "FUND_TRANSFER_PLAN",
   RF_FUND_TRANSFER_FIXED: "FUND_TRANSFER_DONE",
+  RF_SIBLING_REMOVED: "SIBLING_CHANGED",
+  RF_SIBLING_INSERTED_REMOVED: "INVALID_INPUT",
   // The registers' files
   RF_REGISTER_FILES_FULL: "REGISTER_FILES_FULL",
   RF_REGISTER_FILE_FIXED: "REGISTER_FILE_NOT_FOUND",
@@ -628,6 +635,7 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "DuesPayment", column: "periodStart", code: "DUES_PAID" }, // DuesPayment_once
   { model: "DuesRate", column: "startDate", code: "DUES_RATE_TAKEN" }, // DuesRate_planId_startDate_key
   { model: "DuesPlanPlace", column: "unitId", code: "DUES_PLACE" }, // DuesPlanPlace_once
+  { model: "SiblingLink", column: "memberId", code: "SIBLING_CHANGED" }, // SiblingLink_standing
   { model: "MeetingAttendance", column: "memberId", code: "MEETING_CHANGED" }, // MeetingAttendance_meetingId_memberId_key
   { model: "MeetingLetter", column: "letterId", code: "MEETING_CHANGED" }, // MeetingLetter_pkey
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
@@ -715,6 +723,9 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   DuesPlan_lengths: "INVALID_INPUT",
   DuesRate_amount: "FUND_AMOUNT",
   DuesRate_start: "DUES_RATE_START",
+  DuesRate_options: "INVALID_INPUT",
+  DuesPayment_rank: "INVALID_INPUT",
+  SiblingLink_removed: "INVALID_INPUT",
   DuesExemption_percent: "INVALID_INPUT",
   DuesExemption_dates: "INVALID_INPUT",
   DuesExemption_lengths: "INVALID_INPUT",

@@ -10,12 +10,20 @@
 -- cash book. A member may be exempted, wholly or in part. What a unit
 -- collected for the troop is handed over: out of the unit's fund at once,
 -- into the troop's when its treasurer receives it.
--- ADDITIVE: 2 enums; 6 tables ("DuesPlan", "DuesRate", "DuesPlanPlace",
--- "DuesExemption", "DuesPayment", "FundTransfer"), empty; their guards; a
--- check, at commit, that an entry holding payments or a handover agrees with
--- them. Nothing that exists changes: no permission is added (the funds'
--- four of 12c1 say who may), and the three treasurers' role descriptions
--- are rewritten where they still read as 12c1 shipped them.
+-- A rate may ask less of a member's brothers and sisters, and of the council
+-- members, and exempt the fourth sibling on, or the third when the first
+-- three sit in a council (the troop's circular 15/2026; the user,
+-- 2026-12-17): whose brother or sister a member is is kept in the members'
+-- files ("SiblingGroup", "SiblingLink"); who sits in a council, from the
+-- appointments, as for the councils' minutes (D120).
+-- ADDITIVE: 2 enums; 8 tables ("DuesPlan", "DuesRate", "DuesPlanPlace",
+-- "DuesExemption", "DuesPayment", "FundTransfer", "SiblingGroup",
+-- "SiblingLink"), empty; their guards; a check, at commit, that an entry
+-- holding payments or a handover agrees with them. Nothing that exists
+-- changes: no permission is added (the funds' four of 12c1 say who may, and
+-- members.personal.write who links siblings), and the three treasurers'
+-- role descriptions are rewritten where they still read as 12c1 shipped
+-- them.
 -- What the database holds to, whatever the code does:
 --   - a plan, a rate, an exemption, a payment or a handover is never
 --     deleted; a rate never changes, and goes only while no period from its
@@ -27,8 +35,11 @@
 --   - whom a plan concerns lies under its fund;
 --   - a payment is for a period of the plan (of the rate in force on its
 --     first day, and ending by the next rate's), not more than a year ahead,
---     once per member and period while it stands; its amount is the rate's,
---     less the member's exemption, in the rate's currency; its member was,
+--     once per member and period while it stands; its amount is the rate's
+--     for the member (an element or a council member, and their place among
+--     their siblings the plan concerns then: the council members first, then
+--     the oldest), less the member's exemption, in the rate's currency, and
+--     it says which; its member was,
 --     during the period, in a place the plan concerns and, unless the fund's
 --     own treasurer collects, in the collector's; it goes into an entry of
 --     the collector's fund, money in, of the dues; a cancelled one changes in
@@ -39,10 +50,12 @@
 --     cancelled only with the handover, the receiver's never;
 --   - a handover goes between two funds of the same branch, one above the
 --     other; it is received or cancelled once, and then nothing changes.
--- Rollback (rehearsed), in one transaction, refused once a plan or a
--- handover exists: restore the descriptions, drop the triggers, the
--- functions, the six tables and the two enums. Roll forward instead once
--- the dues are in use.
+--   - a sibling link is removed, never deleted, and then nothing changes; a
+--     member stands in one group at a time.
+-- Rollback (rehearsed), in one transaction, refused once a plan, a handover
+-- or a sibling link exists: restore the descriptions, drop the triggers,
+-- the functions, the eight tables and the two enums. Roll forward instead
+-- once they are in use.
 -- =====================================================================
 
 -- ---------- tables ----------
@@ -75,6 +88,11 @@ CREATE TABLE "DuesRate" (
     "frequency" "DuesFrequency" NOT NULL,
     "amount" DECIMAL(14,2) NOT NULL,
     "currency" "FundCurrency" NOT NULL,
+    "siblingAmount" DECIMAL(14,2),
+    "councilAmount" DECIMAL(14,2),
+    "councilSiblingAmount" DECIMAL(14,2),
+    "siblingsFreeFrom" INTEGER,
+    "councilSiblingsFreeFrom" INTEGER,
     "createdById" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -119,6 +137,8 @@ CREATE TABLE "DuesPayment" (
     "periodStart" DATE NOT NULL,
     "amount" DECIMAL(14,2) NOT NULL,
     "currency" "FundCurrency" NOT NULL,
+    "council" BOOLEAN NOT NULL DEFAULT false,
+    "siblingRank" INTEGER NOT NULL DEFAULT 1,
     "level" "PositionLevel" NOT NULL,
     "unitId" TEXT,
     "unitKind" TEXT NOT NULL DEFAULT 'unit',
@@ -158,6 +178,26 @@ CREATE TABLE "FundTransfer" (
     "cancelReason" TEXT NOT NULL DEFAULT '',
 
     CONSTRAINT "FundTransfer_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "SiblingGroup" (
+    "id" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "SiblingGroup_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "SiblingLink" (
+    "id" TEXT NOT NULL,
+    "groupId" TEXT NOT NULL,
+    "memberId" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "removedAt" TIMESTAMP(3),
+    "removedById" TEXT,
+
+    CONSTRAINT "SiblingLink_pkey" PRIMARY KEY ("id")
 );
 
 CREATE INDEX "DuesPlan_level_idx" ON "DuesPlan"("level");
@@ -200,6 +240,10 @@ CREATE INDEX "FundTransfer_toGroupId_idx" ON "FundTransfer"("toGroupId");
 
 CREATE INDEX "FundTransfer_planId_idx" ON "FundTransfer"("planId");
 
+CREATE INDEX "SiblingLink_groupId_idx" ON "SiblingLink"("groupId");
+
+CREATE INDEX "SiblingLink_memberId_idx" ON "SiblingLink"("memberId");
+
 ALTER TABLE "DuesPlan" ADD CONSTRAINT "DuesPlan_unitId_unitKind_fkey" FOREIGN KEY ("unitId", "unitKind") REFERENCES "OrgNode"("id", "kind") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 ALTER TABLE "DuesPlan" ADD CONSTRAINT "DuesPlan_groupId_unitId_fkey" FOREIGN KEY ("groupId", "unitId") REFERENCES "ScoutGroup"("id", "unitId") ON DELETE RESTRICT ON UPDATE RESTRICT;
@@ -240,6 +284,10 @@ ALTER TABLE "FundTransfer" ADD CONSTRAINT "FundTransfer_outEntryId_fkey" FOREIGN
 
 ALTER TABLE "FundTransfer" ADD CONSTRAINT "FundTransfer_inEntryId_fkey" FOREIGN KEY ("inEntryId") REFERENCES "FundEntry"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
+ALTER TABLE "SiblingLink" ADD CONSTRAINT "SiblingLink_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES "SiblingGroup"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE "SiblingLink" ADD CONSTRAINT "SiblingLink_memberId_fkey" FOREIGN KEY ("memberId") REFERENCES "Member"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
 -- ---------- what a plan is ----------
 -- A payment once per member and period, while it stands.
 CREATE UNIQUE INDEX "DuesPayment_once"
@@ -264,6 +312,15 @@ ALTER TABLE "DuesPlan"
 
 ALTER TABLE "DuesRate"
   ADD CONSTRAINT "DuesRate_amount" CHECK ("amount" > 0 AND ("currency" = 'USD' OR "amount" = trunc("amount"))),
+  -- The siblings' and the councils' amounts, as the first: above zero, whole pounds; a council member's from the
+  -- second sibling on only beside the first's.
+  ADD CONSTRAINT "DuesRate_options" CHECK (
+        ("siblingAmount" IS NULL OR ("siblingAmount" > 0 AND ("currency" = 'USD' OR "siblingAmount" = trunc("siblingAmount"))))
+    AND ("councilAmount" IS NULL OR ("councilAmount" > 0 AND ("currency" = 'USD' OR "councilAmount" = trunc("councilAmount"))))
+    AND ("councilSiblingAmount" IS NULL OR ("councilAmount" IS NOT NULL AND "councilSiblingAmount" > 0
+         AND ("currency" = 'USD' OR "councilSiblingAmount" = trunc("councilSiblingAmount"))))
+    AND ("siblingsFreeFrom" IS NULL OR "siblingsFreeFrom" BETWEEN 2 AND 20)
+    AND ("councilSiblingsFreeFrom" IS NULL OR "councilSiblingsFreeFrom" BETWEEN 2 AND 20)),
   -- A month's or a year's dues run from a month's first day.
   ADD CONSTRAINT "DuesRate_start" CHECK ("frequency" = 'WEEKLY' OR EXTRACT(DAY FROM "startDate") = 1);
 
@@ -285,6 +342,7 @@ ALTER TABLE "DuesPayment"
     OR ("level" = 'UNIT'  AND "unitId" IS NOT NULL AND "groupId" IS NULL)
     OR ("level" = 'GROUP' AND "unitId" IS NOT NULL AND "groupId" IS NOT NULL)),
   ADD CONSTRAINT "DuesPayment_amount" CHECK ("amount" > 0 AND ("currency" = 'USD' OR "amount" = trunc("amount"))),
+  ADD CONSTRAINT "DuesPayment_rank" CHECK ("siblingRank" >= 1),
   ADD CONSTRAINT "DuesPayment_lengths" CHECK (char_length("cancelReason") <= 500),
   ADD CONSTRAINT "DuesPayment_cancelled" CHECK (
        ("cancelledAt" IS NULL     AND "cancelledById" IS NULL AND "cancelReason" = '')
@@ -313,6 +371,12 @@ ALTER TABLE "FundTransfer"
        ("cancelledAt" IS NULL     AND "cancelledById" IS NULL AND "cancelReason" = '')
     OR ("cancelledAt" IS NOT NULL AND "cancelledById" IS NOT NULL AND btrim("cancelReason") <> '' AND "receivedAt" IS NULL));
 
+-- A member stands in one sibling group at a time; a link removed says who removed it.
+CREATE UNIQUE INDEX "SiblingLink_standing"
+  ON "SiblingLink" ("memberId") WHERE "removedAt" IS NULL;
+ALTER TABLE "SiblingLink"
+  ADD CONSTRAINT "SiblingLink_removed" CHECK (("removedAt" IS NULL) = ("removedById" IS NULL));
+
 -- The day after a period's last: a week, a month or a year after its first.
 CREATE FUNCTION rf_dues_period_end(start date, frequency "DuesFrequency") RETURNS date LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE frequency
@@ -331,6 +395,91 @@ CREATE FUNCTION rf_dues_rate_follows(prev_start date, prev_frequency "DuesFreque
              - (EXTRACT(YEAR FROM prev_start)::int * 12 + EXTRACT(MONTH FROM prev_start)::int)) % 12 = 0)
 $$;
 ALTER FUNCTION rf_dues_rate_follows(date, "DuesFrequency", date) SET search_path = public, pg_temp;
+
+-- Whether a member was, any day of [from_day, until_day), in a place the plan concerns: a whole unit, or one of its
+-- groups (dues-rules.ts collectorsOf, not empty).
+CREATE FUNCTION rf_dues_concerned(plan_id text, member_id text, from_day date, until_day date) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM "UnitMembership" um
+      JOIN "DuesPlanPlace" pp ON pp."planId" = plan_id AND pp."unitId" = um."unitId"
+     WHERE um."memberId" = member_id
+       AND um."startDate" < until_day AND (um."endDate" IS NULL OR um."endDate" > from_day)
+       AND (pp."groupId" IS NULL OR EXISTS (
+             SELECT 1 FROM "GroupMembership" gm
+              WHERE gm."unitMembershipId" = um."id" AND gm."groupId" = pp."groupId"
+                AND gm."startDate" < until_day AND (gm."endDate" IS NULL OR gm."endDate" > from_day))))
+$$;
+ALTER FUNCTION rf_dues_concerned(text, text, date, date) SET search_path = public, pg_temp;
+
+-- Whether a member sat in a council any day of [from_day, until_day): held a position of the troop or of a unit,
+-- but, in a cubs' unit, not one of its leaders' below بالو; as the councils' minutes count them (D120,
+-- meetings.ts bodyMembers; dues-rules.ts sitsInCouncil).
+CREATE FUNCTION rf_dues_council(member_id text, from_day date, until_day date) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM "OfficialAssignment" a
+      JOIN "Position" pos ON pos."id" = a."positionId"
+      LEFT JOIN "UnitMembership" um ON um."id" = a."unitMembershipId"
+      LEFT JOIN "OrgNode" n ON n."id" = um."unitId"
+      LEFT JOIN "StageDefinition" sd ON sd."scoutStageId" = n."stageId"
+     WHERE a."memberId" = member_id
+       AND a."level" IN ('TROOP', 'UNIT')
+       AND a."startDate" < until_day AND (a."endDate" IS NULL OR a."endDate" > from_day)
+       AND NOT (a."level" = 'UNIT' AND sd."key" IS NOT DISTINCT FROM 'cubs' AND pos."category" = 'LEADERSHIP'
+                AND pos."order" < COALESCE((SELECT p2."order" FROM "Position" p2 WHERE p2."key" = 'assistant_moaawen'), 0)))
+$$;
+ALTER FUNCTION rf_dues_council(text, date, date) SET search_path = public, pg_temp;
+
+-- A member's standing for a period of a plan (dues-rules.ts siblingBasis): whether they sit in a council; their
+-- place among their brothers and sisters the plan concerns then, the council members first, then the oldest
+-- (no birth date: after), then by member code; and how many of those sit in a council, who come first.
+-- A sibling exempted otherwise keeps their place (the user, 2026-12-17).
+CREATE FUNCTION rf_dues_basis(plan_id text, member_id text, from_day date, until_day date,
+                              OUT council boolean, OUT rank integer, OUT councils integer)
+  LANGUAGE sql STABLE AS $$
+  WITH family AS (
+    SELECT l2."memberId"
+      FROM "SiblingLink" l1
+      JOIN "SiblingLink" l2 ON l2."groupId" = l1."groupId" AND l2."removedAt" IS NULL
+     WHERE l1."memberId" = member_id AND l1."removedAt" IS NULL
+    UNION
+    SELECT member_id
+  ), concerned AS (
+    SELECT m."id", m."dateOfBirth", m."memberCode", rf_dues_council(m."id", from_day, until_day) AS council
+      FROM "Member" m
+      JOIN family f ON f."memberId" = m."id"
+     WHERE m."id" = member_id OR rf_dues_concerned(plan_id, m."id", from_day, until_day)
+  ), ordered AS (
+    SELECT c."id", c.council,
+           row_number() OVER (ORDER BY c.council DESC, c."dateOfBirth" ASC NULLS LAST,
+                                       c."memberCode" COLLATE "C", c."id" COLLATE "C") AS n
+      FROM concerned c
+  )
+  SELECT o.council, o.n::integer, (SELECT count(*) FROM ordered x WHERE x.council)::integer
+    FROM ordered o WHERE o."id" = member_id
+$$;
+ALTER FUNCTION rf_dues_basis(text, text, date, date) SET search_path = public, pg_temp;
+
+-- What a rate asks of a member for a period, before their own exemption (dues-rules.ts baseCents): nothing from the
+-- sibling the rate exempts on; else a council member's amount, when the rate has one, or an element's; the first
+-- sibling's, or from the second on the siblings'.
+CREATE FUNCTION rf_dues_base(amount numeric, sibling_amount numeric, council_amount numeric, council_sibling_amount numeric,
+                             free_from integer, council_free_from integer,
+                             council boolean, rank integer, councils integer) RETURNS numeric
+  LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+           WHEN free_from IS NOT NULL AND rank >= free_from THEN 0
+           WHEN council_free_from IS NOT NULL AND rank >= council_free_from AND councils >= council_free_from THEN 0
+           WHEN council AND council_amount IS NOT NULL THEN
+             CASE WHEN rank > 1 THEN COALESCE(council_sibling_amount, council_amount) ELSE council_amount END
+           WHEN rank > 1 THEN COALESCE(sibling_amount, amount)
+           ELSE amount
+         END
+$$;
+ALTER FUNCTION rf_dues_base(numeric, numeric, numeric, numeric, integer, integer, boolean, integer, integer) SET search_path = public, pg_temp;
 
 -- ---------- a plan ----------
 CREATE FUNCTION rf_dues_plan_guard() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -527,6 +676,7 @@ DECLARE
   expected numeric;
   period_end date;
   months integer;
+  b RECORD;
   now_utc timestamp(3) := clock_timestamp() AT TIME ZONE 'UTC';
 BEGIN
   IF TG_OP = 'DELETE' THEN
@@ -537,11 +687,11 @@ BEGIN
     IF OLD."cancelledAt" IS NOT NULL THEN
       RAISE EXCEPTION 'RF_DUES_PAYMENT_CANCELLED' USING ERRCODE = '23514';
     END IF;
-    IF (NEW."id", NEW."planId", NEW."memberId", NEW."periodStart", NEW."amount", NEW."currency", NEW."level",
-        NEW."unitId", NEW."groupId", NEW."createdById", NEW."createdAt")
+    IF (NEW."id", NEW."planId", NEW."memberId", NEW."periodStart", NEW."amount", NEW."currency", NEW."council",
+        NEW."siblingRank", NEW."level", NEW."unitId", NEW."groupId", NEW."createdById", NEW."createdAt")
        IS DISTINCT FROM
-       (OLD."id", OLD."planId", OLD."memberId", OLD."periodStart", OLD."amount", OLD."currency", OLD."level",
-        OLD."unitId", OLD."groupId", OLD."createdById", OLD."createdAt") THEN
+       (OLD."id", OLD."planId", OLD."memberId", OLD."periodStart", OLD."amount", OLD."currency", OLD."council",
+        OLD."siblingRank", OLD."level", OLD."unitId", OLD."groupId", OLD."createdById", OLD."createdAt") THEN
       RAISE EXCEPTION 'RF_DUES_PAYMENT_FIXED' USING ERRCODE = '23514';
     END IF;
     SELECT "date", "cancelledAt", "kind"::text AS kind, "direction"::text AS direction, "currency"::text AS currency,
@@ -583,7 +733,8 @@ BEGIN
   END IF;
 
   -- A period of the plan: of the rate in force on its first day, counted from that rate's.
-  SELECT "startDate", "frequency", "amount", "currency"::text AS currency INTO r
+  SELECT "startDate", "frequency", "amount", "currency"::text AS currency, "siblingAmount", "councilAmount",
+         "councilSiblingAmount", "siblingsFreeFrom", "councilSiblingsFreeFrom" INTO r
     FROM "DuesRate" WHERE "planId" = NEW."planId" AND "startDate" <= NEW."periodStart"
    ORDER BY "startDate" DESC LIMIT 1;
   IF NOT FOUND OR (p."endDate" IS NOT NULL AND NEW."periodStart" >= p."endDate") THEN
@@ -606,15 +757,21 @@ BEGIN
     RAISE EXCEPTION 'RF_DUES_PERIOD_FAR' USING ERRCODE = '23514';
   END IF;
 
-  -- Its amount: the rate's, less the member's exemption for that period.
+  -- Its amount: the rate's for the member then (a council member or not, their place among their siblings), less
+  -- their exemption for that period; and it says which.
+  period_end := rf_dues_period_end(NEW."periodStart", r."frequency");
+  SELECT * INTO b FROM rf_dues_basis(NEW."planId", NEW."memberId", NEW."periodStart", period_end);
   SELECT "percent" INTO share FROM "DuesExemption"
    WHERE "planId" = NEW."planId" AND "memberId" = NEW."memberId" AND "cancelledAt" IS NULL
      AND "fromDate" <= NEW."periodStart" AND ("untilDate" IS NULL OR "untilDate" >= NEW."periodStart");
-  expected := round(r."amount" * (100 - COALESCE(share, 0)) / 100, CASE WHEN r.currency = 'USD' THEN 2 ELSE 0 END);
+  expected := round(rf_dues_base(r."amount", r."siblingAmount", r."councilAmount", r."councilSiblingAmount",
+                                 r."siblingsFreeFrom", r."councilSiblingsFreeFrom", b.council, b.rank, b.councils)
+                    * (100 - COALESCE(share, 0)) / 100, CASE WHEN r.currency = 'USD' THEN 2 ELSE 0 END);
   IF expected <= 0 THEN
     RAISE EXCEPTION 'RF_DUES_EXEMPT' USING ERRCODE = '23514';
   END IF;
-  IF NEW."currency"::text <> r.currency OR NEW."amount" <> expected THEN
+  IF NEW."currency"::text <> r.currency OR NEW."amount" <> expected
+     OR NEW."council" <> b.council OR NEW."siblingRank" <> b.rank THEN
     RAISE EXCEPTION 'RF_DUES_AMOUNT' USING ERRCODE = '23514';
   END IF;
 
@@ -627,7 +784,6 @@ BEGIN
 
   -- Its member, during the period: in a place the plan concerns and, unless the fund's treasurer collects, in
   -- the collector's.
-  period_end := rf_dues_period_end(NEW."periodStart", r."frequency");
   IF NOT EXISTS (
     SELECT 1
       FROM "UnitMembership" um
@@ -811,6 +967,54 @@ CREATE CONSTRAINT TRIGGER rf_fund_entry_links AFTER INSERT OR UPDATE ON "DuesPay
 CREATE CONSTRAINT TRIGGER rf_fund_entry_links AFTER INSERT OR UPDATE ON "FundTransfer"
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION rf_fund_entry_links();
 
+-- ---------- siblings ----------
+-- A sibling group is never changed or deleted; a link is removed once, and then nothing changes.
+CREATE FUNCTION rf_sibling_group_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'RF_HISTORY_DELETE_FORBIDDEN (%)', TG_TABLE_NAME USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'RF_HISTORY_IDENTITY_IMMUTABLE (%)', TG_TABLE_NAME USING ERRCODE = '23514';
+  END IF;
+  NEW."createdAt" := clock_timestamp() AT TIME ZONE 'UTC';
+  RETURN NEW;
+END $$;
+ALTER FUNCTION rf_sibling_group_guard() SET search_path = public, pg_temp;
+CREATE TRIGGER rf_sibling_group_guard BEFORE INSERT OR UPDATE OR DELETE ON "SiblingGroup"
+  FOR EACH ROW EXECUTE FUNCTION rf_sibling_group_guard();
+
+CREATE FUNCTION rf_sibling_link_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  now_utc timestamp(3) := clock_timestamp() AT TIME ZONE 'UTC';
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'RF_HISTORY_DELETE_FORBIDDEN (%)', TG_TABLE_NAME USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW."removedAt" IS NOT NULL THEN
+      RAISE EXCEPTION 'RF_SIBLING_INSERTED_REMOVED' USING ERRCODE = '23514';
+    END IF;
+    NEW."createdAt" := now_utc;
+    RETURN NEW;
+  END IF;
+  IF OLD."removedAt" IS NOT NULL THEN
+    RAISE EXCEPTION 'RF_SIBLING_REMOVED' USING ERRCODE = '23514';
+  END IF;
+  IF (NEW."id", NEW."groupId", NEW."memberId", NEW."createdById", NEW."createdAt")
+     IS DISTINCT FROM
+     (OLD."id", OLD."groupId", OLD."memberId", OLD."createdById", OLD."createdAt") THEN
+    RAISE EXCEPTION 'RF_HISTORY_IDENTITY_IMMUTABLE (%)', TG_TABLE_NAME USING ERRCODE = '23514';
+  END IF;
+  IF NEW."removedAt" IS NOT NULL THEN
+    NEW."removedAt" := now_utc;
+  END IF;
+  RETURN NEW;
+END $$;
+ALTER FUNCTION rf_sibling_link_guard() SET search_path = public, pg_temp;
+CREATE TRIGGER rf_sibling_link_guard BEFORE INSERT OR UPDATE OR DELETE ON "SiblingLink"
+  FOR EACH ROW EXECUTE FUNCTION rf_sibling_link_guard();
+
 -- ---------- the treasurers' roles, as they now read ----------
 UPDATE "Role" r SET "description" = v.now
   FROM (VALUES
@@ -833,3 +1037,5 @@ ALTER TABLE public."DuesPlanPlace" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."DuesExemption" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."DuesPayment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."FundTransfer" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."SiblingGroup" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."SiblingLink" ENABLE ROW LEVEL SECURITY;

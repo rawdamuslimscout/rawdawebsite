@@ -600,6 +600,7 @@ model Member {
   // Dues (increment 12c2).
   duesPayments      DuesPayment[]
   duesExemptions    DuesExemption[]
+  siblingLinks      SiblingLink[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -3224,16 +3225,27 @@ model DuesPlan {
 /// From a day, how often, how much, in which currency. Never changed; one with no period paid from its day on may be
 /// removed. A monthly or yearly one starts on a month's first day (CHECK).
 model DuesRate {
-  id          String        @id @default(cuid())
-  planId      String
-  plan        DuesPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
-  startDate   DateTime      @db.Date
-  frequency   DuesFrequency
-  /// More than zero; whole pounds (CHECK).
-  amount      Decimal       @db.Decimal(14, 2)
-  currency    FundCurrency
-  createdById String
-  createdAt   DateTime      @default(now())
+  id                      String        @id @default(cuid())
+  planId                  String
+  plan                    DuesPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  startDate               DateTime      @db.Date
+  frequency               DuesFrequency
+  /// More than zero; whole pounds (CHECK). Everyone's, or with the options below an element's who is the first of their siblings.
+  amount                  Decimal       @db.Decimal(14, 2)
+  currency                FundCurrency
+  /// The siblings' and the councils' options (D122, the troop's circular 15/2026), each optional:
+  /// an element's from the second sibling on (NULL: `amount`);
+  siblingAmount           Decimal?      @db.Decimal(14, 2)
+  /// a council member's, the first of their siblings (NULL: as an element);
+  councilAmount           Decimal?      @db.Decimal(14, 2)
+  /// a council member's from the second sibling on (NULL: `councilAmount`);
+  councilSiblingAmount    Decimal?      @db.Decimal(14, 2)
+  /// exempt from this sibling on (the circular: the fourth);
+  siblingsFreeFrom        Int?
+  /// exempt from this sibling on when the siblings up to it all sit in a council (the circular: the third).
+  councilSiblingsFreeFrom Int?
+  createdById             String
+  createdAt               DateTime      @default(now())
 
   @@unique([planId, startDate])
 }
@@ -3293,6 +3305,9 @@ model DuesPayment {
   periodStart   DateTime      @db.Date
   amount        Decimal       @db.Decimal(14, 2)
   currency      FundCurrency
+  /// As the database found the member for that period: sitting in a council, and their place among their siblings.
+  council       Boolean       @default(false)
+  siblingRank   Int           @default(1)
   /// The collector's fund (as FundEntry's place).
   level         PositionLevel
   unitId        String?
@@ -3357,4 +3372,35 @@ model FundTransfer {
   @@index([toUnitId])
   @@index([toGroupId])
   @@index([planId])
+}
+
+// =====================================================================
+// Siblings in the troop (increment 12c2, D122): who is whose brother or
+// sister, kept in the members' files by whoever writes both members'
+// personal data, for the dues' discounts (the troop's circular 15/2026).
+// A link is removed, never deleted.
+// =====================================================================
+
+/// A family's children in the troop: the members whose standing links name it.
+model SiblingGroup {
+  id          String        @id @default(cuid())
+  createdById String
+  createdAt   DateTime      @default(now())
+  links       SiblingLink[]
+}
+
+/// A member in a sibling group: one standing link per member (a partial unique index).
+model SiblingLink {
+  id          String       @id @default(cuid())
+  groupId     String
+  group       SiblingGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  memberId    String
+  member      Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  createdById String
+  createdAt   DateTime     @default(now())
+  removedAt   DateTime?
+  removedById String?
+
+  @@index([groupId])
+  @@index([memberId])
 }

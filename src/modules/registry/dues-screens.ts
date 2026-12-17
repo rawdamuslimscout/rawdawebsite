@@ -4,13 +4,15 @@ import type { Grants } from "@/modules/access";
 import { beirutToday } from "@/lib/beirut-day";
 import { actorGrants, type Actor } from "./access";
 import { idSchema, parseInput, read, type Tx } from "./common";
-import { currentRate, memberStays, planPlace, readsExemptionNotes, readsPlanAt, toRates } from "./dues";
+import { currentRate, duesStandings, memberStays, planPlace, readsExemptionNotes, readsPlanAt, toRates, type Standing } from "./dues";
 import {
   AHEAD_DAYS,
+  baseCents,
   collectorsFor,
   collectorsOf,
   dueCents,
   exemptionOn,
+  hasOptions,
   mayHandOver,
   paidUntil,
   periodOf,
@@ -58,12 +60,19 @@ const planInclude = {
 } as const satisfies Prisma.DuesPlanInclude;
 type PlanRow = Prisma.DuesPlanGetPayload<{ include: typeof planInclude }>;
 
+const centsOrNull = (v: { toString(): string } | null) => (v === null ? null : toCents(v));
+
 const rateView = (r: PlanRow["rates"][number]) => ({
   id: r.id,
   startDate: r.startDate,
   frequency: r.frequency,
   amount: toCents(r.amount),
   currency: r.currency,
+  siblingAmount: centsOrNull(r.siblingAmount),
+  councilAmount: centsOrNull(r.councilAmount),
+  councilSiblingAmount: centsOrNull(r.councilSiblingAmount),
+  siblingsFreeFrom: r.siblingsFreeFrom,
+  councilSiblingsFreeFrom: r.councilSiblingsFreeFrom,
 });
 
 /**
@@ -193,6 +202,8 @@ export type Cell = {
   percent: number | null;
   /** Paid here: the collection's entry. */
   entry: { id: string; serial: number; date: Date } | null;
+  /** Exempt by the rate's siblings' rule, not by an exemption. */
+  sibling?: true;
 };
 
 const planInput = z.object({ place: placeKeySchema, planId: idSchema, year: z.coerce.number().int().min(1900).max(2200).nullable().catch(null) });
@@ -248,7 +259,16 @@ export async function getDuesPlan(actor: Actor, input: { place: string; planId: 
 
     // ------- the grid, where it is collected
     let grid: null | {
-      members: { id: string; fullName: string; memberCode: string; cells: Cell[]; owed: Cents; currency: FundCurrencyKey | null }[];
+      members: {
+        id: string;
+        fullName: string;
+        memberCode: string;
+        cells: Cell[];
+        owed: Cents;
+        currency: FundCurrencyKey | null;
+        /** With the rate's options: their standing in the current period (or the year's first). */
+        standing: Standing | null;
+      }[];
       totals: { due: number; paid: number; collected: Cents; currency: FundCurrencyKey }[];
     } = null;
     let exemptions: {
@@ -275,6 +295,9 @@ export async function getDuesPlan(actor: Actor, input: { place: string; planId: 
         }),
         db.duesExemption.findMany({ where: { planId: plan.id, memberId: { in: ids }, cancelledAt: null }, orderBy: { fromDate: "asc" } }),
       ]);
+      const standingOf = await duesStandings(db, plan, ids, { from: window.from, to: periods.at(-1)!.end });
+      const optioned = rates.some(hasOptions);
+      const shown = periods.find((p) => p.start <= today && today < p.end) ?? periods[0];
       const members = ids.flatMap((id) => {
         const mine = stays.get(id)?.stays ?? [];
         const myExemptions = standing.filter((e) => e.memberId === id);
@@ -297,8 +320,10 @@ export async function getDuesPlan(actor: Actor, input: { place: string; planId: 
           const collectors = collectorsOf(plan, plan.places, mine, p);
           if (!collectors.some((c) => same(c, place))) return { state: "none", amount: 0, currency: p.currency, percent: null, entry: null };
           listed = true;
+          const base = baseCents(p.rate, standingOf(id, p));
+          if (base <= 0) return { state: "exempt", amount: 0, currency: p.currency, percent: 100, entry: null, sibling: true };
           const exemption = exemptionOn(myExemptions, p.start);
-          const amount = dueCents(p.amount, p.currency, exemption?.percent ?? null);
+          const amount = dueCents(base, p.currency, exemption?.percent ?? null);
           if (amount <= 0) return { state: "exempt", amount: 0, currency: p.currency, percent: 100, entry: null };
           // Owed: the periods begun by today.
           if (p.start <= today && (owedIn === null || owedIn === p.currency)) {
@@ -308,7 +333,8 @@ export async function getDuesPlan(actor: Actor, input: { place: string; planId: 
           return { state: "due", amount, currency: p.currency, percent: exemption?.percent ?? null, entry: null };
         });
         const person = people.get(id)!;
-        return listed ? [{ id, fullName: person.fullName, memberCode: person.memberCode, cells, owed, currency: owedIn }] : [];
+        const standingNow = optioned ? standingOf(id, shown) : null;
+        return listed ? [{ id, fullName: person.fullName, memberCode: person.memberCode, cells, owed, currency: owedIn, standing: standingNow }] : [];
       });
       members.sort((a, b) => a.fullName.localeCompare(b.fullName, "ar"));
       grid = {
@@ -425,7 +451,9 @@ export async function getDuesMember(actor: Actor, input: z.input<typeof memberIn
     const member = await db.member.findUnique({ where: { id: wanted.memberId }, select: { id: true, fullName: true, memberCode: true } });
     if (!member) fail("MEMBER_NOT_FOUND");
     const today = beirutToday();
-    const [payments, exemptions, stays] = await Promise.all([
+    const rates = toRates(plan.rates);
+    const now = periodOf(rates, plan.endDate, today);
+    const [payments, exemptions, stays, standingOf] = await Promise.all([
       db.duesPayment.findMany({
         where: { planId: plan.id, memberId: member.id },
         orderBy: [{ periodStart: "desc" }, { createdAt: "desc" }],
@@ -433,6 +461,7 @@ export async function getDuesMember(actor: Actor, input: z.input<typeof memberIn
       }),
       db.duesExemption.findMany({ where: { planId: plan.id, memberId: member.id }, orderBy: { fromDate: "desc" } }),
       memberStays(db, plan, { from: new Date(Date.UTC(1900, 0, 1)), to: addDays(today, AHEAD_DAYS) }, [member.id]),
+      now && rates.some(hasOptions) ? duesStandings(db, plan, [member.id], { from: now.start, to: now.end }) : null,
     ]);
     const mine = stays.get(member.id)?.stays ?? [];
     // Someone the plan concerns at this place, or who paid here.
@@ -455,6 +484,8 @@ export async function getDuesMember(actor: Actor, input: z.input<typeof memberIn
       plan: { id: plan.id, name: plan.name, fund: titles.get(registerPlaceKey(home))?.title ?? "", rates: plan.rates.map(rateView), endDate: plan.endDate },
       own,
       member,
+      /** With the rate's options: their standing in the current period, and what it asks of them. */
+      standing: now && standingOf ? { ...standingOf(member.id, now), base: baseCents(now.rate, standingOf(member.id, now)), currency: now.currency, period: now } : null,
       payments: await Promise.all(
         payments.map(async (p) => {
           const through = await auditedAt(p);
@@ -464,6 +495,8 @@ export async function getDuesMember(actor: Actor, input: z.input<typeof memberIn
             frequency: periodFrequency(plan, p.periodStart),
             amount: toCents(p.amount),
             currency: p.currency,
+            council: p.council,
+            siblingRank: p.siblingRank,
             at: titles.get(registerPlaceKey(p))?.title ?? "",
             entry: same(p, place) || readsFund(grants, p) ? p.fundEntry : null,
             entryPlace: registerPlaceKey(p),

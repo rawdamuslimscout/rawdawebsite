@@ -306,5 +306,6 @@ export { getFundsScreen, getFundBook, getFundEntryForm, getFundEntry, getFundYea
 // The dues and the handovers (increment 12c2)
 export { createDuesPlan, updateDuesPlan, addDuesRate, removeDuesRate, createDuesExemption, updateDuesExemption, cancelDuesExemption, collectDues, cancelDuesPayment } from "./dues";
 export { sendFundTransfer, receiveFundTransfer, cancelFundTransfer } from "./fund-transfers";
+export { linkSiblings, unlinkSiblings } from "./siblings";
 export { getDuesList, getDuesPlanForm, getDuesPlan, getDuesMember, getTransferForm } from "./dues-screens";
 export { getHealthSheet, activityDays, sheetDay, onHealthSheet, healthAnswer, type HealthLine, type HealthAnswer } from "./health-sheet";

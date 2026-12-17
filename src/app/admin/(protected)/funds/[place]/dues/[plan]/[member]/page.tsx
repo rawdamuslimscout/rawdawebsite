@@ -1,6 +1,6 @@
 import { requireActor } from "@/lib/session";
 import { getDuesMember } from "@/modules/registry";
-import { exemptionLabel, periodLabel } from "@/modules/registry/dues-rules";
+import { basisLabel, exemptionLabel, ordinal, periodLabel } from "@/modules/registry/dues-rules";
 import { formatDateTime } from "@/modules/registry/labels";
 import { ActionForm, Disclosure } from "../../../../../_registry/forms";
 import { load } from "../../../../../_registry/load";
@@ -38,9 +38,30 @@ export default async function DuesMemberPage({ params }: { params: Promise<{ pla
   return (
     <div>
       <PageHeader title={member.fullName} back={{ href: back, label: plan.name }} subtitle={`اشتراك «${plan.name}» لصندوق ${plan.fund}.`} />
+      {view.standing && <Standing view={view} />}
       <Payments view={view} />
       <Exemptions view={view} />
     </div>
+  );
+}
+
+/** With the rate's siblings' and councils' options: how the member stands in the current period. */
+function Standing({ view }: { view: View }) {
+  const s = view.standing!;
+  return (
+    <Section title="حسم الإخوة والمجالس" description="بحسب الإخوة المسجّلين في ملفّات الأعضاء ومهامّهم، في الفترة الحالية. تُحسب كلّ فترة بحسب حالها.">
+      <p className="text-sm leading-7 text-brand-ink">
+        {periodLabel(s.period)}: {basisLabel(s, s.siblings > 1)}
+        {s.siblings > 1 && <> من {s.siblings} إخوة يشملهم الاشتراك</>}.{" "}
+        {s.base > 0 ? (
+          <>
+            يُطلب منه <Money cents={s.base} currency={s.currency} />، قبل أيّ إعفاء.
+          </>
+        ) : (
+          <>معفى بحسب ترتيبه بين إخوته.</>
+        )}
+      </p>
+    </Section>
   );
 }
 
@@ -66,6 +87,7 @@ function Payments({ view }: { view: View }) {
               </span>
               <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-brand-ink/65">
                 <span>جمعها صندوق {p.at}</span>
+                {(p.council || p.siblingRank > 1) && <span>{p.council ? "عضو مجلس" : "عنصر"}{p.siblingRank > 1 ? `، الأخ ${ordinal(p.siblingRank)}` : ""}</span>}
                 {p.entry && (
                   <a href={`/admin/funds/${p.entryPlace}/${p.entry.id}`} className="hover:underline">
                     القيد {p.entry.serial}، <Day value={p.entry.date} />

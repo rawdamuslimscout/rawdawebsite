@@ -220,6 +220,12 @@ const FIELD_LABELS: Record<string, string> = {
   untilDate: "حتى",
   period: "الفترة",
   planId: "الاشتراك",
+  siblingAmount: "مبلغ العنصر من الأخ الثاني",
+  councilAmount: "مبلغ عضو المجلس",
+  councilSiblingAmount: "مبلغ عضو المجلس من الأخ الثاني",
+  siblingsFreeFrom: "يُعفى من الأخ",
+  councilSiblingsFreeFrom: "يُعفى من الأخ إن كانوا من المجالس",
+  siblingId: "الأخ أو الأخت",
 };
 
 function invalidMessage(fields: string[]): string {

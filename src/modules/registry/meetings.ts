@@ -6,7 +6,7 @@ import { actorGrants, type Actor } from "./access";
 import { createActivityIn } from "./activities";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
-import { isRockCouncil, MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
+import { isRockCouncil, ROCK_COUNCIL_FROM, MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
 import { holdsHere, holdsHereOrAbove, loadRegisterPlace, placeColumns, placeMeta, type PlaceIds, type RegisterPlace } from "./register-places";
 import { MAX_FIRST_NUMBER } from "./register-rules";
 import { loadUnit, positionTitle } from "./structure";
@@ -52,8 +52,6 @@ export const seesContent = (grants: Grants, meeting: PlaceIds & { state: Meeting
 
 const LEADER = { TROOP: "troop_leader", UNIT: "unit_leader", GROUP: "group_leader" } as const;
 
-/** بالو, in a cubs' unit: the lowest rank that sits in «مجلس الصخرة» (كا, below it, does not). */
-const ROCK_COUNCIL_FROM = "assistant_moaawen";
 
 /**
  * Who sits in a body on a day: the holders of the troop's or the unit's own
