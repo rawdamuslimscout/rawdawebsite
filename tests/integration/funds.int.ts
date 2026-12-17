@@ -441,7 +441,8 @@ test("the troop's treasurer audits a unit's fund up to a day: the balances count
     await rejectsWith(auditFund(actor, { place, throughDate: "2026-05-15" }), "FORBIDDEN");
   }
   await rejectsWith(auditFund(troopTreasurer, { place: "troop", throughDate: "2026-05-15" }), "FORBIDDEN");
-  for (const actor of [treasurer, leader, troopLeader]) assert.equal(await countFunds(actor), null, "only whoever audits is asked to");
+  for (const actor of [leader, troopLeader]) assert.equal(await countFunds(actor), null, "only whoever audits or keeps a fund is asked to");
+  assert.deepEqual(await countFunds(treasurer), { toAudit: 0, toReceive: 0 }, "a keeper is asked only for the handovers to receive (12c2)");
 
   const first = await auditFund(troopTreasurer, { place, throughDate: "2026-05-15", note: "دُقّق مع الإيصالات" });
   assert.deepEqual([first.entries, first.balance], [2, { USD: 3000, LBP: 0 }]);

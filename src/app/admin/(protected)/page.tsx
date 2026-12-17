@@ -126,6 +126,14 @@ export default async function AdminHome() {
       description: "فيها قيود لم تُدقَّق منذ أكثر من ثلاثة أشهر",
       count: funds.toAudit,
     },
+    // Money handed over by another fund, waiting for this treasurer to count and receive it (increment 12c2).
+    !!funds?.toReceive && {
+      href: "/admin/funds",
+      icon: Wallet,
+      title: "تسليمات للاستلام",
+      description: "سلّمها صندوق آخر ولم تُستلم بعد. تجدها في صفحة الصندوق",
+      count: funds.toReceive,
+    },
     can.funds && { href: "/admin/funds", icon: Wallet, title: "الصناديق", description: "سجلّ الصندوق بالدولار والليرة، الفواتير، تقرير الشهر والبيان السنوي" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
