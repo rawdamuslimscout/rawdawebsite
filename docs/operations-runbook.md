@@ -2474,49 +2474,66 @@ Checked before merging, 2026-12-16:
 
 ### Applying increment 12b3: the councils' details
 
-One migration, `20261217120000_units_read_groups` (06 D120), data only: `letters.oversee` and
-`meetings.oversee` for a unit's leader and secretary (four role permissions), those two roles'
-descriptions where they still read as shipped, the title «عضو مجلس الصخرة» for the cubs'
-stage, 3 `audit_d120_` entries. No table, column, type or function changes.
+One migration, `20261217120000_councils_details` (06 D120), data only:
+- `letters.oversee` and `meetings.oversee` for a unit's leader and secretary (four role
+  permissions);
+- `meetings.approve` taken from the troop's, the units' and the groups' leaders (three);
+- four roles' descriptions where they still read as shipped (the three leaders' and the unit
+  secretary's);
+- the title «عضو مجلس الصخرة» for the cubs' stage;
+- 6 `audit_d120_` entries. No table, column, type or function changes, and no meeting is
+  changed.
 
-The running release keeps working after it, and already lets the units' leaders and
-secretaries read their groups' letters and minutes. Apply it first, then merge.
+Either order is safe. The new code runs before the migration: the leaders' `meetings.approve`
+is then a permission it no longer knows, and grants nothing; the units' leaders and
+secretaries read only their own unit's registers until it is applied. The previous code runs
+after it: its leaders find no approval to give. So the code may be merged first, and the
+migration applied once approved.
 
-1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-units-read-groups-apply`.
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-councils-details-apply`.
 2. Read-only precheck (`checks-12b3.cjs precheck`). Expect: 40 applied, the last one
-   `20261217090000_meetings`; 188 role permissions; 14 stage titles; the 2 descriptions as
-   shipped; 116 tables with RLS; 139 `rf_*` triggers.
+   `20261217090000_meetings`; 188 role permissions; `meetings.approve` with the three
+   leaders; 14 stage titles; the 4 descriptions as shipped; 116 tables with RLS; 139 `rf_*`
+   triggers. It also counts the meetings by state.
 3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
-4. Check (`checks-12b3.cjs verify`): no drift; 192 role permissions; 15 stage titles; the same
-   tables and triggers; the other tables' contents identical to the snapshot.
-5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
-6. Signed in as the troop secretary, «محاضر الجلسات»: the cubs' units' councils read «مجلس
+4. Check (`checks-12b3.cjs verify`): no drift; 189 role permissions, none of them
+   `meetings.approve`; 15 stage titles; the 4 new descriptions; 6 `audit_d120_` entries; the
+   same tables and triggers; the other tables' contents identical to the snapshot
+   (`compare-12b3.cjs`).
+5. Signed in as the troop secretary, «محاضر الجلسات»: the cubs' units' councils read «مجلس
    الصخرة».
 
-Rollback (rehearsed), in one transaction: `rollback-units-read-groups.sql`, kept with the
-snapshot in `../rawda-backups/2026-12-17-before-group-councils`. Nothing the troop recorded is
-lost. Putting back the previous deployment alone is also safe: it runs with this data.
+Rollback (rehearsed), in one transaction: `rollback-councils-details.sql`, kept with the
+snapshot in `../rawda-backups/2026-12-17-before-councils-details`. It gives the leaders back
+`meetings.approve` exactly where the migration's own audit entries say it was taken. Nothing
+the troop recorded is lost. Putting back the previous deployment alone is also safe: it runs
+with this data.
 
 **Rehearsal, 2026-12-17.** On local copies: production's 40 migrations, then a read-only
-snapshot of production taken that day (`../rawda-backups/2026-12-17-before-group-councils`):
+snapshot of production taken that day (`../rawda-backups/2026-12-17-before-councils-details`;
+no meeting yet, so none waiting for an approval):
 - the precheck and the verify scripts passed; no drift; the schema unchanged; the tables
-  changed only as expected (`AuditLog` +3, `RolePermission` 188 → 192, `PositionTitle` 14 →
-  15, 2 descriptions in `Role`);
-- the rollback, on a second copy, gave back every table identical apart from `AuditLog`;
-  re-applied without error;
-- through the new code, with a made-up group, a cubs' unit and eleven made-up people: the
-  whole group listed under its own name; its minutes written, closed and approved by its own
-  secretary and leader; the unit's leader and secretary reading its letters and minutes,
-  changing nothing, and seeing nothing of minutes being written; «مجلس الصخرة» with أكيلا,
-  باغيرا and بالو, without كا.
+  changed only as expected (`AuditLog` +6, `RolePermission` 188 → 189, `PositionTitle` 14 →
+  15, 4 descriptions in `Role`);
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  table identical apart from `AuditLog`; re-applied without error;
+- through the new code, with a made-up group, a cubs' unit and twelve made-up people: the
+  whole group listed under its own name; its minutes hidden from everyone but its secretary
+  while written (its own leader included), closed by its secretary only, final at once, and
+  then read by the unit's leader and secretary and the group's leader and offices; the unit's
+  leader and secretary changing nothing in the group's; the home page asking a leader for
+  nothing; «مجلس الصخرة» with أكيلا, باغيرا, بالو, the unit's secretary and treasurer, without
+  كا.
 The copies were deleted afterwards.
 
 Checked before merging, 2026-12-17:
-- 234 unit tests and 284 integration tests (1 new, others updated). Typecheck, lint, the
-  production build.
-- The built app ran locally on made-up data, with a stand-in for R2, in a browser (157
-  checks): everything of 12b2 again, the unit's leader's and secretary's lists, a group's
-  minutes being written as they see them, «مجلس الصخرة» with its attendance and invitation.
+- 234 unit tests and 284 integration tests (the approval's tests replaced by the closing's,
+  one for minutes left waiting before D120). Typecheck, lint, the production build.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser (153
+  checks): 12b2's steps with the closing final at once, the leader's pages with nothing to
+  approve, the signed copy added after the closing, the unit's leader's and secretary's
+  lists, a group's minutes being written as they see them, «مجلس الصخرة» with its offices in
+  the attendance, and its invitation.
 
 ### Future schema changes
 

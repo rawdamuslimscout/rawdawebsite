@@ -205,9 +205,10 @@ The leaders' and the secretaries' own offices aren't options.
   - the topics, the decisions and the **tasks given**, each with its person and due date;
   - the **planned activities**, each turned into a draft activity (7a) in one click;
   - the closing time.
-- **Signing**: the secretary closes the minutes, then the body's leader approves them in
-  the system. Both act as signatures, and the minutes are then frozen. A later correction
-  goes into the next minutes. The signed scan may be attached.
+- **Signing**: the secretary closes the minutes, and they are then final: nothing in them
+  changes, and a later correction goes into the next minutes. The signed scan may be
+  attached. (As designed, and built in 12b2, the body's leader then approved them; the user
+  dropped that approval on 2026-12-17, D120.)
 - **Following up** (the book's task 7): a page of the open decisions and tasks per body,
   marked done by the secretary with a date and a note; late ones are flagged.
 
@@ -303,7 +304,7 @@ New permissions, each granted at a scope like the others (04 §3):
 | `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
 | `members.health.propose` 🔒 (12a2) | proposing changes to a member's health data, while the troop secretary's setting allows it (§17) |
 | `letters.read`, `letters.oversee`, `letters.manage` (12b1) | letters: reading one's own level's; reading that one's and every level's below; recording, files, decisions and cancelling in one's own level's (§18) |
-| `meetings.read`, `meetings.oversee`, `meetings.manage`, `meetings.approve` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing and following up in one's own level; the leader's approval (§19) |
+| `meetings.read`, `meetings.oversee`, `meetings.manage` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing (which makes them final) and following up in one's own level (§19, §20). 12b2's `meetings.approve`, the leader's approval, was taken away in 12b3 (D120) |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
 | `equipment.read`, `equipment.manage` (12d) | the store and its loans |
 
@@ -319,15 +320,15 @@ Roles, one per office (names by stage on screen):
 
 | Role | Scope | Main permissions |
 |---|---|---|
-| عميد الفوج | troop | as today, plus every `*.read`, `meetings.approve`, `offices.manage` |
+| عميد الفوج | troop | as today, plus every `*.read`, `offices.manage` |
 | نائب عميد الفوج، قائد التدريب | troop | the defaults of §4, then the troop leader's options |
 | أمين سرّ الفوج | troop | as today, plus letters and minutes of the troop, reading every level's, health writing and its setting (§4) |
 | أمين صندوق الفوج | troop | `funds.manage` for the troop, `funds.read` and `funds.audit` for every level |
 | أمين تجهيزات الفوج | troop | `equipment.manage` for the troop, `equipment.read` for every level |
-| قائد الوحدة | unit | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the unit |
+| قائد الوحدة | unit | as today, plus every `*.read` and `offices.manage` for the unit; reading its groups' letters and minutes (D120) |
 | معاون، مساعد، عريف أوّل | unit | the defaults of §4, then the unit leader's options |
 | أمين سرّ / صندوق / تجهيزات الوحدة | unit | the office's `*.manage` for the unit; the secretary as today (D104), plus health edits to approve when the setting is on (§4) |
-| قائد المجموعة | group | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the group |
+| قائد المجموعة | group | as today, plus every `*.read` and `offices.manage` for the group |
 | أمين سرّ / صندوق / تجهيزات المجموعة | group | the office's `*.manage` for the group; the secretary as today (D104) |
 | عضو مجلس الفوج / الوحدة | troop / unit | `meetings.read` for their council |
 | أمين الإعلام | troop | the website's content (`site.content`) |
@@ -620,23 +621,36 @@ body, the number and the names of the fields changed; never a topic, a decision,
 note.
 
 **Answered since** (D120, §20): a group's meeting is of all its members, and a unit's leader
-and secretary also read their groups' minutes.
+and secretary also read their groups' minutes. **Changed since** (D120, §20): nobody approves
+the minutes. The secretary's closing makes them final; the states «ينتظر الاعتماد» and
+«معتمَد» above became one, «مُقفَل», and the leader's «اعتماد المحضر», «إعادته للتصحيح», the
+secretary's «إعادة فتحه» and their home-page cards are gone.
 
 ## 20. As built: 12b3, the councils' details
 
-Migration `20261217120000_units_read_groups`, data only: four role permissions, two roles'
-descriptions, one title. The answers it follows are in D120.
+Migration `20261217120000_councils_details`, data only: four role permissions given and
+three taken, four roles' descriptions, one title. The answers it follows are in D120.
 
 | Body | Called | Who is invited and listed in the attendance |
 |---|---|---|
 | The troop | «مجلس الفوج» | its offices and council members |
 | A unit | «مجلس فرقة …»، «مجلس عشيرة …» | its leader and their assistants, its offices, its council members |
-| A cubs' unit (قطيع، باقة) | «مجلس الصخرة (قطيع …)» | its leaders from بالو up, and whoever the unit names «عضو مجلس الصخرة» |
+| A cubs' unit (قطيع، باقة) | «مجلس الصخرة (قطيع …)» | its leaders from بالو up, all its offices (سرّ، صندوق، تجهيزات), and whoever the unit names «عضو مجلس الصخرة»; not كا |
 | A group (طليعة، رهط) | its own name | all its members: its leader, its offices, then the others |
 
-- The leaders of «مجلس الصخرة» are the unit's positions of leadership ranked from بالو
-  (`assistant_moaawen`) up, in the order of «المهامّ والمراحل»: today بالو, باغيرا, أكيلا. كا
-  comes below. Whoever else was there is written in «حضرها أيضًا».
+- «مجلس الصخرة» is the unit's positions as for any unit's council, less the ranks of
+  leadership below بالو (`assistant_moaawen`), in the order of «المهامّ والمراحل»: today
+  أكيلا, باغيرا, بالو, then the offices and the council members. كا comes below بالو, and
+  sits only if they also hold an office. Whoever else was there is written in «حضرها أيضًا».
+- **The closing is final** (D120): the secretary's «إقفال المحضر» is their signature, and
+  nothing changes after it; the leader reads the minutes once closed, like the body's other
+  readers, and approves nothing. While the minutes are written, only the secretary sees what
+  they say. Closed minutes show «مُقفَل»; the signed copy may still be added, and what is
+  followed up goes on. In the database the closing is the two steps CLOSED and APPROVED at
+  once, both in the secretary's name, so 12b2's rules still freeze them; minutes left CLOSED
+  before this (production had none) are closed again by their secretary. The printed minutes
+  keep a blank line for the leader's signature on paper. The home page keeps one card for the
+  minutes: the secretary's late tasks.
 - Who **reads** the minutes hasn't changed there: the unit's offices and assistants, كا among
   them. The unit's leader may turn it off for an office in «صلاحيات المهامّ», apart from the
   secretary's.

@@ -42,7 +42,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
-| Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level), `meetings.approve` (the leader's approval) (12 §19, 06 D119) |
+| Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level; the closing makes them final, and nobody approves them since 12b3, 06 D120) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
 | Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read`; `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
@@ -228,9 +228,10 @@ The **minutes** (increment 12b2, migration `20261217090000_meetings`, 06 D119) f
 rule of level. As shipped, `meetings.read` is held by each level's leader and offices, the
 units' assistants, the training leader, the council members and the deputy; `meetings.oversee`
 by the same as `letters.oversee`; `meetings.manage` by the three
-secretaries; `meetings.approve` by the three leaders, and no option hands it out. While
-minutes are being written, what they say and their files open only for whoever writes or
-approves them (12 §19).
+secretaries. 12b2 also gave the three leaders `meetings.approve`, the approval of their
+body's minutes; 12b3 took it away (06 D120): the secretary's closing makes the minutes
+final. While minutes are being written, what they say and their files open only for
+whoever writes them, their own leader included (12 §19, §20).
 
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
@@ -292,6 +293,6 @@ roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` a
 12a2 `tests/health-rules.test.ts` and `tests/integration/health-edits.int.ts` (who proposes
 and who decides), since 12b1 `tests/letter-rules.test.ts` and
 `tests/integration/letters.int.ts` (who reads and keeps each register, and its files), since 12b2 `tests/meeting-rules.test.ts`
-and `tests/integration/meetings.int.ts` (who reads, writes and approves the minutes), plus
+and `tests/integration/meetings.int.ts` (who reads, writes and closes the minutes), plus
 `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).

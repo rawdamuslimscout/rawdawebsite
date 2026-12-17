@@ -436,16 +436,20 @@ included; how it was applied is in the runbook (§4).
 offices' roles; the registers' file tables may now belong to a meeting; nothing dropped).
 «محاضر الجلسات»: the troop's council, each unit's and each group call their meetings and keep
 their minutes, written in the system, uploaded as a file, or both. The secretary closes them,
-the leader approves them, and they are frozen; the tasks and decisions are followed up. Rules
+the leader approves them, and they are frozen (since 12b3 the closing alone makes them final,
+D120); the tasks and decisions are followed up. Rules
 in D119 and [12-offices.md](12-offices.md) §19. Proven by `tests/meeting-rules.test.ts` and
 `tests/integration/meetings.int.ts`; checked on a local copy of the app and rehearsed on a
 local copy of production's data, rollback and re-apply included; how it was applied is in the
 runbook (§4).
 
-**Registry increment 12b3, the councils' details (built 2026-12-17, not yet on production):**
-migration `20261217120000_units_read_groups` (data only: four role permissions, a title). A
-unit's leader and secretary read their groups' letters and minutes; the council of a cubs'
-unit is «مجلس الصخرة», its leaders from بالو up; a group is its own council. Rules in D120 and
+**Registry increment 12b3, the councils' details (built 2026-12-17; the code on production
+first, the migration when approved):** migration `20261217120000_councils_details` (data only:
+four role permissions given, the leaders' `meetings.approve` taken, four descriptions, a
+title). Nobody approves the minutes: the secretary's closing makes them final. A unit's
+leader and secretary read their groups' letters and minutes; the council of a cubs' unit is
+«مجلس الصخرة», its leaders from بالو up and all its offices, not كا; a group is its own
+council. Rules in D120 and
 [12-offices.md](12-offices.md) §20. Proven by `tests/meeting-rules.test.ts`,
 `tests/integration/meetings.int.ts` and `letters.int.ts`; how to apply it is in the runbook
 (§4).
