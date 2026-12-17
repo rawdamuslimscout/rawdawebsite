@@ -4,7 +4,8 @@
 increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
-councils' details, is live too (2026-12-17, D120, §20).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+councils' details, is live too (2026-12-17, D120, §20). 12c1, the funds, is built
+(2026-12-17, D121, §21), not yet on production.** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -18,7 +19,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits) ·
 [18 As built: 12b1](#18-as-built-12b1-the-letters) ·
 [19 As built: 12b2](#19-as-built-12b2-the-minutes) ·
-[20 As built: 12b3](#20-as-built-12b3-the-councils-details)
+[20 As built: 12b3](#20-as-built-12b3-the-councils-details) ·
+[21 As built: 12c1](#21-as-built-12c1-the-funds)
 
 ---
 
@@ -396,8 +398,9 @@ approved before the next, in this order (question 20):
    the troop (live 2026-12-16, §18); **12b2**, meetings and minutes, following up
    (live 2026-12-16, §19); then **12b3**, the councils' names and members and
    what a unit reads in its groups (live 2026-12-17, §20).
-3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
-   report, the year's statement, the audit.
+3. **12c: the treasury**, in two parts: **12c1**, the funds, the cash book with invoices,
+   the month's report, the year's statement, the audit (built 2026-12-17, §21); **12c2**, the
+   dues plans.
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
 
 12e, an activity's budget and report, isn't built (§9).
@@ -441,8 +444,8 @@ nothing but the portal until its level's leader turns something on. A title that
 
 Waiting is computed, never stored, so it can't disagree with the appointments. Confirming
 needs `users.manage` and all the role gives; health needs `roles.grant.health`. In practice:
-- the unit leader's appointments of assistants, treasurers, equipment officers and council
-  members start at once;
+- the unit leader's appointments of assistants, equipment officers and council members start
+  at once; its treasurers' did too until 12c1, and wait since (§21);
 - the secretaries of every level (health), the training leader and the unit leaders wait
   for the system administrator.
 
@@ -659,3 +662,59 @@ three taken, four roles' descriptions, one title. The answers it follows are in 
   nothing there, and don't see minutes still being written. The unit's other offices, its
   assistants and its council members read the unit's only, as before.
 - The cubs' sixes have neither offices nor minutes, as before (D115, question 2).
+
+## 21. As built: 12c1, the funds
+
+Migration `20261217180000_funds`; code in `src/modules/registry/fund-rules.ts` (amounts in
+cents, in figures and in words, months), `funds.ts` (who may, and every change),
+`fund-files.ts`, `fund-screens.ts`; the pages «الصناديق» (`/admin/funds`). The rules chosen
+while building are in D121. The dues (§7) come with 12c2.
+
+**The pages**
+
+| Page | Who | What |
+|---|---|---|
+| «الصناديق» | whoever reads a fund | the funds they read, by level, each with its balance per currency and its last audit; with one fund, it opens at once |
+| a fund's book | its readers | a month at a time: the balance carried over, what came in and went out, each entry with the balance after it in its currency; printed as the book's columns. The audits, and for the troop's treasurer «تسجيل تدقيق» |
+| «تسجيل قيد» | the fund's treasurer | in or out, the amount and currency, the kind, the date, the description, the activity, notes, the invoices; for the fund's first entry, where the paper book stopped |
+| an entry | its readers | what it says and who recorded it; for the treasurer, «تعديل», «إلغاء القيد» and the invoices |
+| «تقرير الشهر» | its readers | تقرير حركة الصندوق, as a letter with the troop's heading: per currency the previous balance, in, out and the new balance, in figures and in words, then the month's entries and two signature lines |
+| «البيان السنوي» | its readers | the scouting year (September to August), month by month per currency, and by kind |
+
+The home page shows «الصناديق» to whoever reads one, and to the troop's treasurer the funds
+waiting for their audit.
+
+**Who does what**
+
+| Office | Reads | Keeps | Audits |
+|---|---|---|---|
+| عميد الفوج، نائب العميد | every fund | none | none |
+| أمين صندوق الفوج | every fund | the troop's | the units' and the groups' |
+| قائد الوحدة | the unit's | none | none |
+| أمين صندوق الوحدة | the unit's | the unit's | none |
+| قائد المجموعة، أمين صندوقها | the group's | its treasurer: the group's | none |
+
+Nobody else reads a fund. A treasurer's appointment by a leader now waits for the system
+administrator's confirmation (§16), as a secretary's does: no leader keeps a fund.
+
+**Held by the database, whatever the code does:**
+- each fund's serials, one after the other under a lock per fund; only a fund's first entry
+  names its own, and corrects it while it is the only one;
+- an amount above zero, the pounds whole; no date ahead of Beirut's today; «رصيد منقول» money
+  in, once per currency while it stands; the activity of the fund's branch;
+- the direction, amount and currency never change; a cancelled entry changes in nothing; no
+  entry or audit is deleted; no new entry in an archived group's fund;
+- an audit comes after the previous one and is never changed; its balances and its count are
+  the database's own; nothing dated on or before it changes, its invoices included, and
+  nothing is recorded there;
+- an invoice belongs to one entry; a cancelled entry takes none, but one put there by mistake
+  may still be withdrawn.
+
+**Invoices** follow the letters' files (§18): the private bucket, under
+`funds/<entry>/<uuid>.<ext>`, ten at most, PDF or photos, opened through a 60-second link,
+each opening logged.
+
+**What the log says**: `fund.entry.create` (the fund, the serial, in or out, the currency and
+amount, the kind and the date), `.update` (the names of the fields changed), `.cancel`,
+`fund.audit` (the day and the balances), `fund-entry.file.*` (upload, open, withdraw); never
+a description, a note or a reason.

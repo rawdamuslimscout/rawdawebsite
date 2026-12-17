@@ -41,6 +41,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
+| Funds (increment 12c1) | `funds.read` (the fund of exactly the level it is given at), `funds.oversee` (that one and every level's below), `funds.manage` (keeping the cash book of exactly that level), `funds.audit` (the troop treasurer's audit of the units' and groups' funds) (12 §21, 06 D121) |
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
 | Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level; the closing makes them final, and nobody approves them since 12b3, 06 D120) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
@@ -163,7 +164,8 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | نائب عميد الفوج (deputy troop leader), since 12a | ORGANIZATION | reads what the troop leader reads: members G/P/R, former members, reports, join applications; then the troop leader's options |
 | قائد تدريب الفوج (training leader), since 12a | ORGANIZATION | members G read, `courses.write`; then the troop leader's options |
 | مساعدو قائد الوحدة (معاون، مساعد، عريف أوّل), since 12a | UNIT | members G/P read for the unit; then the unit leader's options |
-| أمين صندوق، أمين تجهيزات of the troop, a unit or a group (six roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1) and `meetings.read` (since 12b2), until their registers (12c, 12d); then their leader's options |
+| أمين صندوق of the troop, a unit or a group (three roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1), `meetings.read` (since 12b2); since 12c1 (06 D121) `funds.read` and `funds.manage`, and for the troop's `funds.oversee` and `funds.audit`; then their leader's options |
+| أمين تجهيزات of the troop, a unit or a group (three roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1) and `meetings.read` (since 12b2), until their registers (12d); then their leader's options |
 | عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view`, and since 12b2 `meetings.read` for their council; no options |
 | صاحب مهمّة (office holder), since 12a | any | `dashboard.view`: the role of every position the troop or a unit adds; then its leader's options |
 
@@ -233,6 +235,17 @@ body's minutes; 12b3 took it away (06 D120): the secretary's closing makes the m
 final. While minutes are being written, what they say and their files open only for
 whoever writes them, their own leader included (12 §19, §20).
 
+The **funds** (increment 12c1, migration `20261217180000_funds`, 06 D121) follow the same rule
+of level, and are not an office's option. As shipped, `funds.read` is held by each level's
+leader and treasurer and by the deputy; `funds.oversee` by the troop leader, the deputy and
+the troop's treasurer; `funds.manage` by the three treasurers; `funds.audit` by the troop's
+treasurer, for the units' and the groups' funds (never the troop's own). Nobody else reads a
+fund: not the secretaries, the quartermasters or the council members, and a unit's leader not
+its groups'. Since no leader keeps a fund, a treasurer appointed by a leader gets the office's
+access once someone who holds all of it confirms it (the system administrator), as a
+secretary does. An invoice opens for the fund's readers; one withdrawn, for its treasurer only
+(12 §21).
+
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
 or review it, EDIT to upload, replace or withdraw it, on top of the permissions above
@@ -293,6 +306,8 @@ roles and grants, the shipped roles), since 12a `tests/office-options.test.ts` a
 12a2 `tests/health-rules.test.ts` and `tests/integration/health-edits.int.ts` (who proposes
 and who decides), since 12b1 `tests/letter-rules.test.ts` and
 `tests/integration/letters.int.ts` (who reads and keeps each register, and its files), since 12b2 `tests/meeting-rules.test.ts`
-and `tests/integration/meetings.int.ts` (who reads, writes and closes the minutes), plus
+and `tests/integration/meetings.int.ts` (who reads, writes and closes the minutes), since 12c1
+`tests/fund-rules.test.ts` and `tests/integration/funds.int.ts` (who reads, keeps and audits
+each fund, and its invoices), plus
 `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).

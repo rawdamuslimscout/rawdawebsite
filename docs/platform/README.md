@@ -454,9 +454,20 @@ council. Rules in D120 and
 `tests/integration/meetings.int.ts` and `letters.int.ts`; how to apply it is in the runbook
 (§4).
 
+**Registry increment 12c1, the funds (built 2026-12-17, not yet on production):** migration
+`20261217180000_funds` (2 new tables, 3 enums, 2 triggers; the registers' file tables may now
+belong to an entry; four permissions for seven roles; nothing dropped). «الصناديق»: the troop,
+each unit and each group keep a cash book in dollars and in pounds, numbered by the database,
+with its invoices in the private bucket, the month's report in figures and in words, and the
+year's statement. The troop's treasurer audits the units' and the groups' funds, and what they
+audited is locked. Rules in D121 and [12-offices.md](12-offices.md) §21. Proven by
+`tests/fund-rules.test.ts` and `tests/integration/funds.int.ts`; checked on a local copy of the
+app and rehearsed on a local copy of production's data, rollback and re-apply included; how
+to apply it is in the runbook (§4).
+
 **Not built yet**, in the order the user chose (2026-12-10, then 2026-12-15):
-- the troop's offices' other records, increments 12c (treasury) and 12d (equipment) (design in
-  [12-offices.md](12-offices.md), answered 2026-12-15, D115);
+- the troop's offices' other records, increments 12c2 (the dues) and 12d (equipment) (design
+  in [12-offices.md](12-offices.md), answered 2026-12-15, D115);
 - the import (6), last.
 
 Also the parts of the form builder named in D68.
