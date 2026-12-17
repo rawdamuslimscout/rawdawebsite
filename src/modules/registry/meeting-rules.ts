@@ -38,6 +38,8 @@ type Body = { level: "TROOP" | "UNIT" | "GROUP"; title: string; stage: string | 
 
 /** The council of a cubs' unit is «مجلس الصخرة»: its leaders from بالو up, and all its offices; not كا (the user, 2026-12-17; D120). */
 export const ROCK_COUNCIL_STAGE = "cubs";
+/** بالو, in a cubs' unit: the lowest rank that sits in «مجلس الصخرة» (كا, below it, does not). */
+export const ROCK_COUNCIL_FROM = "assistant_moaawen";
 export const isRockCouncil = (body: Pick<Body, "level" | "stage">) => body.level === "UNIT" && body.stage === ROCK_COUNCIL_STAGE;
 
 /**

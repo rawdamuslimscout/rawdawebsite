@@ -329,6 +329,12 @@ model OrgNode {
   // Its fund's cash book and audits, and its groups' (increment 12c1).
   fundEntries       FundEntry[]
   fundAudits        FundAudit[]
+  // Its fund's dues plans, whom they concern, what was collected and handed over (increment 12c2).
+  duesPlans         DuesPlan[]
+  duesPlanPlaces    DuesPlanPlace[]
+  duesPayments      DuesPayment[]
+  transfersFrom     FundTransfer[]         @relation("FundTransferFromUnit")
+  transfersTo       FundTransfer[]         @relation("FundTransferToUnit")
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -591,6 +597,10 @@ model Member {
   // Badges (increment 8b).
   badges            MemberBadge[]
   medals            MemberMedal[]
+  // Dues (increment 12c2).
+  duesPayments      DuesPayment[]
+  duesExemptions    DuesExemption[]
+  siblingLinks      SiblingLink[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -654,6 +664,12 @@ model ScoutGroup {
   // Its fund's cash book and audits (increment 12c1).
   fundEntries       FundEntry[]
   fundAudits        FundAudit[]
+  // Its fund's dues and handovers (increment 12c2).
+  duesPlans         DuesPlan[]
+  duesPlanPlaces    DuesPlanPlace[]
+  duesPayments      DuesPayment[]
+  transfersFrom     FundTransfer[]     @relation("FundTransferFromGroup")
+  transfersTo       FundTransfer[]     @relation("FundTransferToGroup")
 
   @@unique([id, unitId])
   @@index([unitId, isActive])
@@ -3117,6 +3133,11 @@ model FundEntry {
   /// Its invoices or receipts.
   files         RegisterFile[]
   uploads       RegisterUpload[]
+  /// A collection of dues (12c2): the payments it holds.
+  duesPayments  DuesPayment[]
+  /// A handover (12c2): the giver's side, or the receiver's.
+  transferOut   FundTransfer?     @relation("FundTransferOut")
+  transferIn    FundTransfer?     @relation("FundTransferIn")
 
   @@index([level, date])
   @@index([unitId, date])
@@ -3147,4 +3168,239 @@ model FundAudit {
 
   @@index([unitId, throughDate])
   @@index([groupId, throughDate])
+}
+
+// ============================================================================
+// The dues (increment 12c2; docs/platform/12-offices.md §7, §22; D122). A plan says, from a date, how often a member
+// pays, how much and in which currency, for which fund, who collects it and whom it concerns. The collector marks
+// who paid; each collection goes into the collector's cash book as one entry. What a unit collected for the troop
+// is handed over: out of the unit's fund and, once the troop's treasurer receives it, into the troop's.
+// ============================================================================
+
+enum DuesFrequency {
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+/// Who collects a plan's dues: the fund's own treasurer; each unit's (a troop's plan); each group's, the unit's for
+/// a member in no group with offices (a troop's or a unit's plan).
+enum DuesCollector {
+  FUND
+  UNIT
+  GROUP
+}
+
+/// A dues plan (اشتراك): whose fund it is for, who collects it. Its amounts are its rates. Never deleted.
+model DuesPlan {
+  id          String          @id @default(cuid())
+  /// The fund it is for: TROOP no unit, no group; UNIT a unit; GROUP a group of that unit (CHECK).
+  level       PositionLevel
+  unitId      String?
+  unitKind    String          @default("unit") /// CHECK = 'unit'
+  unit        OrgNode?        @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId     String?
+  group       ScoutGroup?     @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  name        String
+  /// UNIT for a troop's plan only, GROUP for a troop's or a unit's (CHECK). Fixed once a payment is recorded.
+  collector   DuesCollector
+  notes       String          @default("")
+  /// Stopped: no period starts on or after it. Never before a period paid.
+  endDate     DateTime?       @db.Date
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedById String?
+  updatedAt   DateTime        @updatedAt
+  rates       DuesRate[]
+  places      DuesPlanPlace[]
+  exemptions  DuesExemption[]
+  payments    DuesPayment[]
+  transfers   FundTransfer[]
+
+  @@index([level])
+  @@index([unitId])
+  @@index([groupId])
+}
+
+/// From a day, how often, how much, in which currency. Never changed; one with no period paid from its day on may be
+/// removed. A monthly or yearly one starts on a month's first day (CHECK).
+model DuesRate {
+  id                      String        @id @default(cuid())
+  planId                  String
+  plan                    DuesPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  startDate               DateTime      @db.Date
+  frequency               DuesFrequency
+  /// More than zero; whole pounds (CHECK). Everyone's, or with the options below an element's who is the first of their siblings.
+  amount                  Decimal       @db.Decimal(14, 2)
+  currency                FundCurrency
+  /// The siblings' and the councils' options (D122, the troop's circular 15/2026), each optional:
+  /// an element's from the second sibling on (NULL: `amount`);
+  siblingAmount           Decimal?      @db.Decimal(14, 2)
+  /// a council member's, the first of their siblings (NULL: as an element);
+  councilAmount           Decimal?      @db.Decimal(14, 2)
+  /// a council member's from the second sibling on (NULL: `councilAmount`);
+  councilSiblingAmount    Decimal?      @db.Decimal(14, 2)
+  /// exempt from this sibling on (the circular: the fourth);
+  siblingsFreeFrom        Int?
+  /// exempt from this sibling on when the siblings up to it all sit in a council (the circular: the third).
+  councilSiblingsFreeFrom Int?
+  createdById             String
+  createdAt               DateTime      @default(now())
+
+  @@unique([planId, startDate])
+}
+
+/// Whom a plan concerns: a whole unit (no group) or one group, under the plan's fund (database).
+model DuesPlanPlace {
+  id          String      @id @default(cuid())
+  planId      String
+  plan        DuesPlan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+  unitId      String
+  unitKind    String      @default("unit") /// CHECK = 'unit'
+  unit        OrgNode     @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId     String?
+  group       ScoutGroup? @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  createdById String
+  createdAt   DateTime    @default(now())
+
+  @@index([planId])
+  @@index([unitId])
+}
+
+/// A member exempted from a plan's dues, wholly (100) or in part, for the periods starting from one day to another.
+/// Its note is read only by the treasurers concerned and the leaders (12-offices.md §12). Cancelled, never deleted.
+model DuesExemption {
+  id            String    @id @default(cuid())
+  planId        String
+  plan          DuesPlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  memberId      String
+  member        Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromDate      DateTime  @db.Date
+  /// NULL: until it is ended.
+  untilDate     DateTime? @db.Date
+  /// 100: exempted; less: the share taken off each period's amount.
+  percent       Int
+  note          String    @default("")
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedById   String?
+  updatedAt     DateTime  @updatedAt
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String    @default("")
+
+  @@index([planId, memberId])
+  @@index([memberId])
+}
+
+/// A member's dues for one period, as collected: its amount is the rate's, less an exemption (database). It went into
+/// the collector's fund in `fundEntry`, with the rest of that collection. Cancelled, never deleted.
+model DuesPayment {
+  id            String        @id @default(cuid())
+  planId        String
+  plan          DuesPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  memberId      String
+  member        Member        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// The period's first day.
+  periodStart   DateTime      @db.Date
+  amount        Decimal       @db.Decimal(14, 2)
+  currency      FundCurrency
+  /// As the database found the member for that period: sitting in a council, and their place among their siblings.
+  council       Boolean       @default(false)
+  siblingRank   Int           @default(1)
+  /// The collector's fund (as FundEntry's place).
+  level         PositionLevel
+  unitId        String?
+  unitKind      String        @default("unit") /// CHECK = 'unit'
+  unit          OrgNode?      @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId       String?
+  group         ScoutGroup?   @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// The collection's entry in that fund's book: kind DUES, its amount the sum of its payments (database, at commit).
+  fundEntryId   String
+  fundEntry     FundEntry     @relation(fields: [fundEntryId], references: [id], onDelete: Restrict)
+  createdById   String
+  createdAt     DateTime      @default(now())
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String        @default("")
+
+  @@index([planId, periodStart])
+  @@index([memberId])
+  @@index([fundEntryId])
+  @@index([unitId])
+  @@index([groupId])
+}
+
+/// Money handed from one fund to another of the same branch (تسليم): out of the giver's book at once, into the
+/// receiver's once its treasurer receives it. Cancelled by the giver until then; never deleted.
+model FundTransfer {
+  id            String        @id @default(cuid())
+  fromLevel     PositionLevel
+  fromUnitId    String?
+  fromUnitKind  String        @default("unit") /// CHECK = 'unit'
+  fromUnit      OrgNode?      @relation("FundTransferFromUnit", fields: [fromUnitId, fromUnitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  fromGroupId   String?
+  fromGroup     ScoutGroup?   @relation("FundTransferFromGroup", fields: [fromGroupId, fromUnitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  toLevel       PositionLevel
+  toUnitId      String?
+  toUnitKind    String        @default("unit") /// CHECK = 'unit'
+  toUnit        OrgNode?      @relation("FundTransferToUnit", fields: [toUnitId, toUnitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  toGroupId     String?
+  toGroup       ScoutGroup?   @relation("FundTransferToGroup", fields: [toGroupId, toUnitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  amount        Decimal       @db.Decimal(14, 2)
+  currency      FundCurrency
+  /// The dues it hands over, if it does: a plan of the receiving fund.
+  planId        String?
+  plan          DuesPlan?     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  note          String        @default("")
+  /// The giver's entry: out, kind TRANSFER, the same amount.
+  outEntryId    String        @unique
+  outEntry      FundEntry     @relation("FundTransferOut", fields: [outEntryId], references: [id], onDelete: Restrict)
+  /// The receiver's, once received.
+  inEntryId     String?       @unique
+  inEntry       FundEntry?    @relation("FundTransferIn", fields: [inEntryId], references: [id], onDelete: Restrict)
+  createdById   String
+  createdAt     DateTime      @default(now())
+  receivedById  String?
+  receivedAt    DateTime?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String        @default("")
+
+  @@index([fromUnitId])
+  @@index([fromGroupId])
+  @@index([toUnitId])
+  @@index([toGroupId])
+  @@index([planId])
+}
+
+// =====================================================================
+// Siblings in the troop (increment 12c2, D122): who is whose brother or
+// sister, kept in the members' files by whoever writes both members'
+// personal data, for the dues' discounts (the troop's circular 15/2026).
+// A link is removed, never deleted.
+// =====================================================================
+
+/// A family's children in the troop: the members whose standing links name it.
+model SiblingGroup {
+  id          String        @id @default(cuid())
+  createdById String
+  createdAt   DateTime      @default(now())
+  links       SiblingLink[]
+}
+
+/// A member in a sibling group: one standing link per member (a partial unique index).
+model SiblingLink {
+  id          String       @id @default(cuid())
+  groupId     String
+  group       SiblingGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  memberId    String
+  member      Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  createdById String
+  createdAt   DateTime     @default(now())
+  removedAt   DateTime?
+  removedById String?
+
+  @@index([groupId])
+  @@index([memberId])
 }

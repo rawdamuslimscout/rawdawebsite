@@ -54,18 +54,18 @@ const placeKeySchema = z.string().trim().min(1).max(80);
 const amountSchema = z.string().trim().min(1).max(40);
 const serialSchema = z.number().int().min(1).max(MAX_FIRST_NUMBER).nullable().default(null);
 
-const noFuture = (date: Date) => {
+export const noFuture = (date: Date) => {
   if (date > beirutToday()) fail("FUND_FUTURE", { fields: ["date"] });
 };
 
 /** Not in what the troop's treasurer audited. */
-async function notAudited(db: Tx, place: PlaceIds, ...dates: Date[]) {
+export async function notAudited(db: Tx, place: PlaceIds, ...dates: Date[]) {
   const through = await auditedThrough(db, place);
   if (through && dates.some((d) => d <= through)) fail("FUND_AUDITED", { fields: ["date"] });
 }
 
 /** The fund, for someone who keeps it and while it takes new entries. */
-async function openFund(tx: Tx, actor: Actor, key: string) {
+export async function openFund(tx: Tx, actor: Actor, key: string) {
   const grants = await actorGrants(tx, actor);
   const place = await loadRegisterPlace(tx, key);
   if (!keepsFund(grants, place)) fail("FORBIDDEN");
@@ -86,7 +86,20 @@ async function checkOpening(tx: Tx, place: PlaceIds, currency: FundCurrencyKey, 
   if (taken) fail("FUND_OPENING_TAKEN", { fields: ["kind"] });
 }
 
-const entryMeta = (e: { serial: number; direction: string; currency: string; amount: { toString(): string } }) => ({
+/**
+ * Whether an entry holds a collection of dues or one side of a handover
+ * (12c2): its amount, kind and standing follow those, and it is corrected
+ * there (the database checks it at commit).
+ */
+export async function isLinkedEntry(db: Tx, entryId: string): Promise<boolean> {
+  const [payments, transfers] = await Promise.all([
+    db.duesPayment.count({ where: { fundEntryId: entryId } }),
+    db.fundTransfer.count({ where: { OR: [{ outEntryId: entryId }, { inEntryId: entryId }] } }),
+  ]);
+  return payments + transfers > 0;
+}
+
+export const entryMeta = (e: { serial: number; direction: string; currency: string; amount: { toString(): string } }) => ({
   serial: e.serial,
   direction: e.direction,
   currency: e.currency,
@@ -181,6 +194,7 @@ export async function updateFundEntry(actor: Actor, input: z.input<typeof update
   if (data.date) noFuture(data.date);
   return inTransaction(async (tx) => {
     const before = await fundEntryToChange(tx, actor, entryId);
+    if (data.kind && data.kind !== before.kind && (await isLinkedEntry(tx, entryId))) fail("FUND_ENTRY_LINKED", { fields: ["kind"] });
     if (data.date) await notAudited(tx, before, data.date);
     if (data.kind === "OPENING" && before.kind !== "OPENING") {
       if (before.direction !== "IN") fail("INVALID_INPUT", { fields: ["kind"] });
@@ -209,6 +223,7 @@ export async function cancelFundEntry(actor: Actor, input: z.input<typeof cancel
   const { entryId, reason } = parseInput(cancelInput, input);
   return inTransaction(async (tx) => {
     const entry = await fundEntryToChange(tx, actor, entryId);
+    if (await isLinkedEntry(tx, entryId)) fail("FUND_ENTRY_LINKED");
     await tx.fundEntry.update({
       where: { id: entryId },
       data: { cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: reason, updatedById: actor.userId },

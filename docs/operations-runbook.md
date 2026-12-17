@@ -2618,6 +2618,95 @@ Checked before merging, 2026-12-17:
   listing every fund and auditing the unit's, its entries then locked; the pages at a
   computer's and a phone's width.
 
+**Done on production, 2026-12-17**, with the user's approval ("go ahead, apply the migration
+20261217180000_funds, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-17-before-funds-apply` (read-only, with the rollback, the
+  checks and the compare); precheck all as expected (no treasurer's appointment, one letter's
+  file, no meeting's file); applied at 13:49 UTC; verify all OK, no drift; compared with the
+  backup: `AuditLog` 515 → 522, `RolePermission` 189 → 203, 6 descriptions in `Role`, the
+  migration's own entry, every other table identical;
+- then merged to `main` (`7d62dd1`), pushed at 13:50 UTC, deployed by 13:52 UTC; signed out,
+  `mis…/admin/funds` and `mis…/admin` go to the sign-in page, `www…/admin/funds` goes to
+  `mis…`, the public home page answers.
+The signed-in check of step 6 is the troop leader's; the first entry is the troop treasurer's,
+once appointed.
+
+### Applying increment 12c2: the dues
+
+One migration, `20261218120000_dues` (06 D122, D123). It adds:
+- eight tables (`DuesPlan`, `DuesRate`, `DuesPlanPlace`, `DuesExemption`, `DuesPayment`,
+  `FundTransfer`, and the members' `SiblingGroup` and `SiblingLink`), empty, two enums, their
+  guards, the functions that find a payment's standing among its siblings (the troop's
+  circular 2026/15), and a check at commit that an entry holding payments or a handover agrees
+  with them (13 `rf_*` triggers in all);
+- the three treasurers' role descriptions rewritten, where they still read as 12c1 shipped them.
+
+No permission is added and nothing that exists changes. Apply the migration first, then merge:
+the running release reads none of the new tables and keeps working after the migration. No
+setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-dues-apply`.
+2. Read-only precheck (`checks-12c2.cjs precheck`, counts and keys only). Expect: 42 applied,
+   the last one `20261217180000_funds`, none unfinished; 203 role permissions; the 3
+   treasurers' descriptions as 12c1 shipped them; none of the dues' tables; 118 tables with
+   RLS; 141 `rf_*` triggers; every `rf_*` function naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12c2.cjs verify`): no drift; 43 applied; 203 role permissions, unchanged; the
+   3 new descriptions; the 8 tables, empty; 126 tables with RLS; 154 `rf_*` triggers; every
+   `rf_*` function naming its schema; the other tables' contents identical to the snapshot but
+   for the 3 descriptions (`compare-12c2.cjs`).
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/funds/troop/dues` and `mis…/admin/funds/troop/transfer`
+   go to the sign-in page. Signed in as the troop leader: «الاشتراكات» on the troop's fund,
+   with no plan yet; «الإخوة في الفوج» in a member's file. The first plan is the troop
+   treasurer's, and the siblings are the troop secretary's to link.
+
+Rollback (rehearsed), in one transaction: `rollback-dues.sql`, kept with the snapshot in
+`../rawda-backups/2026-12-17-before-dues`. While no plan, no handover and no sibling link
+exists, it gives the descriptions back and drops the triggers, the functions, the eight tables
+and the two enums. Once one exists it refuses, and changes nothing: fix forward instead. Then
+promote the previous deployment on Vercel at once: the 12c2 code doesn't run without the
+migration.
+
+**Rehearsal, 2026-12-17.** On local copies: production's 42 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-17-before-dues`, 3287 rows in
+117 tables):
+- the precheck and the verify scripts passed; no drift; 252 lines of the schema differ, all
+  the dues' and the siblings'; of the rows, only the 3 descriptions in `Role` changed;
+- the rollback, on a second copy, gave back the schema, the migrations and every row identical;
+  re-applied without error;
+- through the new code, with made-up people: a unit's grid of its 4 members over 12 months, the
+  unit collecting for the troop; one collection of 4 payments, one entry of 20 USD, corrected
+  only through its payments; the unit's leader collecting nothing; a payment cancelled, the
+  rest recorded again (15 USD) and the first entry cancelled; a member exempted by half owing
+  half of November; the troop's treasurer with a handover to receive (0 → 1), received in the
+  troop's book, nothing left to hand over; a treasurer linking no siblings; four siblings
+  linked by the troop's secretary under a rate as the circular, the unit's leader first as a
+  council member, then the oldest, the youngest fourth; their October 10 USD each and the
+  fourth exempt; collected as one entry of 30 USD with the standings `c1, e2, e3`, accepted by
+  the database; nothing collected from the fourth;
+- on that used copy, the rollback refused («The dues or the siblings are in use»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-17:
+- 258 unit tests (17 new) and 318 integration tests (15 new). One full run failed one test
+  of the offices once (`offices.int.ts`, an account linked after the appointment); it passed
+  alone and in a full run again. Earlier tests changed with it:
+  the home page's count of funds now carries the handovers to receive (`funds.int.ts`), the
+  dues' and the handover's paths in the middleware (`middleware.test.ts`). Typecheck, lint,
+  the production build.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as four
+  people and signed out (94 checks): a troop's plan collected by the units, its grid ticked
+  and recorded, a payment cancelled and the rest recorded again, a member exempted by half,
+  the handover prefilled with what is left, waiting in the troop's book and on the troop
+  treasurer's home page, received; the unit's leader reading the grid without boxes, without
+  cancelling and without the exemption's note; the troop's secretary finding a member's
+  brother by name and linking him, the search then saying he is one; a plan as the circular,
+  its options listed and the new rate's form starting from them; the grid naming each
+  standing («عنصر، أوّل الإخوة», «عنصر، الأخ الثاني»), the first brother owing 15 and the
+  second 10, collected; the member's page with the standing; the pages at a computer's and a
+  phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

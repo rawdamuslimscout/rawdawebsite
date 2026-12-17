@@ -5,6 +5,7 @@ import { fail } from "./errors";
 import { loadHealthProposals } from "./health-edits";
 import { memberTarget } from "./placement";
 import { healthSeen } from "./profile";
+import { siblingsBlock } from "./siblings";
 import { loadCustomBlocks } from "./custom-fields";
 
 /**
@@ -162,10 +163,12 @@ async function loadRestricted(db: Tx, memberId: string) {
 }
 
 /**
- * The profile page of a member: sections 1–4 and the emergency contacts.
- * Needs members.read; each class of data is added only with its permission.
+ * The profile page of a member: sections 1–4, their siblings in the troop
+ * (12c2) and the emergency contacts. Needs members.read; each class of data
+ * is added only with its permission. `siblingSearch`: a writer looking for a
+ * sibling to link, by name or code.
  */
-export async function getMemberProfileScreen(actor: Actor, memberId: string) {
+export async function getMemberProfileScreen(actor: Actor, memberId: string, wanted: { siblingSearch?: string | null } = {}) {
   const id = parseInput(idSchema, memberId);
   return read(async (db) => {
     const head = await db.member.findUnique({ where: { id }, select: HEAD });
@@ -205,6 +208,7 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string) {
 
     // The troop's own fields of these sections (increment 4d), each by its own access.
     const custom = readP || readR ? await loadCustomBlocks(db, grants, id, ["personal", "education", "residence", "employment", "emergency"]) : null;
+    const siblings = readP ? await siblingsBlock(db, grants, id, { write: editP, search: wanted.siblingSearch?.slice(0, 80) ?? null }) : null;
 
     return {
       member: head,
@@ -212,6 +216,7 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string) {
       restricted,
       custom,
       options,
+      siblings,
       can: {
         editPersonal: editP,
         editRestricted: editR,

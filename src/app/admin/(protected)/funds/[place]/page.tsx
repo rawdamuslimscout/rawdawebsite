@@ -12,6 +12,7 @@ import { Day, filesLabel } from "../../_registry/register-parts";
 import { Badge, Empty, Field, inputClass, PageHeader, Section } from "../../_registry/ui";
 import PrintButton from "../../reports/PrintButton";
 import { auditFundAction } from "../actions";
+import { cancelTransferAction, receiveTransferAction } from "../dues-actions";
 import { Balances, Money, monthHref, nextMonths } from "../parts";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,14 @@ export default async function FundPage({
               تسجيل قيد
             </a>
           )}
+          <Link href={`${base}/dues`} className={buttonClass("secondary")}>
+            الاشتراكات
+          </Link>
+          {keeps && place.open && (
+            <Link href={`${base}/transfer`} className={buttonClass("secondary")}>
+              تسليم
+            </Link>
+          )}
           <Link href={`${base}/report?month=${month.key}`} className={buttonClass("secondary")}>
             تقرير الشهر
           </Link>
@@ -66,6 +75,8 @@ export default async function FundPage({
             البيان السنوي
           </Link>
         </PageHeader>
+
+        {book.transfers.length > 0 && <Waiting book={book} />}
 
         <nav aria-label="الأشهر" className="mb-5 flex flex-wrap items-center gap-2">
           {month.key > month.earliest && (
@@ -217,6 +228,76 @@ function EntryRow({ line: l, href }: { line: Line; href: string }) {
         </span>
       </a>
     </li>
+  );
+}
+
+/** Handovers not yet received: those this fund gave, and those it is to receive (increment 12c2). */
+function Waiting({ book }: { book: Book }) {
+  const { place, transfers, today } = book;
+  return (
+    <Section title="تسليمات بانتظار الاستلام" description="يدخل التسليم سجلّ الصندوق المستلِم يوم يستلمه أمينه، بعد عدّ المبلغ.">
+      <ul className="divide-y divide-brand-purple/5 text-sm">
+        {transfers.map((t) => (
+          <li key={t.id} className="py-3">
+            <span className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-semibold text-brand-ink">
+                {t.outgoing ? `إلى صندوق ${t.other}` : `من صندوق ${t.other}`}: <Money cents={t.amount} currency={t.currency} />
+              </span>
+              <Badge tone="amber">{t.outgoing ? "لم يُستلم بعد" : "للاستلام"}</Badge>
+            </span>
+            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-brand-ink/65">
+              <span>
+                سُلّم في <Day value={t.date} />
+              </span>
+              {t.plan && <span>عن اشتراك «{t.plan}»</span>}
+              {t.outgoing && (
+                <a href={`/admin/funds/${place.key}/${t.entryId}`} className="hover:underline">
+                  القيد {t.serial}
+                </a>
+              )}
+            </span>
+            {t.note && (
+              <span className="mt-1 block text-brand-ink/75">
+                <Text value={t.note} />
+              </span>
+            )}
+            {(t.can.receive || t.can.cancel) && place.open && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {t.can.receive && (
+                  <Disclosure label="استلام">
+                    <ActionForm
+                      action={receiveTransferAction.bind(null, place.key, t.id)}
+                      submitLabel="تسجيل الاستلام"
+                      success="سُجّل الاستلام وقيده."
+                      confirm="بعد عدّ المبلغ: يدخل سجلّ هذا الصندوق بتاريخ الاستلام، ولا يُلغى بعده. هل تتابع؟"
+                    >
+                      <Field label="تاريخ الاستلام">
+                        <input type="date" name="date" required defaultValue={day(today)} min={day(t.date)} max={day(today)} dir="ltr" className={inputClass} />
+                      </Field>
+                    </ActionForm>
+                  </Disclosure>
+                )}
+                {t.can.cancel && (
+                  <Disclosure label="إلغاء التسليم" variant="danger">
+                    <ActionForm
+                      action={cancelTransferAction.bind(null, place.key, t.id)}
+                      submitLabel="إلغاء التسليم"
+                      variant="danger"
+                      success="أُلغي التسليم وقيده."
+                      confirm="يُلغى التسليم ويُلغى قيده في هذا السجلّ. هل تتابع؟"
+                    >
+                      <Field label="السبب">
+                        <input name="reason" required maxLength={500} className={inputClass} />
+                      </Field>
+                    </ActionForm>
+                  </Disclosure>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

@@ -19,6 +19,7 @@ import {
   type FundCurrencyKey,
   type FundKindKey,
 } from "./fund-rules";
+import { entryLink, transfersToReceive, waitingTransfers } from "./dues-screens";
 import { auditedThrough, auditsFund, keepsFund, readsFund } from "./funds";
 import { addDays } from "./meeting-rules";
 import { loadRegisterPlace, placeColumns, readablePlaces, type PlaceIds, type RegisterPlace } from "./register-places";
@@ -96,14 +97,21 @@ async function dueForAudit(db: Tx, places: PlaceIds[], audits: Map<string, Date>
   return new Set(due.filter((k): k is string => k !== null));
 }
 
-/** For the home page: the units' and groups' funds waiting for the reader's audit. Null for whoever audits none. */
-export async function countFunds(actor: Actor): Promise<{ toAudit: number } | null> {
+/**
+ * For the home page: the units' and groups' funds waiting for the reader's
+ * audit, and the handovers waiting for them to receive (12c2). Null for
+ * whoever keeps and audits none.
+ */
+export async function countFunds(actor: Actor): Promise<{ toAudit: number; toReceive: number } | null> {
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
-    if (!grants.grants.some((g) => roleGrants(g, "funds.audit"))) return null;
-    const places = (await readableFunds(db, grants)).filter((p) => auditsFund(grants, p));
-    if (!places.length) return null;
-    return { toAudit: (await dueForAudit(db, places, await lastAudits(db, places), beirutToday())).size };
+    const audits = grants.grants.some((g) => roleGrants(g, "funds.audit"));
+    const keeps = grants.grants.some((g) => roleGrants(g, "funds.manage"));
+    if (!audits && !keeps) return null;
+    const places = audits ? (await readableFunds(db, grants)).filter((p) => auditsFund(grants, p)) : [];
+    const toAudit = places.length ? (await dueForAudit(db, places, await lastAudits(db, places), beirutToday())).size : 0;
+    const toReceive = keeps ? await transfersToReceive(db, grants) : 0;
+    return { toAudit, toReceive };
   });
 }
 
@@ -250,6 +258,8 @@ export async function getFundBook(actor: Actor, input: { place: string; month?: 
       moved,
       closing: { USD: opening.USD + moved.USD.balance, LBP: opening.LBP + moved.LBP.balance },
       auditedThrough: through,
+      /** The handovers waiting: given and not yet received, or to receive (12c2). */
+      transfers: await waitingTransfers(db, grants, place),
       auditList: audits.map((a) => ({
         id: a.id,
         throughDate: a.throughDate,
@@ -332,7 +342,7 @@ const fileSelect = {
 export async function getFundEntry(actor: Actor, placeKey: string, entryId: string) {
   const id = parseInput(idSchema, entryId);
   return read(async (db) => {
-    const { place, keeps } = await fundFor(db, actor, placeKey);
+    const { grants, place, keeps } = await fundFor(db, actor, placeKey);
     const row = await db.fundEntry.findFirst({
       where: { id, ...placeColumns(place) },
       include: { files: { orderBy: { uploadedAt: "asc" }, select: fileSelect }, activity: { select: activitySelect } },
@@ -343,6 +353,7 @@ export async function getFundEntry(actor: Actor, placeKey: string, entryId: stri
     const audited = !!through && e.date <= through;
     const by = await userNames(db, [e.createdById, e.updatedById, e.cancelledById, ...files.flatMap((f) => [f.uploadedById, f.withdrawnById])]);
     const change = keeps && !e.cancelledAt && !audited;
+    const link = await entryLink(db, grants, e.id);
     return {
       place: head(place),
       entry: {
@@ -368,8 +379,12 @@ export async function getFundEntry(actor: Actor, placeKey: string, entryId: stri
       files: files.map(({ uploadedById, withdrawnById, ...f }) => ({ ...f, uploadedBy: by(uploadedById), withdrawnBy: by(withdrawnById) })),
       /** Audited: nothing of it changes, its invoices included. */
       auditedThrough: audited ? through : null,
+      /** A collection of dues, or a side of a handover (12c2): its amount and standing follow those. */
+      link,
       can: {
         change,
+        /** Cancelled here, or its kind changed: not when it holds dues or a handover. */
+        cancel: change && !link,
         addFiles: change,
         withdrawFiles: keeps && !audited,
         openWithdrawn: keeps,

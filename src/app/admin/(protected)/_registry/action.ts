@@ -210,6 +210,22 @@ const FIELD_LABELS: Record<string, string> = {
   activityId: "النشاط",
   throughDate: "تاريخ التدقيق",
   serial: "المتسلسل",
+  // The dues and the handovers (increment 12c2)
+  start: "تاريخ البداية",
+  places: "من يشملهم الاشتراك",
+  collector: "من يجمعه",
+  frequency: "الدورية",
+  percent: "نسبة الإعفاء",
+  fromDate: "من",
+  untilDate: "حتى",
+  period: "الفترة",
+  planId: "الاشتراك",
+  siblingAmount: "مبلغ العنصر من الأخ الثاني",
+  councilAmount: "مبلغ عضو المجلس",
+  councilSiblingAmount: "مبلغ عضو المجلس من الأخ الثاني",
+  siblingsFreeFrom: "يُعفى من الأخ",
+  councilSiblingsFreeFrom: "يُعفى من الأخ إن كانوا من المجالس",
+  siblingId: "الأخ أو الأخت",
 };
 
 function invalidMessage(fields: string[]): string {
