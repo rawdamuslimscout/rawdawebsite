@@ -5,7 +5,7 @@ increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
 councils' details, is live too (2026-12-17, D120, §20). 12c1, the funds, is live
-too (2026-12-17, D121, §21).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+too (2026-12-17, D121, §21). 12c2, the dues, is built (D122, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -20,7 +20,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [18 As built: 12b1](#18-as-built-12b1-the-letters) ·
 [19 As built: 12b2](#19-as-built-12b2-the-minutes) ·
 [20 As built: 12b3](#20-as-built-12b3-the-councils-details) ·
-[21 As built: 12c1](#21-as-built-12c1-the-funds)
+[21 As built: 12c1](#21-as-built-12c1-the-funds) ·
+[22 As built: 12c2](#22-as-built-12c2-the-dues)
 
 ---
 
@@ -236,11 +237,12 @@ The leaders' and the secretaries' own offices aren't options.
   - whose fund it is for (the troop's, a unit's, a group's) and who collects it;
   - the units or groups it concerns.
 
-  A change is a new plan from its date; what was paid before stays as it was. Then:
+  A change is a new rate from its date; what was paid before stays as it was (D122). Then:
   - a grid, members by periods, where the collector marks who paid;
   - a member may be exempted, with a note only the treasurers concerned and the leader see;
   - what was collected goes into the collector's cash book by itself;
-  - handing it over is one movement, out of the unit's fund and into the troop's.
+  - handing it over is one movement, out of the unit's fund and into the troop's, once
+    the troop's treasurer receives it (§22).
 - **The month's report** (تقرير حركة الصندوق), computed: the previous balance, total in,
   total out, the new balance, in figures and in words. The council members don't see it
   (question 17).
@@ -356,8 +358,9 @@ health reading or writing without a holder of `roles.grant.health`.
 - **Scope**: every query is limited by the reader's grants in the database
   (`memberScopeWhere`'s pattern), never filtered after loading.
 - **Members' names** appear in the dues grid, the loans, the minutes and the reports. A
-  member's dues and exemption are visible only to the fund's treasurer, its leader, and
-  the troop's treasurer and leader.
+  member's dues and exemption are visible only to the readers of the funds concerned (the
+  plan's and the collector's); an exemption's note only to the plan's fund's readers and the
+  collector's treasurer (D122).
 - **Health** never appears in these registers. The health sheet stays the only health
   report (10c).
 - **Files** as member documents (§5). A letter or an invoice may hold personal data, so
@@ -379,7 +382,7 @@ amounts as `numeric(14,2)` with a currency:
 | Health edits (12a2) | `HealthChangeRequest` (the questions, the proposed answers while it waits, who and when), and the setting (`HealthSettings`, one row) |
 | Letters (12b1) | `Letter` (level, direction, serial, year and number, subject, the other side, the level it is sent to, the letter it was sent as, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
 | Minutes (12b2) | `Meeting` (level, state, date, year and number, the two signatures), `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up); `RegisterFile` and `RegisterUpload` belong to a letter or to a meeting. No `Council`: the body is the level itself |
-| Treasury (12c) | `Fund`, `FundEntry`, `DuesPlan`, `DuesPayment`, `DuesExemption`, `FundAudit` |
+| Treasury (12c) | `FundEntry`, `FundAudit` (12c1; no `Fund`: a fund is its level); `DuesPlan`, `DuesRate`, `DuesPlanPlace`, `DuesExemption`, `DuesPayment`, `FundTransfer` (12c2) |
 | Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
 
 The level of a row reuses `PositionLevel` (TROOP, UNIT, GROUP) with the unit and group
@@ -400,7 +403,7 @@ approved before the next, in this order (question 20):
    what a unit reads in its groups (live 2026-12-17, §20).
 3. **12c: the treasury**, in two parts: **12c1**, the funds, the cash book with invoices,
    the month's report, the year's statement, the audit (live 2026-12-17, §21); **12c2**, the
-   dues plans.
+   dues plans and handing money between funds (§22).
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
 
 12e, an activity's budget and report, isn't built (§9).
@@ -668,7 +671,7 @@ three taken, four roles' descriptions, one title. The answers it follows are in 
 Migration `20261217180000_funds`; code in `src/modules/registry/fund-rules.ts` (amounts in
 cents, in figures and in words, months), `funds.ts` (who may, and every change),
 `fund-files.ts`, `fund-screens.ts`; the pages «الصناديق» (`/admin/funds`). The rules chosen
-while building are in D121. The dues (§7) come with 12c2.
+while building are in D121. The dues (§7) came with 12c2 (§22).
 
 **The pages**
 
@@ -718,3 +721,62 @@ each opening logged.
 amount, the kind and the date), `.update` (the names of the fields changed), `.cancel`,
 `fund.audit` (the day and the balances), `fund-entry.file.*` (upload, open, withdraw); never
 a description, a note or a reason.
+
+## 22. As built: 12c2, the dues
+
+Migration `20261218120000_dues`; code in `src/modules/registry/dues-rules.ts` (periods,
+amounts, collectors, handovers), `dues.ts` (who may, and every change), `fund-transfers.ts`
+(handing over), `dues-screens.ts`; the pages under «الصناديق». The rules chosen while building
+are in D122.
+
+**The pages**
+
+| Page | Who | What |
+|---|---|---|
+| «الاشتراكات» | a fund's readers | the plans for this fund, and those it collects for another, each with its rate, who collects and whom it concerns; for the treasurer, «اشتراك جديد» |
+| «اشتراك جديد» | the fund's treasurer | the name, the first rate (from, how often, the amount and currency), who collects, the units or groups it concerns, notes |
+| a plan | the readers of its fund, or of a collector's | the grid of a scouting year: the members by periods, each paid, due, exempt or paid in another fund; the collector ticks who paid and records them with the day. «الجمع والتسليم»: what each fund collected, received, waits to be received and still holds. The exemptions, the rates, the details; for the plan's treasurer a new rate, the details, stopping it |
+| a member's dues | the same | the member's payments, each with its entry, and their exemptions; the collector cancels a payment, the plan's treasurer records, changes, ends or cancels an exemption |
+| «تسليم» | the fund's treasurer | to which fund of the branch, the amount and currency, the day, the plan it is for, a note; from a plan's page, filled with what is left to hand over |
+| a fund's book | its readers | «تسليمات بانتظار الاستلام»: what it gave and wasn't received, which the giver may cancel, and what it is to receive, which its treasurer receives with the day |
+| an entry | its readers | a collection's payments, or the handover it is, with the other side's entry |
+
+The home page shows a fund's treasurer the handovers they are to receive.
+
+**Who does what**
+
+| | The plan's treasurer | A collector's treasurer | Readers of the plan's fund | Readers of a collector's fund |
+|---|---|---|---|---|
+| a plan: create, change, stop, rates | yes | read | read | read, its grid there |
+| exemptions | record, change, end, cancel | read, with the notes | read, with the notes | read, without the notes |
+| payments | record and cancel, where their fund collects | record, cancel | read | read |
+| handovers | send, receive, cancel what they sent | the same | read | read |
+
+A plan's treasurer is the treasurer of the fund it is for, through `funds.manage` there; a
+reader reads through `funds.read` or `funds.oversee` (D121). No permission was added.
+
+**Held by the database, whatever the code does:**
+- nothing is deleted: a plan, a rate, an exemption, a payment, a handover; a cancelled one
+  changes in nothing;
+- a rate never changes, and goes only while no period from its day is paid; a plan keeps one;
+  a new rate starts after every period paid, and after a yearly rate where one of its years
+  ends; a monthly or yearly rate on a month's first day;
+- whom a plan concerns lies under its fund; its collector is fixed once anything is paid, and
+  it stops only after its last period paid;
+- a payment is for a period of the plan, of the rate in force on its first day and ending by
+  the next rate's, at most a year ahead, once per member and period while it stands; of the
+  rate's amount less the member's exemption, in the rate's currency; its member was, during the
+  period, in a place the plan concerns and, unless the plan's own fund collects, in the
+  collector's; into an entry of the collector's fund, money in, of the dues;
+- at commit: an entry holding payments is the sum of those standing, and is cancelled only
+  with all of them; a handover's entries are the giver's out and the receiver's in, of its
+  amount, the giver's cancelled only with the handover, the receiver's never;
+- a handover goes between two funds of one branch, one above the other, and is received or
+  cancelled once.
+
+**What the log says**: `dues.plan.create`, `.update` (the fields changed), `dues.rate.add`,
+`.remove`, `dues.exemption.create`, `.update`, `.cancel` (the period and the share),
+`dues.collect` (the plan, the fund, the entry's serial, the count of payments, the currency,
+the amount and the day), `dues.payment.cancel` (the entry cancelled and the one recorded
+again), `fund.transfer.send`, `.receive`, `.cancel` (the two funds, the currency, the amount,
+the day, the entries); never a name, a note or a reason.

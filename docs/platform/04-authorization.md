@@ -41,7 +41,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
-| Funds (increment 12c1) | `funds.read` (the fund of exactly the level it is given at), `funds.oversee` (that one and every level's below), `funds.manage` (keeping the cash book of exactly that level), `funds.audit` (the troop treasurer's audit of the units' and groups' funds) (12 §21, 06 D121) |
+| Funds (increment 12c1) | `funds.read` (the fund of exactly the level it is given at), `funds.oversee` (that one and every level's below), `funds.manage` (keeping the cash book of exactly that level), `funds.audit` (the troop treasurer's audit of the units' and groups' funds) (12 §21, 06 D121); since 12c2 the same four govern the dues and the handovers, with nothing added (12 §22, 06 D122) |
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
 | Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level; the closing makes them final, and nobody approves them since 12b3, 06 D120) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
@@ -246,6 +246,14 @@ access once someone who holds all of it confirms it (the system administrator), 
 secretary does. An invoice opens for the fund's readers; one withdrawn, for its treasurer only
 (12 §21).
 
+The **dues** and the **handovers** (increment 12c2, migration `20261218120000_dues`, 06 D122)
+add no permission: they follow the funds'. The treasurer of the fund a plan is for keeps the
+plan and its exemptions; the treasurer of a collector's fund records and cancels what was paid
+there; a plan is read by its fund's readers, and its grid at a collector's place by that
+fund's readers. An exemption's note is read only by the plan's fund's readers and the
+collector's treasurer. A handover is sent by the giver's treasurer, received by the
+receiver's, and cancelled by the giver's until then (12 §22).
+
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
 or review it, EDIT to upload, replace or withdraw it, on top of the permissions above
@@ -308,6 +316,7 @@ and who decides), since 12b1 `tests/letter-rules.test.ts` and
 `tests/integration/letters.int.ts` (who reads and keeps each register, and its files), since 12b2 `tests/meeting-rules.test.ts`
 and `tests/integration/meetings.int.ts` (who reads, writes and closes the minutes), since 12c1
 `tests/fund-rules.test.ts` and `tests/integration/funds.int.ts` (who reads, keeps and audits
-each fund, and its invoices), plus
+each fund, and its invoices), since 12c2 `tests/dues-rules.test.ts` and
+`tests/integration/dues.int.ts` (who keeps, collects and reads the dues, and hands over), plus
 `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).
