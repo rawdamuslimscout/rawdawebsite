@@ -5,7 +5,7 @@ increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
 councils' details, is live too (2026-12-17, D120, §20). 12c1, the funds, is live
-too (2026-12-17, D121, §21). 12c2, the dues, is built (D122 and D123, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+too (2026-12-17, D121, §21). 12c2, the dues, is live too (2026-12-17, D122 and D123, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·

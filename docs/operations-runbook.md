@@ -2707,6 +2707,19 @@ Checked before merging, 2026-12-17:
   second 10, collected; the member's page with the standing; the pages at a computer's and a
   phone's width.
 
+**Done on production, 2026-12-17**, with the user's approval ("go ahead, apply the migration
+20261218120000_dues, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-17-before-dues-apply` (read-only, 118 tables, 3329 rows with
+  the migrations' own: the same counts as the rehearsal's snapshot, so nothing had changed
+  since; with the rollback, the checks and the compare); precheck all as expected; applied at
+  18:50 UTC; verify all OK (43 applied, the 8 tables empty, 126 tables with RLS, 154 `rf_*`
+  triggers), no drift; compared with the backup: 3 descriptions in `Role`, the migration's own
+  entry, every other table identical;
+- then merged to `main` (`f8aa130`, which also carried 12c1's record), pushed at 18:51 UTC,
+  deployed by 18:54 UTC; signed out, `mis…/admin/funds/troop/dues`,
+  `mis…/admin/funds/troop/transfer` and a member's file go to the sign-in page.
+The first plan is the troop treasurer's, and the siblings are the troop secretary's to link.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
