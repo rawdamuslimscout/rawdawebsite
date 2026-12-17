@@ -93,16 +93,25 @@ after(async () => {
 // ================================================== the access follows the appointment
 
 test("an appointment gives its office's access at its own place, at once when the appointer holds all of it", async () => {
-  const p = await person("أمين صندوق الفرقة", { groupId: gA1.id });
-  const a = await appoint(unitLeaderA, { memberId: p.id, positionId: pos.unit_treasurer, startDate: START });
+  const p = await person("أمين تجهيزات الفرقة", { groupId: gA1.id });
+  const a = await appoint(unitLeaderA, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
   assert.equal(a.access, "LIVE");
   assert.deepEqual(await liveGrants(p.userId), [
-    { id: (await grantOf(a.id))[0].id, role: { key: "unit_treasurer" }, scopeType: "UNIT", unitId: org.scoutsA.id, groupId: null, officialAssignmentId: a.id },
+    { id: (await grantOf(a.id))[0].id, role: { key: "unit_quartermaster" }, scopeType: "UNIT", unitId: org.scoutsA.id, groupId: null, officialAssignmentId: a.id },
   ]);
   assert.equal(await can(p, "dashboard.view", unitA()), true);
-  assert.equal(await can(p, "members.read", unitA()), false, "the treasury alone opens no member's file");
+  assert.equal(await can(p, "members.read", unitA()), false, "the equipment alone opens no member's file");
   const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: "role.grant", targetId: p.userId } });
   assert.equal(JSON.parse(entry.meta).appointmentId, a.id);
+
+  // The treasurer keeps the unit's fund, which its leader only reads (12c1): the leader's appointment waits, as a secretary's does.
+  const t = await person("أمين صندوق الفرقة", { groupId: gA1.id });
+  const kept = await appoint(unitLeaderA, { memberId: t.id, positionId: pos.unit_treasurer, startDate: START });
+  assert.equal(kept.access, "WAITING");
+  assert.equal((await getUsersScreen(troopLeader)).waiting.find((w) => w.appointmentId === kept.id)?.refused, "PRIVILEGE_ESCALATION");
+  await confirmOfficeAccess(admin, { appointmentId: kept.id });
+  assert.equal(await can(t, "funds.manage", unitA()), true);
+  assert.equal(await can(t, "members.read", unitA()), false, "the treasury alone opens no member's file");
 
   // A group's office: that group only.
   const s = await person("أمين سرّ الطليعة", { groupId: gA1.id });
@@ -199,10 +208,10 @@ test("a role given by hand at the same place is another thing: it doesn't end wi
 
 test("the account: created, linked or reactivated after the appointment, it gets the access then; unlinked, it loses it", async () => {
   const p = await person("عضو بلا حساب", {}, false);
-  const a = await appoint(admin, { memberId: p.id, positionId: pos.unit_treasurer, startDate: START });
+  const a = await appoint(admin, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
   assert.equal(a.access, "NO_ACCOUNT");
   const account = await createUser(troopLeader, { username: `office-${randomUUID().slice(0, 8)}`, displayName: "حساب لاحق", memberId: p.id });
-  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key), ["unit_treasurer"]);
+  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key), ["unit_quartermaster"]);
 
   await linkUserToMember(admin, { userId: account.id, memberId: null });
   assert.deepEqual(await liveGrants(account.id), []);
@@ -213,7 +222,7 @@ test("the account: created, linked or reactivated after the appointment, it gets
   // Deactivated: nothing applies, and an appointment made meanwhile gets its access on reactivation.
   await deactivateUser(admin, { userId: account.id });
   assert.equal(await userCan(prisma, account.id, "dashboard.view", unitA()), false);
-  const later = await appoint(admin, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
+  const later = await appoint(admin, { memberId: p.id, positionId: pos.unit_treasurer, startDate: START });
   assert.equal(later.access, "NO_ACCOUNT");
   await reactivateUser(admin, { userId: account.id });
   assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key).sort(), ["unit_quartermaster", "unit_treasurer"]);

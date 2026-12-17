@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Users, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Users, Wallet, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countFunds, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings, funds] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
@@ -60,6 +60,7 @@ export default async function AdminHome() {
     load(() => countHealthEdits(actor)),
     load(() => countLetters(actor)),
     load(() => countMeetings(actor)),
+    load(() => countFunds(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -117,6 +118,15 @@ export default async function AdminHome() {
       count: meetings.late,
     },
     can.meetings && { href: "/admin/meetings", icon: NotebookPen, title: "محاضر الجلسات", description: "الدعوات إلى الجلسات، ومحاضرها، ومتابعة مقرّراتها وتكليفاتها" },
+    // The units' and groups' funds the troop's treasurer has not audited for three months (increment 12c1).
+    !!funds?.toAudit && {
+      href: "/admin/funds",
+      icon: Wallet,
+      title: "صناديق تنتظر التدقيق",
+      description: "فيها قيود لم تُدقَّق منذ أكثر من ثلاثة أشهر",
+      count: funds.toAudit,
+    },
+    can.funds && { href: "/admin/funds", icon: Wallet, title: "الصناديق", description: "سجلّ الصندوق بالدولار والليرة، الفواتير، تقرير الشهر والبيان السنوي" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {

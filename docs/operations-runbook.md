@@ -2535,6 +2535,89 @@ Checked before merging, 2026-12-17:
   lists, a group's minutes being written as they see them, «مجلس الصخرة» with its offices in
   the attendance, and its invitation.
 
+**Done on production, 2026-12-17**, with the user's approval, the code first:
+- merged to `main` (`fc925c9`, the user: "finish and push to the main"), pushed at 11:28 UTC,
+  deployed by 11:33 UTC; signed out, `mis…/admin/meetings` and `mis…/admin` go to the sign-in
+  page, `www…/admin/meetings` goes to `mis…`, the public home page answers;
+- then the migration (the user: "go ahead, apply the migration
+  20261217120000_councils_details"): backup `../rawda-backups/2026-12-17-before-councils-details-apply`
+  (read-only, with the rollback and the checks); precheck all OK (no meeting yet); applied at
+  11:54 UTC; verify all OK, no drift; compared with the backup: `AuditLog` 508 → 514,
+  `RolePermission` 188 → 189, `PositionTitle` 14 → 15, 4 descriptions in `Role`, the migration's
+  own entry, every other table identical.
+The signed-in check of step 5 is the troop secretary's.
+
+### Applying increment 12c1: the funds
+
+One migration, `20261217180000_funds` (06 D121). It adds:
+- two tables (`FundEntry`, `FundAudit`), empty, three enums, two triggers;
+- to `RegisterFile` and `RegisterUpload` (12b1, 12b2), a `fundEntryId` column: a file belongs to
+  a letter, a meeting or an entry, exactly one. The letters' and minutes' files aren't touched;
+- `funds.read`, `.oversee`, `.manage` and `.audit` for seven roles (14 role permissions), and six
+  roles' descriptions where they still read as shipped;
+- 7 `audit_d121_` entries.
+
+Apply the migration first, then merge: the new code reads the new column of the file tables,
+the letters' and minutes' too. The running release keeps working after the migration. No
+setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-funds-apply`.
+2. Read-only precheck (`checks-12c1.cjs precheck`, counts and keys only). Expect: 41 applied,
+   the last one `20261217120000_councils_details`, none unfinished; no fund table; 189 role
+   permissions, none of the funds and none as an office's option; the 6 descriptions as
+   shipped; 116 tables with RLS; 139 `rf_*` triggers; every `rf_*` function naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12c1.cjs verify`): no drift; 203 role permissions, each of the four with its
+   roles; the 6 new descriptions; 7 `audit_d121_` entries; the funds empty; 118 tables with
+   RLS; 141 `rf_*` triggers; the other tables' contents identical to the snapshot
+   (`compare-12c1.cjs`).
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/funds` goes to the sign-in page. Signed in as the
+   troop leader: «الصناديق» in the menu, the troop's fund and each unit's, to read. The
+   troop's treasurer, once appointed, records the troop's first entry: «رصيد منقول» with the
+   paper book's next serial.
+
+A treasurer appointed by a leader now waits in «صلاحيات بانتظار التأكيد» for the system
+administrator (no leader keeps a fund); production had no treasurer's appointment.
+
+Rollback (rehearsed), in one transaction: `rollback-funds.sql`, kept with the snapshot in
+`../rawda-backups/2026-12-17-before-funds`. While no fund has an entry, an audit, an invoice
+or an upload started, it takes back the permissions and the descriptions, gives the two file
+tables and their functions back to the letters and the minutes, and drops the two tables.
+Once anything was recorded in a fund it refuses, and changes nothing: fix forward instead.
+Then promote the previous deployment on Vercel at once: the 12c1 code doesn't run without the
+migration.
+
+**Rehearsal, 2026-12-17.** On local copies: production's 41 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-17-before-funds`):
+- the precheck and the verify scripts passed; no drift; the tables changed only as expected
+  (`AuditLog` +7, `RolePermission` 189 → 203, 6 descriptions in `Role`); the letter recorded
+  on production and its file unchanged;
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  table identical apart from `AuditLog`; re-applied without error;
+- through the new code, with four made-up people and files in memory: a unit's fund going on
+  from the paper book's serial (41), an amount typed in Arabic digits, an invoice in the funds'
+  folder opened by the unit's leader and not its secretary; the month's balances; the leader
+  recording nothing; the troop's treasurer auditing the fund through the month's end, the
+  database counting the balance, and every entry and invoice it covers then locked; the year's
+  statement; of production's three active accounts, the one holding the troop leader's role
+  sees «الصناديق»;
+- on that used copy, the rollback refused («The funds are in use»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-17:
+- 241 unit tests (7 new) and 303 integration tests (19 new). Earlier tests changed with it:
+  a treasurer's appointment by the unit's leader now waits (`offices.int.ts`), the menu has
+  «الصناديق» (`portal.int.ts`), the shipped roles hold the funds' permissions
+  (`authorization.int.ts`). Typecheck, lint, the production build.
+- The built app ran locally on made-up data, with a stand-in for R2, in a browser, as seven
+  people and signed out (76 checks): a unit's first entries with an invoice, in dollars and
+  pounds, one cancelled, one corrected, an invoice added later; the book, the month's report
+  printed, the year's statement; the leader reading and changing nothing; the unit's
+  secretary and quartermaster kept out; a group's treasurer and leader; the troop's treasurer
+  listing every fund and auditing the unit's, its entries then locked; the pages at a
+  computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

@@ -12,16 +12,19 @@ import { takeUploadedFile } from "./upload-intake";
  * The files of the offices' registers (12-offices.md §5): in the private
  * bucket, sent and opened as member documents are (D71–D72). Whose entry the
  * file is for, and who may add to it, are the register's own: letters
- * (letter-files.ts) and minutes (meeting-files.ts).
+ * (letter-files.ts), minutes (meeting-files.ts) and a cash book's invoices
+ * (fund-files.ts).
  */
 
 /** The entry the file belongs to. Its files are stored under its own folder. */
-export type FileOwner = { letterId: string } | { meetingId: string };
+export type FileOwner = { letterId: string } | { meetingId: string } | { fundEntryId: string };
 
 const describe = (owner: FileOwner) =>
   "letterId" in owner
     ? ({ resource: "letter", id: owner.letterId, folder: "letters" } as const)
-    : ({ resource: "meeting", id: owner.meetingId, folder: "meetings" } as const);
+    : "meetingId" in owner
+      ? ({ resource: "meeting", id: owner.meetingId, folder: "meetings" } as const)
+      : ({ resource: "fund-entry", id: owner.fundEntryId, folder: "funds" } as const);
 
 export const fileInput = z.object({
   fileName: z.string().max(1000),

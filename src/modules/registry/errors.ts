@@ -270,7 +270,7 @@ const MESSAGES = {
   REGISTER_NOT_FOUND: "هذا السجلّ غير موجود.",
   REGISTER_FILE_NOT_FOUND: "هذا الملفّ غير موجود.",
   REGISTER_FILE_DUPLICATE: "هذا الملفّ نفسه مرفوع هنا من قبل.",
-  REGISTER_FILES_FULL: "لكلّ كتاب أو محضر 10 ملفّات على الأكثر.",
+  REGISTER_FILES_FULL: "لكلّ كتاب أو محضر أو قيد 10 ملفّات على الأكثر.",
 
   // The secretariat's letters (increment 12b1, D118)
   LETTER_NOT_FOUND: "هذا الكتاب غير موجود.",
@@ -308,6 +308,19 @@ const MESSAGES = {
   MEETING_ITEM_FOLLOWED: "سُجّل تنفيذ هذا البند أو أُنشئ نشاطه، فلا يُحذف.",
   MEETING_DONE_DATE: "تاريخ التنفيذ بين يوم الجلسة واليوم.",
   MEETING_ACTIVITY_CREATED: "أُنشئ هذا النشاط من قبل. حدّث الصفحة.",
+
+  // The treasury's cash books (increment 12c1, D121)
+  FUND_ENTRY_NOT_FOUND: "هذا القيد غير موجود.",
+  FUND_CLOSED: "لا تُسجَّل قيود جديدة في هذا الصندوق: المجموعة مؤرشفة، أو ليس لمجموعات هذه المرحلة أمناء.",
+  FUND_FUTURE: "لا يكون التاريخ في المستقبل.",
+  FUND_AMOUNT: "اكتب المبلغ أرقامًا، أكبر من صفر: بالدولار حتى رقمين بعد الفاصلة، وبالليرة بلا كسور.",
+  FUND_AMOUNT_FIXED: "لا يتغيّر مبلغ القيد ولا عملته ولا كونه داخلًا أو خارجًا. ألغِ القيد وسجّله من جديد.",
+  FUND_ENTRY_CANCELLED: "هذا القيد ملغى: لا يُعدَّل ولا يُضاف إليه شيء.",
+  FUND_AUDITED: "دقّق أمين صندوق الفوج هذا الصندوق حتى تاريخ لاحق لهذا القيد، فلا يتغيّر ما دُقّق ولا يُضاف إليه. التصحيح قيد جديد بتاريخ بعد التدقيق.",
+  FUND_AUDIT_ORDER: "يكون تاريخ التدقيق بعد تاريخ التدقيق السابق لهذا الصندوق.",
+  FUND_NUMBER_FIXED: "يُحدَّد المتسلسل لأوّل قيد في الصندوق فقط، ثمّ يتسلسل وحده.",
+  FUND_OPENING_TAKEN: "في هذا الصندوق رصيد منقول بهذه العملة. إن كان خطأً فألغِه أوّلًا.",
+  FUND_ACTIVITY: "اختر نشاطًا من فرع هذا الصندوق: نشاطًا للفوج، أو للوحدة نفسها أو لمجموعاتها.",
 
   // Online join applications (increment 9a, D109)
   JOIN_APPLICATION_NOT_FOUND: "طلب الانتساب غير موجود.",
@@ -498,6 +511,17 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_MEETING_DONE_DATE: "MEETING_DONE_DATE",
   RF_MEETING_ACTIVITY_CREATED: "MEETING_ACTIVITY_CREATED",
   RF_MEETING_ACTIVITY_ELSEWHERE: "INVALID_INPUT",
+  // The treasury's cash books (increment 12c1)
+  RF_FUND_ENTRY_INSERTED_CANCELLED: "INVALID_INPUT",
+  RF_FUND_GROUP_ARCHIVED: "FUND_CLOSED",
+  RF_FUND_ENTRY_CANCELLED: "FUND_ENTRY_CANCELLED",
+  RF_FUND_AMOUNT_FIXED: "FUND_AMOUNT_FIXED",
+  RF_FUND_FUTURE: "FUND_FUTURE",
+  RF_FUND_AUDITED: "FUND_AUDITED",
+  RF_FUND_ACTIVITY: "FUND_ACTIVITY",
+  RF_FUND_NUMBER_FIXED: "FUND_NUMBER_FIXED",
+  RF_FUND_AUDIT_FIXED: "INVALID_INPUT",
+  RF_FUND_AUDIT_ORDER: "FUND_AUDIT_ORDER",
   // The registers' files
   RF_REGISTER_FILES_FULL: "REGISTER_FILES_FULL",
   RF_REGISTER_FILE_FIXED: "REGISTER_FILE_NOT_FOUND",
@@ -540,7 +564,8 @@ const UNIQUE_INDEXES: { model: string; column: string; code: RegistryErrorCode }
   { model: "OfficeOption", column: "permission", code: "OFFICE_OPTIONS_CHANGED" }, // OfficeOption_one_per_place
   { model: "HealthChangeRequest", column: "memberId", code: "HEALTH_STALE" }, // HealthChangeRequest_one_waiting_per_member
   { model: "Letter", column: "sourceId", code: "LETTER_ALREADY_RECEIVED" }, // Letter_received_once
-  { model: "RegisterFile", column: "sha256", code: "REGISTER_FILE_DUPLICATE" }, // RegisterFile_once, _once_in_meeting
+  { model: "RegisterFile", column: "sha256", code: "REGISTER_FILE_DUPLICATE" }, // RegisterFile_once, _once_in_meeting, _once_in_fund_entry
+  { model: "FundEntry", column: "currency", code: "FUND_OPENING_TAKEN" }, // FundEntry_opening_once
   { model: "MeetingAttendance", column: "memberId", code: "MEETING_CHANGED" }, // MeetingAttendance_meetingId_memberId_key
   { model: "MeetingLetter", column: "letterId", code: "MEETING_CHANGED" }, // MeetingLetter_pkey
   { model: "AccountLink", column: "userId", code: "LINK_CONFLICT" }, // AccountLink_one_live_per_user
@@ -617,6 +642,12 @@ const CHECK_CONSTRAINTS: Record<string, RegistryErrorCode> = {
   Letter_direction: "INVALID_INPUT",
   Letter_cancelled: "INVALID_INPUT",
   RegisterFile_withdrawn: "INVALID_INPUT",
+  FundEntry_amount: "FUND_AMOUNT",
+  FundEntry_opening: "INVALID_INPUT",
+  FundEntry_required: "INVALID_INPUT",
+  FundEntry_lengths: "INVALID_INPUT",
+  FundEntry_cancelled: "INVALID_INPUT",
+  FundAudit_lengths: "INVALID_INPUT",
   JoinSettings_values: "INVALID_INPUT",
   JoinSubmission_required: "INVALID_INPUT",
   JoinSubmission_lengths: "INVALID_INPUT",

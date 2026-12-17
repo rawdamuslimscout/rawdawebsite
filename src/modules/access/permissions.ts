@@ -55,6 +55,12 @@ export const PERMISSIONS = [
   "meetings.read",
   "meetings.oversee", // the minutes of every level below too: the troop's leader and secretary, a unit's for its groups
   "meetings.manage", // the secretary: planning, writing or uploading, closing, following up
+  // The treasury's funds (increment 12c1, D121), as the letters: read and manage apply to the fund of the grant's own
+  // level only (registry/funds.ts).
+  "funds.read",
+  "funds.oversee", // the funds of every level below too: the troop's leader and treasurer
+  "funds.manage", // the treasurer: the cash book's entries, their invoices, cancelling
+  "funds.audit", // the troop's treasurer: auditing the units' and the groups' funds, which locks what was audited
   // Members' badges (increment 8b): choosing, requirements passed, earning, presenting, removing
   "badges.manage",
   // Configuration

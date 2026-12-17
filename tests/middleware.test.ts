@@ -110,8 +110,8 @@ test("only the pages with an upload form, signed in, may send files to R2's API 
   for (const name of ["img-src", "media-src", "frame-src", "default-src", "script-src"]) {
     assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(page, name)), `${name} must not allow the R2 API endpoint`);
   }
-  // A register's new letter or minutes, and each of them (increments 12b1, 12b2).
-  for (const path of ["/admin/meetings/troop/new", "/admin/meetings/unit-clxunit01/clxmeeting01", "/admin/meetings/group-clxgroup01/new", "/admin/letters/troop/new", "/admin/letters/unit-clxunit01/new", "/admin/letters/unit-clxunit01/clxletter01", "/admin/letters/group-clxgroup01/clxletter01"]) {
+  // A register's new letter, minutes or cash book entry, and each of them (increments 12b1, 12b2, 12c1).
+  for (const path of ["/admin/meetings/troop/new", "/admin/meetings/unit-clxunit01/clxmeeting01", "/admin/meetings/group-clxgroup01/new", "/admin/letters/troop/new", "/admin/letters/unit-clxunit01/new", "/admin/letters/unit-clxunit01/clxletter01", "/admin/letters/group-clxgroup01/clxletter01", "/admin/funds/troop/new", "/admin/funds/unit-clxunit01/clxentry01", "/admin/funds/group-clxgroup01/new"]) {
     const letter = await middleware(request(path, session));
     assert.ok(directive(letter, "connect-src").split(" ").includes(api), path);
     assert.ok(!/r2\.cloudflarestorage\.com/.test(directive(letter, "img-src")), path);
@@ -125,6 +125,13 @@ test("only the pages with an upload form, signed in, may send files to R2's API 
     await middleware(request("/admin/letters/troop", session)),
     await middleware(request("/admin/letters/files/clxfile01", session)),
     await middleware(request("/admin/letters/troop/new")),
+    await middleware(request("/admin/funds", session)),
+    await middleware(request("/admin/funds/troop", session)),
+    await middleware(request("/admin/funds/unit-clxunit01/report", session)),
+    await middleware(request("/admin/funds/unit-clxunit01/report/", session)),
+    await middleware(request("/admin/funds/group-clxgroup01/year", session)),
+    await middleware(request("/admin/funds/files/clxfile01", session)),
+    await middleware(request("/admin/funds/troop/new")),
     await middleware(request("/admin/members/clxmember000000000000001", session)),
     await middleware(request("/admin/members/clxmember000000000000001/documents/clxdoc0000000000000000001", session)),
     await middleware(request("/admin/documents", session)),
