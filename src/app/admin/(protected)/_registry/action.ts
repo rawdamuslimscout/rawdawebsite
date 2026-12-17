@@ -203,6 +203,13 @@ const FIELD_LABELS: Record<string, string> = {
   dueDate: "الموعد",
   doneOn: "تاريخ التنفيذ",
   doneNote: "الملاحظة",
+  // The treasury's cash books (increment 12c1)
+  amount: "المبلغ",
+  currency: "العملة",
+  direction: "داخل أو خارج",
+  activityId: "النشاط",
+  throughDate: "تاريخ التدقيق",
+  serial: "المتسلسل",
 };
 
 function invalidMessage(fields: string[]): string {

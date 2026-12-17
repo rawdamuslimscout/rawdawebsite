@@ -300,4 +300,7 @@ export {
 } from "./meetings";
 export { startMeetingFile, finishMeetingFile, withdrawMeetingFile, openMeetingFile } from "./meeting-files";
 export { getMeetingsScreen, getMeetingRegister, getFollowUp, getMeetingForm, getMeeting, countMeetings } from "./meeting-screens";
+export { createFundEntry, updateFundEntry, cancelFundEntry, auditFund } from "./funds";
+export { startFundFile, finishFundFile, withdrawFundFile, openFundFile } from "./fund-files";
+export { getFundsScreen, getFundBook, getFundEntryForm, getFundEntry, getFundYear, countFunds } from "./fund-screens";
 export { getHealthSheet, activityDays, sheetDay, onHealthSheet, healthAnswer, type HealthLine, type HealthAnswer } from "./health-sheet";

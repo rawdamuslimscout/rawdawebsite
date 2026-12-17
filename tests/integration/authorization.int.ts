@@ -533,8 +533,9 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   // Everything except the protected permissions and what is the secretariat's: the scouting records
   // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
   // processing join applications (9a, D109: the troop leader keeps reading them), keeping the letters (12b1, D118: the
-  // troop leader reads every register) and writing the minutes (12b2, D119; nobody approves them, D120); and the training leader's: courses.write (D115).
-  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process", "letters.manage", "meetings.manage"]);
+  // troop leader reads every register) and writing the minutes (12b2, D119; nobody approves them, D120); and the training leader's: courses.write (D115);
+  // and the treasurers': keeping a fund's book and the audit (12c1, D121: the troop leader reads every fund).
+  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process", "letters.manage", "meetings.manage", "funds.manage", "funds.audit"]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -571,11 +572,19 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   assert.deepEqual(holding("meetings.approve"), []);
   assert.deepEqual(holding("meetings.oversee"), holding("letters.oversee"));
   assert.deepEqual(holding("meetings.read"), [...holding("letters.read"), "training_leader", "troop_council_member", "unit_assistant", "unit_council_member"].sort());
+  // The funds (12c1, D115 question 17, D121): each level's treasurer keeps its fund; its leader and treasurer read it; the
+  // troop leader, the deputy and the troop's treasurer read every level's; the troop's treasurer alone audits. No other office.
+  assert.deepEqual(holding("funds.manage"), ["group_treasurer", "troop_treasurer", "unit_treasurer"]);
+  assert.deepEqual(holding("funds.audit"), ["troop_treasurer"]);
+  assert.deepEqual(holding("funds.oversee"), ["deputy_troop_leader", "troop_leader", "troop_treasurer"]);
+  assert.deepEqual(holding("funds.read"), ["deputy_troop_leader", "group_leader", "group_treasurer", "troop_leader", "troop_treasurer", "unit_leader", "unit_treasurer"]);
   // The new offices start with what 12-offices.md §10 says, and nothing more.
   const starts: Record<string, string[]> = {
     deputy_troop_leader: [
       "applications.read",
       "dashboard.view",
+      "funds.oversee",
+      "funds.read",
       "letters.oversee",
       "letters.read",
       "meetings.oversee",
@@ -590,12 +599,11 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     unit_assistant: ["dashboard.view", "meetings.read", "members.personal.read", "members.read"],
     office_holder: ["dashboard.view"],
     ...Object.fromEntries(["troop_council_member", "unit_council_member"].map((key) => [key, ["dashboard.view", "meetings.read"]])),
+    ...Object.fromEntries(["troop_quartermaster", "unit_quartermaster", "group_quartermaster"].map((key) => [key, ["dashboard.view", "letters.read", "meetings.read"]])),
     ...Object.fromEntries(
-      ["troop_treasurer", "troop_quartermaster", "unit_treasurer", "unit_quartermaster", "group_treasurer", "group_quartermaster"].map((key) => [
-        key,
-        ["dashboard.view", "letters.read", "meetings.read"],
-      ]),
+      ["unit_treasurer", "group_treasurer"].map((key) => [key, ["dashboard.view", "funds.manage", "funds.read", "letters.read", "meetings.read"]]),
     ),
+    troop_treasurer: ["dashboard.view", "funds.audit", "funds.manage", "funds.oversee", "funds.read", "letters.read", "meetings.read"],
   };
   for (const [key, permissions] of Object.entries(starts)) assert.deepEqual([...get(key).permissions].sort(), permissions, key);
   const secretaryOfUnitOrGroup = [

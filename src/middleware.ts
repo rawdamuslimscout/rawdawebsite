@@ -27,11 +27,13 @@ const src = (...hosts: string[]) => hosts.filter(Boolean).join(" ");
 // Member documents go from the browser straight to the private bucket with a
 // presigned PUT (02 §7): the pages with an upload form may connect to R2's
 // API, for a signed-in user only. Nowhere else, and never as an image, frame
-// or media source. They are a member's documents and (increments 12b1, 12b2)
-// a register's new letter or minutes and each of them, never the lists.
+// or media source. They are a member's documents and (increments 12b1, 12b2,
+// 12c1) a register's new letter, minutes or cash book entry and each of them,
+// never the lists, nor a fund's report or statement.
 const UPLOAD_PAGES = [
   /^\/admin\/members\/[^/]+\/documents\/?$/,
   /^\/admin\/(?:letters|meetings)\/(?:troop|unit-[^/]+|group-[^/]+)\/[^/]+\/?$/,
+  /^\/admin\/funds\/(?:troop|unit-[^/]+|group-[^/]+)\/(?!(?:report|year)\/?$)[^/]+\/?$/,
 ];
 const r2UploadOrigin = () => {
   try {

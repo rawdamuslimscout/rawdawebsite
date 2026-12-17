@@ -325,6 +325,15 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     ],
   },
   {
+    label: "أمانة الصندوق",
+    permissions: [
+      { key: "funds.read", label: "الاطّلاع على صندوق مستواه" },
+      { key: "funds.oversee", label: "الاطّلاع على صناديق المستويات التي تحته أيضًا" },
+      { key: "funds.manage", label: "تسجيل قيود صندوق مستواه وفواتيرها" },
+      { key: "funds.audit", label: "تدقيق صناديق الوحدات والمجموعات (أمين صندوق الفوج)" },
+    ],
+  },
+  {
     label: "الأنشطة والشارات",
     permissions: [
       { key: "activities.manage", label: "إدارة الأنشطة" },
