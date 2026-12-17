@@ -10,11 +10,9 @@ import { Day, FileLinks, FileName } from "../../../_registry/register-parts";
 import { Badge, Empty, Facts, Field, FieldGrid, inputClass, PageHeader, Section } from "../../../_registry/ui";
 import PrintButton from "../../../reports/PrintButton";
 import {
-  approveMinutesAction,
   cancelMeetingAction,
   closeMinutesAction,
   finishMeetingFileAction,
-  reopenMinutesAction,
   saveAttendanceAction,
   saveLettersAction,
   startMeetingFileAction,
@@ -37,7 +35,7 @@ const link = "font-semibold text-brand-turquoise-dark hover:underline";
 /**
  * One meeting (increment 12b2). Planned: the invitation. Held: its minutes,
  * written here, uploaded as a file, or both; then closed by the secretary,
- * approved by the leader, and followed up.
+ * which makes them final (D120), and followed up.
  */
 export default async function MeetingPage({ params }: { params: Promise<{ place: string; id: string }> }) {
   const actor = await requireActor();
@@ -58,7 +56,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ place:
               <span className={`text-base font-semibold text-brand-ink ${m.cancelledAt ? "line-through" : ""}`}>
                 {weekdayOf(m.date)} <Day value={m.date} />
               </span>
-              <StateBadge value={m.state} cancelled={!!m.cancelledAt} returned={!!m.returned} />
+              <StateBadge value={m.state} cancelled={!!m.cancelledAt} />
             </span>
           }
         >
@@ -92,7 +90,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ place:
 
 // ================================================================== where it stands
 
-function Notices({ data: { place, meeting: m, can, shown } }: { data: Data }) {
+function Notices({ data: { meeting: m, can, shown } }: { data: Data }) {
   const box = "mb-5 rounded-xl px-4 py-3 text-sm leading-6";
   if (m.cancelledAt)
     return (
@@ -102,55 +100,19 @@ function Notices({ data: { place, meeting: m, can, shown } }: { data: Data }) {
       </p>
     );
   if (!shown) return <p className={`${box} bg-brand-purple-tint text-brand-ink`}>يكتب أمين السرّ هذا المحضر الآن. يظهر ما فيه بعد إقفاله.</p>;
-  if (m.returned)
-    return (
-      <div className={`${box} bg-amber-50 text-amber-900`}>
-        <p>
-          أعاده حساب «{m.returned.by}» في {formatDateTime(m.returned.at)} للتصحيح:
-        </p>
-        <p className="mt-1 whitespace-pre-line font-semibold">
-          <Text value={m.returned.note} />
-        </p>
-      </div>
-    );
   if (m.state === "APPROVED")
     return (
       <p className={`${box} bg-emerald-50 text-emerald-900`}>
-        أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}، واعتمده حساب «{m.approvedBy}» في {formatDateTime(m.approvedAt)}.
-        <span className="block text-xs text-emerald-900/75">لا يتغيّر فيه شيء بعد اعتماده. التصحيح يُكتب في محضر الجلسة التالية.</span>
+        أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}.
+        <span className="block text-xs text-emerald-900/75">لا يتغيّر فيه شيء بعد إقفاله. التصحيح يُكتب في محضر الجلسة التالية.</span>
       </p>
     );
+  // Closed before D120 and not approved then: closing it again ends it.
   if (m.state !== "CLOSED") return null;
   return (
-    <div className={`${box} bg-amber-50 text-amber-900`}>
-      <p>
-        أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}. {can.approve ? "اقرأه، ثمّ اعتمده أو أعِده للتصحيح." : "ينتظر اعتماد القائد."}
-      </p>
-      {(can.approve || can.reopen) && (
-        <div className="mt-3 flex flex-wrap items-start gap-3">
-          {can.approve && (
-            <ActionForm
-              action={approveMinutesAction.bind(null, place.key, m.id, m.closedAt!.toISOString())}
-              submitLabel="اعتماد المحضر"
-              success="اعتُمد المحضر."
-              confirm="بعد الاعتماد لا يتغيّر في المحضر شيء. هل تعتمده؟"
-            />
-          )}
-          {can.approve && (
-            <Disclosure label="إعادته للتصحيح">
-              <ActionForm action={reopenMinutesAction.bind(null, place.key, m.id)} submitLabel="إعادة إلى أمين السرّ" success="أُعيد المحضر إلى أمين السرّ.">
-                <Field label="ما الذي يُصحَّح؟">
-                  <textarea name="note" required rows={3} maxLength={1000} className={inputClass} />
-                </Field>
-              </ActionForm>
-            </Disclosure>
-          )}
-          {can.reopen && (
-            <ActionForm action={reopenMinutesAction.bind(null, place.key, m.id)} submitLabel="إعادة فتحه للتعديل" variant="secondary" success="فُتح المحضر للتعديل. أقفله من جديد حين تنتهي." />
-          )}
-        </div>
-      )}
-    </div>
+    <p className={`${box} bg-amber-50 text-amber-900`}>
+      أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}، ولم يكتمل إقفاله{can.close ? ": أقفِله من جديد أدناه." : "."}
+    </p>
   );
 }
 
@@ -180,7 +142,7 @@ function Heading({ data }: { data: Data }) {
       />
       <p className="mt-4 text-xs leading-5 text-brand-ink/55">
         سجّلها حساب «{m.createdBy}» في {formatDateTime(m.createdAt)}
-        {/* Closed or approved, who did that and when is said above. */}
+        {/* Closed, who did that and when is said above. */}
         {m.updatedAt && (m.state === "PLANNED" || m.state === "DRAFT") && `، وآخر تغيير من حساب «${m.updatedBy}» في ${formatDateTime(m.updatedAt)}`}.
       </p>
       {can.edit && (
@@ -287,7 +249,7 @@ function Planned({ data }: { data: Data }) {
     <>
       <Items data={data} kinds={["TOPIC"]} />
       {invitation && (
-        <Section title="الدعوة" description="نصّها ولائحة المدعوّين: أصحاب المهامّ وأعضاء المجلس في يوم الجلسة.">
+        <Section title="الدعوة" description={`نصّها ولائحة المدعوّين: ${place.members}، في يوم الجلسة.`}>
           {body.length === 0 && <p className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">لم يُكلَّف أحد بمهمّة هنا بعد، فلا أسماء في لائحة المدعوّين.</p>}
           {/* The text follows what is saved: the form starts again when it changes. */}
           <CopyInvitation key={invitation} text={invitation} />
@@ -316,7 +278,7 @@ function Planned({ data }: { data: Data }) {
 function Files({ data: { place, meeting: m, files, can } }: { data: Data }) {
   const row = "flex flex-wrap items-start justify-between gap-3 rounded-xl border border-brand-purple/10 p-3";
   if (!files.length && !can.addFiles) return null;
-  const approved = m.state === "APPROVED";
+  const closed = m.state === "APPROVED";
   return (
     <Section
       title="ملفّ المحضر"
@@ -344,14 +306,14 @@ function Files({ data: { place, meeting: m, files, can } }: { data: Data }) {
             ) : (
               <li key={f.id} className={row}>
                 <span className="min-w-0">
-                  <FileName name={f.originalName} size={f.sizeBytes} /> {f.afterApproval && <Badge>أُضيف بعد الاعتماد</Badge>}
+                  <FileName name={f.originalName} size={f.sizeBytes} /> {f.afterClosing && <Badge>أُضيف بعد الإقفال</Badge>}
                   <span className="block text-xs text-brand-ink/55">
                     أضافه حساب «{f.uploadedBy}» في {formatDateTime(f.uploadedAt)}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-start gap-2">
                   <FileLinks href={`/admin/meetings/files/${f.id}`} name={f.originalName} />
-                  {can.addFiles && (!approved || f.afterApproval) && (
+                  {can.addFiles && (!closed || f.afterClosing) && (
                     <Disclosure label="سحب" variant="danger">
                       <ActionForm action={withdrawMeetingFileAction.bind(null, place.key, m.id, f.id)} submitLabel="سحب الملفّ" variant="danger" success="سُحب الملفّ.">
                         <Field label="السبب" hint="لملفّ رُفع خطأً. لا يعود يفتحه إلّا من يكتب المحاضر.">
@@ -367,9 +329,9 @@ function Files({ data: { place, meeting: m, files, can } }: { data: Data }) {
         </ul>
       )}
       {can.addFiles &&
-        (approved || files.some((f) => !f.withdrawnAt) ? (
-          <Disclosure label={approved ? "إضافة النسخة الموقّعة" : "إضافة ملفّ آخر"}>
-            <Upload place={place.key} meetingId={m.id} hint={approved ? "صورة المحضر الموقّع:" : MINUTES_FILE_HINT} />
+        (closed || files.some((f) => !f.withdrawnAt) ? (
+          <Disclosure label={closed ? "إضافة النسخة الموقّعة" : "إضافة ملفّ آخر"}>
+            <Upload place={place.key} meetingId={m.id} hint={closed ? "صورة المحضر الموقّع:" : MINUTES_FILE_HINT} />
           </Disclosure>
         ) : (
           <Upload place={place.key} meetingId={m.id} hint={MINUTES_FILE_HINT} />
@@ -411,7 +373,7 @@ function Attendance({ data: { place, meeting: m, attendance, body, can } }: { da
     ...attendance.filter((a) => !body.some((b) => b.memberId === a.memberId)),
   ];
   return (
-    <Section title="الحضور" description={place.level === "GROUP" ? "أعضاء المجموعة في يوم الجلسة." : "أصحاب المهامّ وأعضاء المجلس في يوم الجلسة."}>
+    <Section title="الحضور" description={`${place.members}، في يوم الجلسة.`}>
       {entries.length === 0 ? (
         <Empty>لم يُكلَّف أحد بمهمّة هنا بعد، فلا لائحة للحضور. اكتب أسماء الحاضرين في «حضرها أيضًا».</Empty>
       ) : (
@@ -487,7 +449,7 @@ function Closing({ data: { place, meeting: m, attendance, items, files } }: { da
     !file && m.previous && !m.previousRead && "تلاوة المحضر السابق",
   ].filter((x): x is string => !!x);
   return (
-    <Section title="إقفال المحضر" description="الإقفال توقيعك عليه. يقرؤه القائد بعدها ويعتمده، أو يعيده إليك.">
+    <Section title="إقفال المحضر" description="الإقفال توقيعك عليه، وبه يصير المحضر نهائيًّا: لا يتغيّر فيه شيء بعده، والتصحيح يُكتب في محضر الجلسة التالية.">
       {!file && !written ? (
         <p className="text-sm leading-6 text-brand-ink/75">ارفع ملفّ المحضر، أو اكتب فيه موضوعًا أو مقرّرًا واحدًا على الأقلّ، لتُقفله.</p>
       ) : (
@@ -496,8 +458,8 @@ function Closing({ data: { place, meeting: m, attendance, items, files } }: { da
           <ActionForm
             action={closeMinutesAction.bind(null, place.key, m.id)}
             submitLabel="إقفال المحضر"
-            success="أُقفل المحضر. ينتظر الآن اعتماد القائد."
-            confirm="هل المحضر كامل؟ بعد إقفاله يقرؤه القائد ليعتمده."
+            success="أُقفل المحضر."
+            confirm="هل المحضر كامل؟ بعد إقفاله لا يتغيّر فيه شيء."
           />
         </>
       )}

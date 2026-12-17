@@ -118,7 +118,7 @@ export function RecordForm({ place, value, today, next, first }: { place: string
       if (refused) showError(`سُجّل المحضر برقم ${number}، ولم يُرفع ملفّه. ${refused} أضِف الملفّ من هذه الصفحة.`);
       else if (close) {
         const closed = await closeMinutesAction(place, id).catch(() => ({ ok: false, error: NETWORK }) as const);
-        if (closed.ok) showSuccess(`سُجّل المحضر برقم ${number} وأُقفل. ينتظر الآن اعتماد القائد.`);
+        if (closed.ok) showSuccess(`سُجّل المحضر برقم ${number} وأُقفل.`);
         else showError(`سُجّل المحضر برقم ${number} ولم يُقفل. ${closed.error}`);
       } else showSuccess(`سُجّل المحضر برقم ${number}.`);
       router.push(`/admin/meetings/${place}/${id}`);
@@ -143,7 +143,7 @@ export function RecordForm({ place, value, today, next, first }: { place: string
           <label className="flex items-start gap-2 text-sm leading-6 text-brand-ink">
             <input type="checkbox" name="close" className="mt-1.5 h-4 w-4 accent-brand-purple" />
             <span>
-              المحضر كامل في الملفّ: أقفِله الآن ليعتمده القائد.
+              المحضر كامل في الملفّ: أقفِله الآن، فلا يتغيّر فيه شيء بعدها.
               <span className="block text-xs text-brand-ink/60">اتركها فارغة إن أردت أن تضيف الحضور أو التكليفات أوّلًا.</span>
             </span>
           </label>

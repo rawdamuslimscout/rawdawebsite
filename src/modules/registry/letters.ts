@@ -15,7 +15,8 @@ import { MAX_FIRST_NUMBER, registerPlaceKey } from "./register-rules";
  *
  * Who may do what: `letters.read` opens the register of exactly the level it
  * is granted at (the leader's and the offices' own), `letters.oversee` that
- * one and every level below it (the troop leader, the troop's secretary), and
+ * one and every level below it (the troop's leader and secretary; a unit's, for
+ * its groups), and
  * `letters.manage` keeps the register of exactly its level. So the troop's
  * treasurer reads the troop's letters and no unit's, and nobody writes in
  * another level's register.

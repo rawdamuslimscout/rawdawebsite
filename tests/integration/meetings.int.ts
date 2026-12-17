@@ -6,7 +6,6 @@ import { beirutToday } from "@/lib/beirut-day";
 import {
   addMeetingItems,
   appoint,
-  approveMinutes,
   archiveGroup,
   cancelLetter,
   cancelMeeting,
@@ -33,7 +32,6 @@ import {
   planMeeting,
   recordMinutes,
   removeMeetingItem,
-  reopenMinutes,
   saveMeetingAttendance,
   saveMeetingLetters,
   startLetterFile,
@@ -114,7 +112,7 @@ async function upload(actor: Actor, meetingId: string, bytes = pdf(), { fileName
   return { ...(await finishMeetingFile(actor, { meetingId, uploadId: started.uploadId })), uploadId: started.uploadId, incomingKey };
 }
 const draft = (actor = secA, place = A, more: Record<string, unknown> = {}) => recordMinutes(actor, { place, date: DATE, ...more });
-/** Minutes closed, with one decision and one task. */
+/** Minutes closed, and so final (D120), with one decision and one task. */
 async function closed(actor = secA, place = A, more: Record<string, unknown> = {}) {
   const m = await draft(actor, place, more);
   await addMeetingItems(actor, { meetingId: m.id, kind: "DECISION", items: [{ text: "إقامة المخيم في عكّار" }] });
@@ -122,8 +120,12 @@ async function closed(actor = secA, place = A, more: Record<string, unknown> = {
   await closeMinutes(actor, { meetingId: m.id });
   return m;
 }
-const closedAt = async (id: string) => (await row(id)).closedAt!.toISOString();
-const approved = async (actor: Actor, id: string) => approveMinutes(actor, { meetingId: id, closedAt: await closedAt(id) });
+/**
+ * Minutes left as 12b2 closed them, waiting for an approval that is no more
+ * (D120): only those closed before D120 can be found so, as the database's
+ * own rules still allow.
+ */
+const closedBefore = (id: string, by = secA) => prisma.$executeRawUnsafe(`UPDATE "Meeting" SET "state" = 'CLOSED', "closedById" = $2 WHERE "id" = $1`, id, by.userId);
 
 /** A member of a unit (and group), holding an office there if named. */
 async function person(name: string, at: { unitId: string; groupId?: string; office?: string; from?: string }) {
@@ -240,27 +242,53 @@ test("a body's secretary writes its minutes, and nobody in another's", async () 
   // Refused to its other readers, its leader among them; unknown to anyone else.
   for (const actor of [leaderA, troopLeader, troopSec, keeperA, unitCouncil]) for (const change of changes(actor)) await rejectsWith(change(), "FORBIDDEN");
   for (const actor of [secB, troopTreasurer, troopCouncil, groupSec]) for (const change of changes(actor)) await rejectsWith(change(), "MEETING_NOT_FOUND");
+  // A group's, the same for its unit's leader and secretary, who read them (D120).
+  const g = await draft(groupSec, G);
+  for (const actor of [leaderA, secA]) {
+    await rejectsWith(addMeetingItems(actor, { meetingId: g.id, kind: "TOPIC", items: [{ text: "x" }] }), "FORBIDDEN");
+    await rejectsWith(closeMinutes(actor, { meetingId: g.id }), "FORBIDDEN");
+  }
 });
 
-test("the body's own leader approves, or sends back: not the secretary, nor a leader above", async () => {
-  const m = await closed();
-  const at = await closedAt(m.id);
-  for (const actor of [secA, troopLeader, deputy, troopSec, keeperA, unitCouncil]) await rejectsWith(approveMinutes(actor, { meetingId: m.id, closedAt: at }), "FORBIDDEN");
-  for (const actor of [leaderB, groupLeader, troopTreasurer]) await rejectsWith(approveMinutes(actor, { meetingId: m.id, closedAt: at }), "MEETING_NOT_FOUND");
-  for (const actor of [troopLeader, keeperA]) await rejectsWith(reopenMinutes(actor, { meetingId: m.id, note: "x" }), "FORBIDDEN");
-  await approveMinutes(leaderA, { meetingId: m.id, closedAt: at });
+test("the secretary's closing is final: nobody approves the minutes after, nor sends them back (D120)", async () => {
+  for (const [actor, place] of [[secA, A], [troopSec, "troop"], [groupSec, G]] as const) {
+    const m = await closed(actor, place);
+    const now = await row(m.id);
+    // In the database: closed, then at once in the final state, both in the secretary's name.
+    assert.deepEqual([now.state, now.closedById, now.approvedById], ["APPROVED", actor.userId, actor.userId]);
+    assert.ok(now.closedAt && now.approvedAt && now.approvedAt >= now.closedAt);
+    assert.deepEqual((await audits(m.id)).slice(-1).map((e) => e.action), ["meeting.close"]);
+    await rejectsWith(closeMinutes(actor, { meetingId: m.id }), "MEETING_APPROVED");
+    const page = await getMeeting(actor, place, m.id);
+    assert.deepEqual([page.meeting.state, page.can.close, page.can.edit, page.can.write, page.can.addFiles, page.can.followUp], ["APPROVED", false, false, false, true, true]);
+  }
+  // Its leader, and those above, read: they don't close, nor reopen.
+  const m = await draft();
+  await addMeetingItems(secA, { meetingId: m.id, kind: "DECISION", items: [{ text: "مقرّر" }] });
+  for (const actor of [leaderA, troopLeader, deputy, troopSec, keeperA, unitCouncil]) await rejectsWith(closeMinutes(actor, { meetingId: m.id }), "FORBIDDEN");
+  for (const actor of [leaderB, groupLeader, troopTreasurer]) await rejectsWith(closeMinutes(actor, { meetingId: m.id }), "MEETING_NOT_FOUND");
+  // The home page asks the secretary for what is late, and a leader for nothing.
+  for (const actor of [leaderA, troopLeader, groupLeader, keeperA]) assert.equal(await countMeetings(actor), null);
+  assert.ok(await countMeetings(secA));
+});
+
+test("minutes left closed before D120 are closed again by their secretary, and are then final", async () => {
+  const m = await draft();
+  await addMeetingItems(secA, { meetingId: m.id, kind: "DECISION", items: [{ text: "مقرّر" }] });
+  await closedBefore(m.id);
+  const { closedAt } = await row(m.id);
+  const page = await getMeeting(secA, A, m.id);
+  assert.deepEqual([page.meeting.state, page.shown, page.can.close, page.can.write, page.can.edit], ["CLOSED", true, true, false, false]);
+  assert.equal((await getMeeting(leaderA, A, m.id)).can.close, false);
+  await rejectsWith(addMeetingItems(secA, { meetingId: m.id, kind: "TOPIC", items: [{ text: "x" }] }), "MEETING_CLOSED");
+  await rejectsWith(closeMinutes(leaderA, { meetingId: m.id }), "FORBIDDEN");
+  const other = (await userWith("me-u3", { role: "unit_secretary", unitId: org.scoutsA.id })).actor;
+  await closeMinutes(other, { meetingId: m.id });
   const now = await row(m.id);
-  assert.deepEqual([now.state, now.approvedById, now.closedById, now.closedAt!.toISOString()], ["APPROVED", leaderA.userId, secA.userId, at]);
-  // The troop's and a patrol's, the same way.
-  const troop = await closed(troopSec, "troop");
-  await rejectsWith(approved(deputy, troop.id), "FORBIDDEN");
-  await approved(troopLeader, troop.id);
-  const patrol = await closed(groupSec, G);
-  await rejectsWith(approved(leaderA, patrol.id), "MEETING_NOT_FOUND");
-  await approved(groupLeader, patrol.id);
+  assert.deepEqual([now.state, now.closedById, now.closedAt, now.approvedById], ["APPROVED", secA.userId, closedAt, other.userId]);
 });
 
-test("the minutes of a body are read by those who sit in it, and every body's by the troop leader, the deputy and the troop's secretary", async () => {
+test("the minutes of a body are read by those who sit in it, a unit's leader and secretary read its groups' too, and the troop leader, the deputy and the troop's secretary every body's", async () => {
   const reads = async (actor: Actor) => {
     const open: string[] = [];
     for (const place of ["troop", A, B, G]) {
@@ -275,7 +303,8 @@ test("the minutes of a body are read by those who sit in it, and every body's by
   };
   for (const actor of [admin, troopLeader, deputy, troopSec]) assert.deepEqual(await reads(actor), ["troop", A, B, G]);
   for (const actor of [troopTreasurer, troopCouncil]) assert.deepEqual(await reads(actor), ["troop"]);
-  for (const actor of [leaderA, secA, keeperA, unitCouncil]) assert.deepEqual(await reads(actor), [A]);
+  for (const actor of [leaderA, secA]) assert.deepEqual(await reads(actor), [A, G]);
+  for (const actor of [keeperA, unitCouncil]) assert.deepEqual(await reads(actor), [A]);
   assert.deepEqual(await reads(secB), [B]);
   for (const actor of [groupLeader, groupSec]) assert.deepEqual(await reads(actor), [G]);
 
@@ -283,7 +312,7 @@ test("the minutes of a body are read by those who sit in it, and every body's by
   assert.equal(all[0].key, "troop");
   assert.deepEqual(all.filter((p) => p.keeps).map((p) => p.key), ["troop"]);
   assert.ok(!all.some((p) => p.key === `group-${gC}`), "a six has no offices, and no minutes");
-  assert.deepEqual((await getMeetingsScreen(leaderA)).places.map((p) => [p.key, p.keeps, p.approves]), [[A, false, true]]);
+  assert.deepEqual((await getMeetingsScreen(leaderA)).places.map((p) => [p.key, p.keeps]), [[A, false], [G, false]]);
   for (const [actor, sees] of [[secA, true], [troopCouncil, true], [unitCouncil, true], [groupLeader, true], [cubsGroupLeader, false]] as const) {
     assert.equal((await getWorkspace(actor)).sections.meetings, sees);
   }
@@ -302,13 +331,13 @@ test("the minutes of a body are read by those who sit in it, and every body's by
   await rejectsWith(draft((await userWith("me-cs", { role: "group_secretary", groupId: gC })).actor, `group-${gC}`), "MEETING_BODY_CLOSED");
 });
 
-test("what is being written is shown to the secretary and the leader only, until it is closed", async () => {
+test("what is being written is shown to the secretary alone, until it is closed: not to the leader either (D120)", async () => {
   const m = await draft(secA, A, { chair: "القائد السرّي", location: "المقرّ" });
   await updateMeeting(secA, { meetingId: m.id, guests: "ضيف سرّي", previousRead: true, previousRemarks: "ملاحظة سرّية" });
   await addMeetingItems(secA, { meetingId: m.id, kind: "DECISION", items: [{ text: "مقرّر سرّي" }] });
   const { fileId } = await upload(secA, m.id, pdf(), { fileName: "سرّي.pdf" });
 
-  for (const actor of [keeperA, unitCouncil, troopLeader, troopSec]) {
+  for (const actor of [leaderA, keeperA, unitCouncil, troopLeader, troopSec]) {
     const page = await getMeeting(actor, A, m.id);
     assert.equal(page.shown, false);
     assert.doesNotMatch(JSON.stringify(page), /سرّي/);
@@ -320,17 +349,19 @@ test("what is being written is shown to the secretary and the leader only, until
     assert.ok(!(await getMeetingRegister(actor, { place: A, year: "2026", q: "سرّي" })).meetings.some((x) => x.id === m.id));
     assert.ok((await getMeetingRegister(actor, { place: A, year: "2026", q: "المقرّ" })).meetings.some((x) => x.id === m.id));
   }
-  for (const actor of [secA, leaderA]) {
+  for (const actor of [secA]) {
     const page = await getMeeting(actor, A, m.id);
     assert.deepEqual([page.shown, page.items.length, page.files.length, page.meeting.chair], [true, 1, 1, "القائد السرّي"]);
     assert.ok((await getMeetingRegister(actor, { place: A, year: "2026", q: "سرّي" })).meetings.some((x) => x.id === m.id));
     assert.ok(await openMeetingFile(actor, { fileId }));
   }
   await closeMinutes(secA, { meetingId: m.id });
-  const read = await getMeeting(unitCouncil, A, m.id);
-  assert.deepEqual([read.shown, read.items[0].text, read.meeting.previousRemarks], [true, "مقرّر سرّي", "ملاحظة سرّية"]);
-  assert.ok(await openMeetingFile(unitCouncil, { fileId }));
-  assert.ok(Object.values(read.can).every((v) => v === false), "a council's member reads, and no more");
+  for (const actor of [unitCouncil, leaderA]) {
+    const read = await getMeeting(actor, A, m.id);
+    assert.deepEqual([read.shown, read.items[0].text, read.meeting.previousRemarks], [true, "مقرّر سرّي", "ملاحظة سرّية"]);
+    assert.ok(await openMeetingFile(actor, { fileId }));
+    assert.ok(Object.values(read.can).every((v) => v === false), "a council's member, or its leader, reads, and no more");
+  }
 });
 
 // ======================================================= before the meeting
@@ -441,10 +472,44 @@ test("who was there: the holders of the body's offices on that day, the council'
   await save([{ memberId: member, presence: "EXCUSED" }]);
   assert.doesNotMatch(JSON.stringify(await audits(m.id)), /قائد ب|مجلس ب/);
 
-  // A patrol has no council: its members.
-  const scoutG = await person("كشّاف النمر", { unitId: org.scoutsA.id, groupId: gA });
+  // A group is its own council (D120): its leader, its offices, then all its other members.
+  const at = { unitId: org.scoutsA.id, groupId: gA };
+  const gScout = await person("أحمد النمر", at);
+  const gSec = await person("أمين سرّ النمر", { ...at, office: "group_secretary" });
+  const gLead = await person("عريف النمر", { ...at, office: "group_leader" });
   const g = await draft(groupSec, G);
-  assert.ok((await getMeeting(groupSec, G, g.id)).body.some((b) => b.memberId === scoutG && b.office === ""));
+  const page = await getMeeting(groupSec, G, g.id);
+  assert.deepEqual(page.body.map((b) => b.memberId).filter((x) => [gLead, gSec, gScout].includes(x)), [gLead, gSec, gScout]);
+  assert.equal(page.body[0].memberId, gLead);
+  assert.equal(page.body.find((b) => b.memberId === gScout)!.office, "");
+  assert.match(page.place.title, /^طليعة /);
+});
+
+test("«مجلس الصخرة», the council of a cubs' unit: its leaders from بالو up, all its offices, and whoever was named to it; not كا (D120)", async () => {
+  const unitId = org.brownies.id;
+  const place = `unit-${unitId}`;
+  const sec = (await userWith("me-br", { role: "unit_secretary", unitId })).actor;
+  await person("كا الباقة", { unitId, office: "senior_patrol_leader" });
+  const secretary = await person("أمينة السرّ الباقة", { unitId, office: "unit_secretary" });
+  const treasurer = await person("أمينة الصندوق الباقة", { unitId, office: "unit_treasurer" });
+  const baloo = await person("بالو الباقة", { unitId, office: "assistant_moaawen" });
+  const bagheera = await person("باغيرا الباقة", { unitId, office: "assistant_mosaed" });
+  const akela = await person("أكيلا الباقة", { unitId, office: "unit_leader" });
+  const named = await person("مدعوّة دائمة", { unitId, office: "unit_council_member" });
+  await person("زهرة", { unitId });
+  // A leader who also keeps an office is listed once, as a leader, with the office after.
+  const quartermaster = await prisma.position.findUniqueOrThrow({ where: { key: "unit_quartermaster" } });
+  await appoint(admin, { memberId: baloo, positionId: quartermaster.id, startDate: "2025-10-01" });
+  const m = await draft(sec, place);
+  const page = await getMeeting(sec, place, m.id);
+  assert.deepEqual(page.body.map((b) => b.memberId), [akela, bagheera, baloo, secretary, treasurer, named]);
+  assert.deepEqual(page.body.map((b) => b.office.split("، ")[0]), ["أكيلا", "باغيرا", "بالو", "أمين سرّ القطيع", "أمين صندوق القطيع", "عضو مجلس الصخرة"]);
+  assert.equal(page.body[2].office, "بالو، أمين تجهيزات القطيع");
+  assert.ok(!page.body.some((b) => b.name === "كا الباقة" || b.name === "زهرة"));
+  assert.match(page.place.title, /^مجلس الصخرة \(/);
+  assert.match(page.place.members, /من بالو فما فوق، والأمناء/);
+  assert.equal((await getMeetingForm(sec, { place })).defaults.chair, "أكيلا الباقة");
+  assert.ok((await getMeetingsScreen(sec)).places[0].title.startsWith("مجلس الصخرة"));
 });
 
 test("the letters read: received by the same level, by that day, and read once", async () => {
@@ -508,12 +573,12 @@ test("the lines: each kind keeps what it has, in order, and changes while the mi
   assert.doesNotMatch(JSON.stringify(log), /نصّ|سامر|كريم/);
 
   await closeMinutes(secA, { meetingId: m.id });
-  await rejectsWith(updateMeetingItem(secA, { itemId: decision.id, text: "غيره" }), "MEETING_CLOSED");
-  await rejectsWith(removeMeetingItem(secA, { itemId: decision.id }), "MEETING_CLOSED");
-  await rejectsWith(addMeetingItems(secA, { meetingId: m.id, kind: "TOPIC", items: [{ text: "x" }] }), "MEETING_CLOSED");
+  await rejectsWith(updateMeetingItem(secA, { itemId: decision.id, text: "غيره" }), "MEETING_APPROVED");
+  await rejectsWith(removeMeetingItem(secA, { itemId: decision.id }), "MEETING_APPROVED");
+  await rejectsWith(addMeetingItems(secA, { meetingId: m.id, kind: "TOPIC", items: [{ text: "x" }] }), "MEETING_APPROVED");
 });
 
-// ======================================================== the two signatures
+// ========================================================== the signature
 
 test("minutes are closed with something in them: a file alone is enough, or a line", async () => {
   const m = await draft();
@@ -523,44 +588,12 @@ test("minutes are closed with something in them: a file alone is enough, or a li
   await rejectsWith(closeMinutes(secA, { meetingId: m.id }), "MEETING_EMPTY");
   await upload(secA, m.id);
   await closeMinutes(secA, { meetingId: m.id });
-  await approved(leaderA, m.id);
+  assert.equal((await row(m.id)).state, "APPROVED");
   assert.deepEqual(JSON.parse((await audits(m.id)).find((e) => e.action === "meeting.close")!.meta), { number: `${m.number}/2026`, items: 0, files: 1 });
 });
 
-test("closed minutes go back: the secretary's own doing, or the leader's, who says why", async () => {
-  const before = (await countMeetings(leaderA))!;
+test("closed minutes are frozen; a cancelled one stays with its number and the reason", async () => {
   const m = await closed();
-  assert.equal((await countMeetings(leaderA))!.toApprove, before.toApprove + 1);
-  assert.equal((await countMeetings(secA))!.toApprove, 0);
-  assert.equal(await countMeetings(keeperA), null, "a reader is asked for nothing");
-  await rejectsWith(reopenMinutes(leaderA, { meetingId: m.id }), "NOTE_REQUIRED");
-  await reopenMinutes(leaderA, { meetingId: m.id, note: "ينقص اسم الحاضرين" });
-  const back = (await getMeeting(secA, A, m.id)).meeting;
-  assert.deepEqual([back.state, back.returned?.by, back.returned?.note, back.closedAt], ["DRAFT", "me-ul", "ينقص اسم الحاضرين", null]);
-  assert.equal((await getMeeting(keeperA, A, m.id)).meeting.returned, null, "between the two of them");
-  assert.equal((await countMeetings(secA))!.returned, 1);
-  assert.equal((await countMeetings(leaderA))!.toApprove, before.toApprove);
-
-  await closeMinutes(secA, { meetingId: m.id });
-  assert.deepEqual([(await countMeetings(secA))!.returned, (await row(m.id)).returnNote], [0, ""]);
-  // The leader was reading what the secretary then reopened and changed.
-  const seen = await closedAt(m.id);
-  await reopenMinutes(secA, { meetingId: m.id });
-  assert.equal((await row(m.id)).returnedAt, null);
-  await addMeetingItems(secA, { meetingId: m.id, kind: "DECISION", items: [{ text: "أُضيف بعد الإقفال" }] });
-  await rejectsWith(approveMinutes(leaderA, { meetingId: m.id, closedAt: seen }), "MEETING_STILL_OPEN");
-  await closeMinutes(secA, { meetingId: m.id });
-  await rejectsWith(approveMinutes(leaderA, { meetingId: m.id, closedAt: seen }), "MEETING_CHANGED");
-  await approved(leaderA, m.id);
-  const log = await audits(m.id);
-  assert.deepEqual(log.slice(3).map((e) => e.action), ["meeting.close", "meeting.return", "meeting.close", "meeting.reopen", "meeting.item.add", "meeting.close", "meeting.approve"]);
-  assert.doesNotMatch(JSON.stringify(log), /الحاضرين/);
-});
-
-test("approved minutes are frozen; a cancelled one stays with its number and the reason", async () => {
-  const m = await closed();
-  await rejectsWith(cancelMeeting(secA, { meetingId: m.id, reason: "x" }), "MEETING_CLOSED");
-  await approved(leaderA, m.id);
   const [line] = await lines(m.id);
   for (const change of [
     () => updateMeeting(secA, { meetingId: m.id, location: "x" }),
@@ -569,8 +602,6 @@ test("approved minutes are frozen; a cancelled one stays with its number and the
     () => addMeetingItems(secA, { meetingId: m.id, kind: "TOPIC", items: [{ text: "x" }] }),
     () => updateMeetingItem(secA, { itemId: line.id, text: "x" }),
     () => removeMeetingItem(secA, { itemId: line.id }),
-    () => reopenMinutes(secA, { meetingId: m.id }),
-    () => reopenMinutes(leaderA, { meetingId: m.id, note: "x" }),
     () => cancelMeeting(secA, { meetingId: m.id, reason: "x" }),
     () => closeMinutes(secA, { meetingId: m.id }),
   ]) {
@@ -600,7 +631,7 @@ test("tasks and decisions are followed up once the minutes are closed, till they
   await add("DECISION", { text: "لا يُتابَع", followUp: false });
   const [late, , followed, plain] = await lines(m.id);
   const list = async (actor = secA, done = false) => (await getFollowUp(actor, { place: A, done })).items.filter((i) => i.meeting.id === m.id).map((i) => [i.text, i.state]);
-  const count = async () => (await countMeetings(leaderA))!.late;
+  const count = async () => (await countMeetings(secA))!.late;
   const start = await count();
   assert.deepEqual(await list(), [], "not before they are closed");
   await rejectsWith(markItemDone(secA, { itemId: late.id, doneOn: shifted(0) }), "MEETING_STILL_OPEN");
@@ -613,7 +644,6 @@ test("tasks and decisions are followed up once the minutes are closed, till they
   for (const bad of ["2026-03-01", shifted(1)]) await rejectsWith(markItemDone(secA, { itemId: late.id, doneOn: bad }), "MEETING_DONE_DATE");
   await rejectsWith(markItemDone(secA, { itemId: plain.id, doneOn: shifted(0) }), "INVALID_INPUT");
   await markItemDone(secA, { itemId: late.id, doneOn: shifted(0), doneNote: "حُجزت" });
-  await approved(leaderA, m.id);
   await markItemDone(secA, { itemId: followed.id, doneOn: DATE });
   assert.equal(await count(), start);
   assert.deepEqual(await list(), [["اليوم", "OPEN"]]);
@@ -626,11 +656,14 @@ test("tasks and decisions are followed up once the minutes are closed, till they
   assert.doesNotMatch(JSON.stringify(await audits(m.id)), /حُجزت|متأخّر/);
 });
 
-test("what was followed up stays when the minutes are reopened", async () => {
-  const m = await closed();
+test("what was followed up stays in minutes reopened before D120", async () => {
+  const m = await draft();
+  await addMeetingItems(secA, { meetingId: m.id, kind: "DECISION", items: [{ text: "إقامة المخيم في عكّار" }] });
+  await closedBefore(m.id);
   const [decision] = await lines(m.id);
   await markItemDone(secA, { itemId: decision.id, doneOn: shifted(0) });
-  await reopenMinutes(secA, { meetingId: m.id });
+  // As 12b2 reopened them; nothing reopens them since D120.
+  await prisma.$executeRawUnsafe(`UPDATE "Meeting" SET "state" = 'DRAFT' WHERE "id" = $1`, m.id);
   await rejectsWith(removeMeetingItem(secA, { itemId: decision.id }), "MEETING_ITEM_FOLLOWED");
   await rejectsWith(updateMeetingItem(secA, { itemId: decision.id, text: decision.text, followUp: false }), "MEETING_ITEM_FOLLOWED");
   await updateMeetingItem(secA, { itemId: decision.id, text: "إقامة المخيم في الأرز" });
@@ -650,7 +683,8 @@ test("a planned activity is created once, at the meeting's own level", async () 
   assert.ok(page.can.createActivity && page.activityTypes.some((t) => t.id === typeId));
   assert.equal((await getMeeting(groupLeader, G, m.id)).can.createActivity, false);
   await rejectsWith(create(groupLeader), "FORBIDDEN");
-  await rejectsWith(create(secA), "MEETING_NOT_FOUND");
+  await rejectsWith(create(secA), "FORBIDDEN");
+  await rejectsWith(create(secB), "MEETING_NOT_FOUND");
   await rejectsWith(create(groupSec, task.id), "INVALID_INPUT");
   const results = await Promise.allSettled([create(), create()]);
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
@@ -659,8 +693,7 @@ test("a planned activity is created once, at the meeting's own level", async () 
   assert.deepEqual(made.map((a) => [a.level, a.unitId, day(a.startDate)]), [["GROUP", org.scoutsA.id, "2026-05-01"]], "and no second one left behind");
   const after = await getMeeting(groupLeader, G, m.id);
   assert.deepEqual([after.items[0].activity?.id, after.can.createActivity], [made[0].id, false]);
-  await reopenMinutes(groupSec, { meetingId: m.id });
-  await rejectsWith(removeMeetingItem(groupSec, { itemId: trip.id }), "MEETING_ITEM_FOLLOWED");
+  await rejectsWith(removeMeetingItem(groupSec, { itemId: trip.id }), "MEETING_APPROVED");
 });
 
 // =================================================================== files
@@ -693,8 +726,7 @@ test("the minutes as a file: private, checked, opened by whoever reads them, eve
   await rejectsWith(openLetterFile(secA, { fileId: file.id }), "REGISTER_FILE_NOT_FOUND");
 
   await closeMinutes(secA, { meetingId: m.id });
-  await rejectsWith(upload(secA, m.id), "MEETING_CLOSED");
-  await rejectsWith(withdrawMeetingFile(secA, { fileId: file.id, reason: "x" }), "MEETING_CLOSED");
+  await rejectsWith(withdrawMeetingFile(secA, { fileId: file.id, reason: "x" }), "MEETING_APPROVED");
   for (const actor of [secA, leaderA, keeperA, unitCouncil, troopLeader, troopSec]) assert.match(await openMeetingFile(actor, { fileId: file.id }), /inline=false/);
   for (const actor of [secB, troopTreasurer, troopCouncil, groupSec]) await rejectsWith(openMeetingFile(actor, { fileId: file.id, inline: true }), "REGISTER_FILE_NOT_FOUND");
   const log = (await audits(m.id)).filter((e) => e.action.startsWith("meeting.file."));
@@ -702,14 +734,13 @@ test("the minutes as a file: private, checked, opened by whoever reads them, eve
   assert.doesNotMatch(JSON.stringify(log), /سرّي|\.pdf/);
 });
 
-test("after the approval the signed copy is added, and what was approved stays", async () => {
+test("once closed, the signed copy is added, and what was closed stays", async () => {
   const m = await draft();
   const first = await upload(secA, m.id);
   await closeMinutes(secA, { meetingId: m.id });
-  await approved(leaderA, m.id);
   await rejectsWith(withdrawMeetingFile(secA, { fileId: first.fileId, reason: "x" }), "MEETING_APPROVED");
   const signed = await upload(secA, m.id);
-  const files = async (actor: Actor) => (await getMeeting(actor, A, m.id)).files.map((f) => [f.id, f.afterApproval, !!f.withdrawnAt]);
+  const files = async (actor: Actor) => (await getMeeting(actor, A, m.id)).files.map((f) => [f.id, f.afterClosing, !!f.withdrawnAt]);
   assert.deepEqual(await files(unitCouncil), [[first.fileId, false, false], [signed.fileId, true, false]]);
   await rejectsWith(withdrawMeetingFile(leaderA, { fileId: signed.fileId, reason: "x" }), "FORBIDDEN");
   await rejectsWith(withdrawMeetingFile(secB, { fileId: signed.fileId, reason: "x" }), "REGISTER_FILE_NOT_FOUND");
@@ -748,7 +779,7 @@ test("a body's page: the year's minutes, what is planned, and a search; a patrol
   const page = await getMeetingRegister(sec, { place, year: "1999" });
   assert.deepEqual([page.year, page.alone, page.keeps, page.planned.length, page.toDo], [today.getUTCFullYear(), true, true, 1, 1]);
   const overview = (await getMeetingsScreen(sec)).places[0];
-  assert.deepEqual([overview.toApprove, overview.toDo, overview.late, day(overview.next)], [1, 1, 0, shifted(2)]);
+  assert.deepEqual([overview.toDo, overview.late, day(overview.next)], [1, 0, shifted(2)]);
 
   await archiveGroup(admin, { groupId: g.id });
   await rejectsWith(recordMinutes(sec, { place, date: DATE }), "MEETING_BODY_CLOSED");
@@ -826,11 +857,11 @@ test("the database holds to the meetings' rules, whatever the code does", async 
   const letter = await createLetter(secB, { place: B, direction: "INCOMING", date: DATE, subject: "x", party: "y" });
   await sqlRejects(insert("MeetingLetter", { meetingId: `'${m.id}'`, letterId: `'${letter.id}'` }), /RF_MEETING_LETTER/);
 
-  await closeMinutes(secA, { meetingId: m.id });
+  await closedBefore(m.id);
   const member = await person("عضو للقاعدة", { unitId: org.scoutsA.id });
   const attendance = insert("MeetingAttendance", { id: `'${randomUUID()}'`, meetingId: `'${m.id}'`, memberId: `'${member}'`, name: `'x'`, presence: `'PRESENT'` });
   for (const [state, pattern] of [["closed", /RF_MEETING_CLOSED/], ["approved", /RF_MEETING_APPROVED/]] as const) {
-    if (state === "approved") await approved(leaderA, m.id);
+    if (state === "approved") await closeMinutes(secA, { meetingId: m.id });
     await sqlRejects(insertItem(m.id), pattern);
     await sqlRejects(attendance, pattern);
     await sqlRejects(`UPDATE "MeetingItem" SET "text" = 'x' WHERE id = $1`, pattern, item.id);
@@ -877,9 +908,9 @@ test("a register's file belongs to one letter or one meeting, under its own addr
   await sqlRejects(`UPDATE "RegisterFile" SET "meetingId" = NULL, "letterId" = $2 WHERE id = $1`, /RF_REGISTER_FILE_FIXED/, fileId, letter.id);
   await sqlRejects(`UPDATE "RegisterUpload" SET "meetingId" = NULL, "letterId" = $2 WHERE id = $1`, /RF_UPLOAD_FIXED/, uploadId, letter.id);
   await sqlRejects(`DELETE FROM "RegisterFile" WHERE id = $1`, /RF_HISTORY_DELETE_FORBIDDEN/, fileId);
-  await closeMinutes(secA, { meetingId: m.id });
+  await closedBefore(m.id);
   await sqlRejects(file({ meetingId: `'${m.id}'` }), /RF_MEETING_CLOSED/);
-  await approved(leaderA, m.id);
+  await closeMinutes(secA, { meetingId: m.id });
   await sqlRejects(`UPDATE "RegisterFile" SET "withdrawnAt" = now(), "withdrawnById" = 'x', "withdrawReason" = 'x' WHERE id = $1`, /RF_MEETING_APPROVED/, fileId);
 });
 

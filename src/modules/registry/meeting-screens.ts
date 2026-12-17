@@ -8,14 +8,14 @@ import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
 import { letterNumber } from "./letter-rules";
 import { readsLetters } from "./letters";
-import { addDays, bodyTitle, followUpState, hijriDate, invitationText, minutesNumber } from "./meeting-rules";
-import { approvesMeetings, bodyLeader, keepsMeetings, meetingBody, readsMeetings, seesContent } from "./meetings";
+import { addDays, bodyMembersLabel, bodyTitle, followUpState, hijriDate, invitationText, minutesNumber } from "./meeting-rules";
+import { bodyLeader, keepsMeetings, meetingBody, readsMeetings, seesContent } from "./meetings";
 import { loadRegisterPlace, ownPlaces, placeColumns, readablePlaces, type PlaceIds } from "./register-places";
 import { registerPlaceKey } from "./register-rules";
 
 /** What the pages of the councils' minutes read (increment 12b2). Who may: meetings.ts. */
 
-const MEETING_PERMISSIONS = ["meetings.read", "meetings.oversee", "meetings.manage", "meetings.approve"] as const;
+const MEETING_PERMISSIONS = ["meetings.read", "meetings.oversee", "meetings.manage"] as const;
 
 /** The bodies whose minutes the reader reads. One that takes no new ones (an archived group's) only if it has some. */
 const readableBodies = (db: Tx, grants: Grants) =>
@@ -37,22 +37,15 @@ const open = { followUp: true, doneOn: null } as const satisfies Prisma.MeetingI
 const late = (today: Date) => ({ ...open, dueDate: { lt: today } }) satisfies Prisma.MeetingItemWhereInput;
 
 /**
- * For the home page: the minutes waiting for the reader's approval, those
- * sent back to them, and the tasks late in the bodies they write for or lead.
- * Null for anyone who does neither.
+ * For the home page: the tasks and decisions late in the bodies the reader
+ * writes the minutes for, theirs to follow up. Null for anyone who writes none.
  */
-export async function countMeetings(actor: Actor): Promise<{ toApprove: number; returned: number; late: number } | null> {
+export async function countMeetings(actor: Actor): Promise<{ late: number } | null> {
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
     const kept = await ownPlaces(db, grants, (p) => keepsMeetings(grants, p));
-    const led = await ownPlaces(db, grants, (p) => approvesMeetings(grants, p));
-    if (!kept.length && !led.length) return null;
-    const [toApprove, returned, lateItems] = await Promise.all([
-      led.length ? db.meeting.count({ where: { state: "CLOSED", OR: led.map(placeColumns) } }) : 0,
-      kept.length ? db.meeting.count({ where: { state: "DRAFT", cancelledAt: null, returnedAt: { not: null }, OR: kept.map(placeColumns) } }) : 0,
-      db.meetingItem.count({ where: { ...late(beirutToday()), meeting: { state: FOLLOWED, OR: [...kept, ...led].map(placeColumns) } } }),
-    ]);
-    return { toApprove, returned, late: lateItems };
+    if (!kept.length) return null;
+    return { late: await db.meetingItem.count({ where: { ...late(beirutToday()), meeting: { state: FOLLOWED, OR: kept.map(placeColumns) } } }) };
   });
 }
 
@@ -66,10 +59,9 @@ export async function getMeetingsScreen(actor: Actor) {
     const year = today.getUTCFullYear();
     const here = { OR: places.map(placeColumns) };
     const by = ["level", "unitId", "groupId"] as const;
-    const [written, planned, waiting, items] = await Promise.all([
+    const [written, planned, items] = await Promise.all([
       db.meeting.groupBy({ by: [...by], where: { ...here, year, cancelledAt: null, state: { not: "PLANNED" } }, _count: { _all: true } }),
       db.meeting.groupBy({ by: [...by], where: { ...here, cancelledAt: null, state: "PLANNED", date: { gte: today } }, _min: { date: true } }),
-      db.meeting.groupBy({ by: [...by], where: { ...here, state: "CLOSED" }, _count: { _all: true } }),
       db.meetingItem.findMany({
         where: { ...open, meeting: { ...here, state: FOLLOWED } },
         select: { dueDate: true, doneOn: true, meeting: { select: { unitId: true, groupId: true } } },
@@ -86,10 +78,8 @@ export async function getMeetingsScreen(actor: Actor) {
           title: bodyTitle(p),
           open: p.open,
           keeps: keepsMeetings(grants, p),
-          approves: approvesMeetings(grants, p),
           minutes: at(written, p.key)?._count._all ?? 0,
           next: at(planned, p.key)?._min.date ?? null,
-          toApprove: at(waiting, p.key)?._count._all ?? 0,
           toDo: own.length,
           late: own.filter((i) => followUpState(i, today) === "LATE").length,
         };
@@ -128,7 +118,6 @@ export async function getMeetingRegister(actor: Actor, input: { place: string; y
     if (!readsMeetings(grants, place)) fail("FORBIDDEN");
     const here = placeColumns(place);
     const keeps = keepsMeetings(grants, place);
-    const approves = approvesMeetings(grants, place);
     const today = beirutToday();
     const thisYear = today.getUTCFullYear();
     const years = [
@@ -140,7 +129,7 @@ export async function getMeetingRegister(actor: Actor, input: { place: string; y
     const year = wanted.year && years.includes(wanted.year) ? wanted.year : thisYear;
     const [rows, planned, toDo] = await Promise.all([
       db.meeting.findMany({
-        where: { ...here, state: { not: "PLANNED" }, year, ...searchWhere(wanted.q, keeps || approves) },
+        where: { ...here, state: { not: "PLANNED" }, year, ...searchWhere(wanted.q, keeps) },
         orderBy: { number: "desc" },
         take: REGISTER_ROWS + 1,
         select: {
@@ -152,7 +141,6 @@ export async function getMeetingRegister(actor: Actor, input: { place: string; y
           hijriOffset: true,
           location: true,
           cancelledAt: true,
-          returnedAt: true,
           _count: { select: { files: LIVE_FILES } },
           items: { select: { kind: true, followUp: true, doneOn: true, dueDate: true } },
         },
@@ -169,7 +157,6 @@ export async function getMeetingRegister(actor: Actor, input: { place: string; y
     return {
       place: { key: place.key, title: bodyTitle(place), level: place.level, open: place.open },
       keeps,
-      approves,
       /** The reader's only body: no list to go back to. */
       alone: (await readableBodies(db, grants)).length === 1,
       year,
@@ -179,7 +166,7 @@ export async function getMeetingRegister(actor: Actor, input: { place: string; y
       planned: planned.map(({ _count, hijriOffset, ...m }) => ({ ...m, hijri: hijriDate(m.date, hijriOffset), topics: _count.items, passed: m.date < today })),
       more: rows.length > REGISTER_ROWS,
       meetings: rows.slice(0, REGISTER_ROWS).map(({ items, _count, hijriOffset, ...m }) => {
-        const shown = keeps || approves || m.state !== "DRAFT";
+        const shown = keeps || m.state !== "DRAFT";
         return {
           ...m,
           number: minutesNumber(m)!,
@@ -292,7 +279,6 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
     const { attendance, letters, items, files, ...m } = row;
 
     const keeps = keepsMeetings(grants, place);
-    const approves = approvesMeetings(grants, place);
     const shown = seesContent(grants, m);
     const live = !m.cancelledAt;
     const writing = live && m.state === "DRAFT";
@@ -312,7 +298,7 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
         ? db.scoutingActivityType.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { labelAr: "asc" }], select: { id: true, labelAr: true } })
         : [],
     ]);
-    const userIds = [m.createdById, m.updatedById, m.closedById, m.approvedById, m.returnedById, m.cancelledById, ...files.flatMap((f) => [f.uploadedById, f.withdrawnById]), ...items.map((i) => i.doneById)];
+    const userIds = [m.createdById, m.updatedById, m.closedById, m.cancelledById, ...files.flatMap((f) => [f.uploadedById, f.withdrawnById]), ...items.map((i) => i.doneById)];
     const names = new Map(
       (await db.user.findMany({ where: { id: { in: userIds.filter((x): x is string => !!x) } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]),
     );
@@ -321,9 +307,9 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
     const topics = items.filter((i) => i.kind === "TOPIC").map((i) => i.text);
 
     return {
-      place: { key: place.key, title: bodyTitle(place), level: place.level, open: place.open },
+      place: { key: place.key, title: bodyTitle(place), members: bodyMembersLabel(place), open: place.open },
       today,
-      /** False while the minutes are being written, for whoever neither writes nor approves them. */
+      /** False while the minutes are being written, for whoever does not write them. */
       shown,
       meeting: {
         id: m.id,
@@ -346,9 +332,6 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
         previous: previous && { id: previous.id, number: minutesNumber(previous)! },
         closedAt: m.closedAt,
         closedBy: by(m.closedById),
-        approvedAt: m.approvedAt,
-        approvedBy: by(m.approvedById),
-        returned: shown && m.returnedAt ? { at: m.returnedAt, by: by(m.returnedById), note: m.returnNote } : null,
         cancelledAt: m.cancelledAt,
         cancelledBy: by(m.cancelledById),
         cancelReason: m.cancelReason,
@@ -384,8 +367,8 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
             withdrawnAt: f.withdrawnAt,
             withdrawnBy: by(f.withdrawnById),
             withdrawReason: f.withdrawReason,
-            /** Added once the minutes were approved: the signed copy. */
-            afterApproval: m.approvedAt !== null && f.uploadedAt > m.approvedAt,
+            /** Added once the minutes were closed (the database's approvedAt, D120): the signed copy. */
+            afterClosing: m.approvedAt !== null && f.uploadedAt > m.approvedAt,
           }))
         : [],
       /** Who sits in the body, for the invitation, the attendance and the tasks' names. */
@@ -412,9 +395,8 @@ export async function getMeeting(actor: Actor, placeKey: string, meetingId: stri
         edit: keeps && live && (m.state === "PLANNED" || m.state === "DRAFT"),
         start: keeps && live && m.state === "PLANNED",
         write: keeps && writing,
-        close: keeps && writing,
-        reopen: keeps && m.state === "CLOSED",
-        approve: approves && m.state === "CLOSED",
+        // Minutes left CLOSED before D120 are closed again, and then final.
+        close: keeps && live && (m.state === "DRAFT" || m.state === "CLOSED"),
         cancel: keeps && live && (m.state === "PLANNED" || m.state === "DRAFT"),
         renumber: keeps && writing && others === 0,
         addFiles: keeps && live && (m.state === "DRAFT" || m.state === "APPROVED"),

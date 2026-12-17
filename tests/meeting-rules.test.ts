@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, bodyTitle, followUpState, hijriDate, invitationText, longDate, minutesNumber, splitLines, weekdayOf } from "@/modules/registry/meeting-rules";
-import { approvesMeetings, keepsMeetings, readsMeetings, seesContent } from "@/modules/registry/meetings";
+import { addDays, bodyMembersLabel, bodyTitle, followUpState, hijriDate, invitationText, longDate, MEETING_STATE_LABELS, minutesNumber, splitLines, weekdayOf } from "@/modules/registry/meeting-rules";
+import { keepsMeetings, readsMeetings, seesContent } from "@/modules/registry/meetings";
 import type { Grants, ScopeRef } from "@/modules/access";
 
 // The councils' minutes (increment 12b2, D119): the parts with no database.
@@ -11,9 +11,18 @@ const date = (iso: string) => new Date(`${iso}T00:00:00Z`);
 test("the minutes' number, and the body's name", () => {
   assert.equal(minutesNumber({ number: 5, year: 2026 }), "5/2026");
   assert.equal(minutesNumber({ number: null, year: 2026 }), null);
-  assert.equal(bodyTitle({ level: "TROOP", title: "الفوج" }), "مجلس الفوج");
-  assert.equal(bodyTitle({ level: "UNIT", title: "فرقة عمر" }), "مجلس فرقة عمر");
-  assert.equal(bodyTitle({ level: "GROUP", title: "طليعة النسر (فرقة عمر)" }), "طليعة النسر (فرقة عمر)", "a group has no council");
+  assert.equal(bodyTitle({ level: "TROOP", title: "الفوج", stage: null }), "مجلس الفوج");
+  assert.equal(bodyTitle({ level: "UNIT", title: "فرقة عمر", stage: "scouts" }), "مجلس فرقة عمر");
+  assert.equal(bodyTitle({ level: "UNIT", title: "وحدة بلا مرحلة", stage: null }), "مجلس وحدة بلا مرحلة");
+  // The cubs' units' is «مجلس الصخرة», and a group is its own council (the user, 2026-12-17; D120).
+  assert.equal(bodyTitle({ level: "UNIT", title: "قطيع النمر", stage: "cubs" }), "مجلس الصخرة (قطيع النمر)");
+  assert.equal(bodyTitle({ level: "GROUP", title: "طليعة النسر (فرقة عمر)", stage: null }), "طليعة النسر (فرقة عمر)");
+  // «مجلس الصخرة»: the leaders from بالو up, and all the offices (not كا).
+  assert.equal(bodyMembersLabel({ level: "UNIT", title: "قطيع النمر", stage: "cubs" }), "القادة من بالو فما فوق، والأمناء وأعضاء المجلس");
+  assert.equal(bodyMembersLabel({ level: "UNIT", title: "فرقة عمر", stage: "scouts" }), "أصحاب المهامّ وأعضاء المجلس");
+  assert.equal(bodyMembersLabel({ level: "GROUP", title: "طليعة النسر", stage: null }), "أعضاء المجموعة كلّهم");
+  // Closed by the secretary, the minutes are final: nobody approves them (D120).
+  assert.equal(MEETING_STATE_LABELS.APPROVED, "مُقفَل");
 });
 
 test("one line each, without the marks people put before them", () => {
@@ -75,23 +84,25 @@ const where = (test: (g: Grants, p: (typeof ALL)[number]) => boolean, g: Grants)
 const troop = { type: "ORGANIZATION" } as const;
 const unit = { type: "UNIT", unitId: "u1" } as const;
 
-test("reading is of one's own body; overseeing of those below; writing and approving never of another's", () => {
+test("reading is of one's own body; overseeing of those below; writing never of another's", () => {
   assert.deepEqual(where(readsMeetings, grants(troop, "meetings.read")), ["troop"], "a member of the troop's council reads no unit's minutes");
   assert.deepEqual(where(readsMeetings, grants(troop, "meetings.read", "meetings.oversee")), ["troop", "u1", "u2", "g1"]);
   assert.deepEqual(where(readsMeetings, grants(unit, "meetings.read")), ["u1"]);
   assert.deepEqual(where(readsMeetings, grants(unit, "letters.read", "members.read")), []);
   assert.deepEqual(where(keepsMeetings, grants(troop, "meetings.oversee", "meetings.manage")), ["troop"]);
-  assert.deepEqual(where(approvesMeetings, grants(troop, "meetings.oversee", "meetings.approve")), ["troop"]);
-  assert.deepEqual(where(approvesMeetings, grants(unit, "meetings.read", "meetings.approve")), ["u1"]);
-  assert.deepEqual(where(approvesMeetings, grants(unit, "meetings.manage")), []);
+  // A unit's leader and secretary read their groups' minutes, and write none of them (D120).
+  assert.deepEqual(where(readsMeetings, grants(unit, "meetings.read", "meetings.oversee")), ["u1", "g1"]);
+  assert.deepEqual(where(keepsMeetings, grants(unit, "meetings.oversee", "meetings.manage")), ["u1"]);
+  // What is no longer a permission (the leader's approval, gone with D120) grants nothing.
+  assert.deepEqual(where(readsMeetings, grants(unit, "meetings.approve")), []);
 });
 
-test("what is being written is the secretary's and the leader's, until it is closed", () => {
+test("what is being written is the secretary's alone, until it is closed (D120: the leader too waits for it)", () => {
   const sees = (g: Grants, state: "PLANNED" | "DRAFT" | "CLOSED" | "APPROVED") => seesContent(g, { ...U1, state, cancelledAt: null });
   for (const g of [grants(unit, "meetings.read"), grants(troop, "meetings.read", "meetings.oversee")]) {
     assert.deepEqual([sees(g, "PLANNED"), sees(g, "DRAFT"), sees(g, "CLOSED"), sees(g, "APPROVED")], [true, false, true, true]);
   }
   assert.equal(sees(grants(unit, "meetings.manage"), "DRAFT"), true);
-  assert.equal(sees(grants(unit, "meetings.approve"), "DRAFT"), true);
+  assert.equal(sees(grants(unit, "meetings.read", "meetings.approve"), "DRAFT"), false);
   assert.equal(sees(grants({ type: "UNIT", unitId: "u2" }, "meetings.manage"), "APPROVED"), false);
 });

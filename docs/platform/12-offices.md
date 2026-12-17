@@ -3,8 +3,8 @@
 **Status: answered 2026-12-15 (D115, [06-decisions.md](06-decisions.md)), being built, in four
 increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 12a2, the units'
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
-(2026-12-16, D118, §18); 12b2, the minutes, is built, not yet on production
-(D119, §19).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+(2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
+councils' details, is built, not yet on production (D120, §20).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -17,7 +17,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [16 As built: 12a](#16-as-built-12a-structure-and-access) ·
 [17 As built: 12a2](#17-as-built-12a2-the-units-secretaries-health-edits) ·
 [18 As built: 12b1](#18-as-built-12b1-the-letters) ·
-[19 As built: 12b2](#19-as-built-12b2-the-minutes)
+[19 As built: 12b2](#19-as-built-12b2-the-minutes) ·
+[20 As built: 12b3](#20-as-built-12b3-the-councils-details)
 
 ---
 
@@ -36,8 +37,8 @@ letter's file and manages it. The tasks are about the same at every level.
 | Level | Leadership | Offices | Council |
 |---|---|---|---|
 | Troop (فوج) | عميد الفوج، نائب عميد الفوج، قائد التدريب | أمين سرّ، أمين صندوق، أمين تجهيزات; other offices such as الإعلام and نادي الفوج | مجلس الفوج: the above and council members |
-| Unit (وحدة), units of every stage | قائد الوحدة | أمين سرّ، أمين صندوق، أمين تجهيزات | مجلس الوحدة: the above and council members |
-| Small group (مجموعة) | its leader | أمين سرّ، أمين صندوق، أمين تجهيزات | — |
+| Unit (وحدة), units of every stage | قائد الوحدة | أمين سرّ، أمين صندوق، أمين تجهيزات | مجلس الوحدة: the above and council members; for the cubs' units «مجلس الصخرة»: the leaders from بالو up (D120) |
+| Small group (مجموعة) | its leader | أمين سرّ، أمين صندوق، أمين تجهيزات | the whole group is its council (D120) |
 
 The groups of «الجراميز والزهرات» (سداسيات) have their سادوس only, and no offices (D115,
 question 2).
@@ -204,9 +205,10 @@ The leaders' and the secretaries' own offices aren't options.
   - the topics, the decisions and the **tasks given**, each with its person and due date;
   - the **planned activities**, each turned into a draft activity (7a) in one click;
   - the closing time.
-- **Signing**: the secretary closes the minutes, then the body's leader approves them in
-  the system. Both act as signatures, and the minutes are then frozen. A later correction
-  goes into the next minutes. The signed scan may be attached.
+- **Signing**: the secretary closes the minutes, and they are then final: nothing in them
+  changes, and a later correction goes into the next minutes. The signed scan may be
+  attached. (As designed, and built in 12b2, the body's leader then approved them; the user
+  dropped that approval on 2026-12-17, D120.)
 - **Following up** (the book's task 7): a page of the open decisions and tasks per body,
   marked done by the secretary with a date and a note; late ones are flagged.
 
@@ -302,7 +304,7 @@ New permissions, each granted at a scope like the others (04 §3):
 | `courses.write` (12a) | the lists of courses and studies, and the members' participations: the part of `records.write` that is the training leader's |
 | `members.health.propose` 🔒 (12a2) | proposing changes to a member's health data, while the troop secretary's setting allows it (§17) |
 | `letters.read`, `letters.oversee`, `letters.manage` (12b1) | letters: reading one's own level's; reading that one's and every level's below; recording, files, decisions and cancelling in one's own level's (§18) |
-| `meetings.read`, `meetings.oversee`, `meetings.manage`, `meetings.approve` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing and following up in one's own level; the leader's approval (§19) |
+| `meetings.read`, `meetings.oversee`, `meetings.manage` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing (which makes them final) and following up in one's own level (§19, §20). 12b2's `meetings.approve`, the leader's approval, was taken away in 12b3 (D120) |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
 | `equipment.read`, `equipment.manage` (12d) | the store and its loans |
 
@@ -318,15 +320,15 @@ Roles, one per office (names by stage on screen):
 
 | Role | Scope | Main permissions |
 |---|---|---|
-| عميد الفوج | troop | as today, plus every `*.read`, `meetings.approve`, `offices.manage` |
+| عميد الفوج | troop | as today, plus every `*.read`, `offices.manage` |
 | نائب عميد الفوج، قائد التدريب | troop | the defaults of §4, then the troop leader's options |
 | أمين سرّ الفوج | troop | as today, plus letters and minutes of the troop, reading every level's, health writing and its setting (§4) |
 | أمين صندوق الفوج | troop | `funds.manage` for the troop, `funds.read` and `funds.audit` for every level |
 | أمين تجهيزات الفوج | troop | `equipment.manage` for the troop, `equipment.read` for every level |
-| قائد الوحدة | unit | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the unit |
+| قائد الوحدة | unit | as today, plus every `*.read` and `offices.manage` for the unit; reading its groups' letters and minutes (D120) |
 | معاون، مساعد، عريف أوّل | unit | the defaults of §4, then the unit leader's options |
 | أمين سرّ / صندوق / تجهيزات الوحدة | unit | the office's `*.manage` for the unit; the secretary as today (D104), plus health edits to approve when the setting is on (§4) |
-| قائد المجموعة | group | as today, plus every `*.read`, `meetings.approve` and `offices.manage` for the group |
+| قائد المجموعة | group | as today, plus every `*.read` and `offices.manage` for the group |
 | أمين سرّ / صندوق / تجهيزات المجموعة | group | the office's `*.manage` for the group; the secretary as today (D104) |
 | عضو مجلس الفوج / الوحدة | troop / unit | `meetings.read` for their council |
 | أمين الإعلام | troop | the website's content (`site.content`) |
@@ -391,8 +393,9 @@ approved before the next, in this order (question 20):
    **12a2: the units' secretaries' health edits**: the troop secretary's setting, and the
    approval of each edit.
 2. **12b: the secretariat**, in two parts: **12b1**, letters with their files, letters inside
-   the troop (live 2026-12-16, §18); **12b2**, meetings and minutes, following up (built
-   2026-12-16, §19).
+   the troop (live 2026-12-16, §18); **12b2**, meetings and minutes, following up
+   (live 2026-12-16, §19); then **12b3**, the councils' names and members and
+   what a unit reads in its groups (built 2026-12-17, §20).
 3. **12c: the treasury.** Funds, the cash book with invoices, the dues plans, the month's
    report, the year's statement, the audit.
 4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
@@ -558,8 +561,7 @@ documents page does; the lists may not. They are opened by a full page load for 
 `letter.file.upload`, `.open`, `.withdraw`, with the register, the number and the names of the
 fields changed; never a subject, a name, a note or a reason.
 
-**To confirm with the troop**: should a unit's leader and secretary also read their groups'
-letters? As approved, they don't; giving it is one permission (`letters.oversee`) in their role.
+**Answered since** (D120, §20): a unit's leader and secretary also read their groups' letters.
 
 ## 19. As built: 12b2, the minutes
 
@@ -618,5 +620,42 @@ update, remove, done, undone, activity) and `meeting.file.*` (upload, open, with
 body, the number and the names of the fields changed; never a topic, a decision, a name or a
 note.
 
-**To confirm with the troop**: is a group's meeting of all its members? Should a unit's leader
-and secretary also read their groups' minutes, as for the letters (§18)?
+**Answered since** (D120, §20): a group's meeting is of all its members, and a unit's leader
+and secretary also read their groups' minutes. **Changed since** (D120, §20): nobody approves
+the minutes. The secretary's closing makes them final; the states «ينتظر الاعتماد» and
+«معتمَد» above became one, «مُقفَل», and the leader's «اعتماد المحضر», «إعادته للتصحيح», the
+secretary's «إعادة فتحه» and their home-page cards are gone.
+
+## 20. As built: 12b3, the councils' details
+
+Migration `20261217120000_councils_details`, data only: four role permissions given and
+three taken, four roles' descriptions, one title. The answers it follows are in D120.
+
+| Body | Called | Who is invited and listed in the attendance |
+|---|---|---|
+| The troop | «مجلس الفوج» | its offices and council members |
+| A unit | «مجلس فرقة …»، «مجلس عشيرة …» | its leader and their assistants, its offices, its council members |
+| A cubs' unit (قطيع، باقة) | «مجلس الصخرة (قطيع …)» | its leaders from بالو up, all its offices (سرّ، صندوق، تجهيزات), and whoever the unit names «عضو مجلس الصخرة»; not كا |
+| A group (طليعة، رهط) | its own name | all its members: its leader, its offices, then the others |
+
+- «مجلس الصخرة» is the unit's positions as for any unit's council, less the ranks of
+  leadership below بالو (`assistant_moaawen`), in the order of «المهامّ والمراحل»: today
+  أكيلا, باغيرا, بالو, then the offices and the council members. كا comes below بالو, and
+  sits only if they also hold an office. Whoever else was there is written in «حضرها أيضًا».
+- **The closing is final** (D120): the secretary's «إقفال المحضر» is their signature, and
+  nothing changes after it; the leader reads the minutes once closed, like the body's other
+  readers, and approves nothing. While the minutes are written, only the secretary sees what
+  they say. Closed minutes show «مُقفَل»; the signed copy may still be added, and what is
+  followed up goes on. In the database the closing is the two steps CLOSED and APPROVED at
+  once, both in the secretary's name, so 12b2's rules still freeze them; minutes left CLOSED
+  before this (production had none) are closed again by their secretary. The printed minutes
+  keep a blank line for the leader's signature on paper. The home page keeps one card for the
+  minutes: the secretary's late tasks.
+- Who **reads** the minutes hasn't changed there: the unit's offices and assistants, كا among
+  them. The unit's leader may turn it off for an office in «صلاحيات المهامّ», apart from the
+  secretary's.
+- **A unit's leader and secretary** read their groups' registers and minutes, beside their
+  own: «الصادر والوارد» and «محاضر الجلسات» open on the list of what they read. They change
+  nothing there, and don't see minutes still being written. The unit's other offices, its
+  assistants and its council members read the unit's only, as before.
+- The cubs' sixes have neither offices nor minutes, as before (D115, question 2).

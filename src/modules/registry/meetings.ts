@@ -1,4 +1,4 @@
-import type { MeetingState } from "@prisma/client";
+import type { MeetingState, PositionCategory } from "@prisma/client";
 import { z } from "zod";
 import type { Grants } from "@/modules/access";
 import { beirutToday } from "@/lib/beirut-day";
@@ -6,7 +6,7 @@ import { actorGrants, type Actor } from "./access";
 import { createActivityIn } from "./activities";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { fail } from "./errors";
-import { MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
+import { isRockCouncil, MAX_ITEMS, MAX_ITEMS_AT_ONCE, MEETING_ITEM_KINDS, MEETING_PRESENCES, minutesNumber } from "./meeting-rules";
 import { holdsHere, holdsHereOrAbove, loadRegisterPlace, placeColumns, placeMeta, type PlaceIds, type RegisterPlace } from "./register-places";
 import { MAX_FIRST_NUMBER } from "./register-rules";
 import { loadUnit, positionTitle } from "./structure";
@@ -19,47 +19,58 @@ import { loadUnit, positionTitle } from "./structure";
  * A meeting is planned (with its topics and the invitation's text), or its
  * minutes are recorded straight away. Once it was held it takes its number
  * from the database, and the secretary writes the minutes, uploads them as a
- * file, or both. The secretary closes them; the level's leader approves them
- * or sends them back. Approved, they are frozen: a correction goes into the
- * next minutes. Only the follow-up goes on: the tasks and decisions done, and
- * the activities created from them.
+ * file, or both. The secretary closes them, and closed they are final
+ * (D120: no leader's approval): nothing in them changes, a correction goes
+ * into the next minutes. Only the signed copy may still be uploaded, and the
+ * follow-up goes on: the tasks and decisions done, and the activities created
+ * from them.
  *
  * Who: `meetings.read` reads the minutes of exactly its level, and
- * `meetings.oversee` those of every level below too. `meetings.manage` is the
- * secretary's work and `meetings.approve` the leader's, each in exactly its
- * own level. What is still being written is the secretary's and the leader's:
- * the other readers see only that a meeting was held.
+ * `meetings.oversee` those of every level below too (a unit's leader and
+ * secretary, their groups'). `meetings.manage`, the secretary's work, is for
+ * exactly its own level. What is still being written is the secretary's
+ * alone: the other readers see only that a meeting was held.
+ *
+ * The states: a meeting is PLANNED, then DRAFT while its minutes are written;
+ * closing them takes it through CLOSED to APPROVED, the final state, in one
+ * step (the database's own rules, D119). CLOSED alone is left only by minutes
+ * closed before D120 and not yet approved: closing them again ends them.
  */
 
 /** Whether the reader writes this body's minutes (its secretary). */
 export const keepsMeetings = (grants: Grants, place: PlaceIds) => holdsHere(grants, "meetings.manage", place);
 
-/** Whether the reader approves this body's minutes (its leader). */
-export const approvesMeetings = (grants: Grants, place: PlaceIds) => holdsHere(grants, "meetings.approve", place);
-
 /** Whether the reader reads this body's minutes. */
 export const readsMeetings = (grants: Grants, place: PlaceIds) =>
-  keepsMeetings(grants, place) || approvesMeetings(grants, place) || holdsHere(grants, "meetings.read", place) || holdsHereOrAbove(grants, "meetings.oversee", place);
+  keepsMeetings(grants, place) || holdsHere(grants, "meetings.read", place) || holdsHereOrAbove(grants, "meetings.oversee", place);
 
-/** Whether what these minutes say is the reader's to see: while they are written, the secretary's and the leader's only. */
+/** Whether what these minutes say is the reader's to see: while they are written, the secretary's only. */
 export const seesContent = (grants: Grants, meeting: PlaceIds & { state: MeetingState; cancelledAt: Date | null }) =>
-  keepsMeetings(grants, meeting) || approvesMeetings(grants, meeting) || (meeting.state !== "DRAFT" && readsMeetings(grants, meeting));
+  keepsMeetings(grants, meeting) || (meeting.state !== "DRAFT" && readsMeetings(grants, meeting));
 
 // =============================================================== the members
 
 const LEADER = { TROOP: "troop_leader", UNIT: "unit_leader", GROUP: "group_leader" } as const;
 
+/** بالو, in a cubs' unit: the lowest rank that sits in «مجلس الصخرة» (كا, below it, does not). */
+const ROCK_COUNCIL_FROM = "assistant_moaawen";
+
 /**
  * Who sits in a body on a day: the holders of the troop's or the unit's own
- * positions, council members included; of a group, which has no council, its
- * members. The leader first, then those under them down the ranks, then the
- * other offices (the positions are kept from the lowest rank up to the leader).
+ * positions, council members included; in «مجلس الصخرة», the council of a
+ * cubs' unit, the same but for the ranks below بالو: its leaders from بالو (or
+ * باغيرا) up, all its offices (أمناء) and whoever was named to it; of a group,
+ * all its members (D120). The leader first, then those under them down the
+ * ranks, then the other offices (the positions are kept from the lowest rank
+ * up to the leader), then the rest of a group.
  */
 export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{ memberId: string; name: string; office: string }[]> {
   const then = { startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gt: day } }] };
   const unit = place.unitId ? await loadUnit(db, place.unitId) : null;
-  const [leader, held, group] = await Promise.all([
+  const rock = isRockCouncil({ level: place.level, stage: unit?.stage?.key ?? null });
+  const [leader, from, held, group] = await Promise.all([
     db.position.findUnique({ where: { key: LEADER[place.level] }, select: { order: true } }),
+    rock ? db.position.findUnique({ where: { key: ROCK_COUNCIL_FROM }, select: { order: true } }) : null,
     db.officialAssignment.findMany({
       where: {
         ...then,
@@ -71,7 +82,7 @@ export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{
       select: {
         memberId: true,
         member: { select: { fullName: true } },
-        position: { select: { order: true, titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
+        position: { select: { category: true, order: true, titleAr: true, titles: { select: { stageId: true, titleAr: true } } } },
       },
     }),
     place.groupId
@@ -85,7 +96,8 @@ export async function bodyMembers(db: Tx, place: PlaceIds, day: Date): Promise<{
   const out = new Map<string, { memberId: string; name: string; office: string }>();
   const top = leader?.order ?? 0;
   const rank = (order: number) => (order <= top ? top - order : order);
-  for (const a of held.sort((x, y) => rank(x.position.order) - rank(y.position.order))) {
+  const sits = (p: { category: PositionCategory; order: number }) => !rock || p.category !== "LEADERSHIP" || p.order >= (from?.order ?? 0);
+  for (const a of held.filter((h) => sits(h.position)).sort((x, y) => rank(x.position.order) - rank(y.position.order))) {
     const title = positionTitle(a.position, unit);
     const known = out.get(a.memberId);
     if (known) known.office = `${known.office}، ${title}`;
@@ -219,22 +231,18 @@ export async function recordMinutes(actor: Actor, input: z.input<typeof recordIn
 
 const STATE_ERROR = { PLANNED: "MEETING_NOT_HELD", DRAFT: "MEETING_STILL_OPEN", CLOSED: "MEETING_CLOSED", APPROVED: "MEETING_APPROVED" } as const;
 
-type Right = "keep" | "approve";
-
 /**
- * A meeting for someone who writes its minutes, or approves them, in one of
- * the states the change is for. Another reader is refused, and anyone else
- * learns nothing.
+ * A meeting for its secretary, in one of the states the change is for.
+ * Another reader is refused, and anyone else learns nothing.
  */
-export async function meetingToChange(tx: Tx, actor: Actor, meetingId: string, states: readonly MeetingState[], rights: readonly Right[] = ["keep"], { evenCancelled = false } = {}) {
+export async function meetingToChange(tx: Tx, actor: Actor, meetingId: string, states: readonly MeetingState[], { evenCancelled = false } = {}) {
   const grants = await actorGrants(tx, actor);
   const meeting = await tx.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting) fail("MEETING_NOT_FOUND");
-  const may = { keep: keepsMeetings(grants, meeting), approve: approvesMeetings(grants, meeting) };
-  if (!rights.some((r) => may[r])) fail(readsMeetings(grants, meeting) ? "FORBIDDEN" : "MEETING_NOT_FOUND");
+  if (!keepsMeetings(grants, meeting)) fail(readsMeetings(grants, meeting) ? "FORBIDDEN" : "MEETING_NOT_FOUND");
   if (meeting.cancelledAt && !evenCancelled) fail("MEETING_CANCELLED");
   if (!states.includes(meeting.state)) fail(STATE_ERROR[meeting.state]);
-  return { meeting, may, grants };
+  return { meeting, grants };
 }
 
 /** Something in the minutes was changed: by whom, for the page's last line. */
@@ -407,7 +415,7 @@ export async function updateMeetingItem(actor: Actor, input: z.input<typeof upda
   return inTransaction(async (tx) => {
     const { item } = await itemToChange(tx, actor, itemId, ["PLANNED", "DRAFT"]);
     const next = shaped(item.kind, line);
-    // Closed once, done, then reopened: it goes on being followed up.
+    // Done once (minutes closed before D120, then reopened): it goes on being followed up.
     if (item.doneOn && !next.followUp) fail("MEETING_ITEM_FOLLOWED");
     const fields = changedFields(item, { ...item, ...next }, Object.keys(next));
     if (!fields.length) return { changed: false };
@@ -433,61 +441,30 @@ export async function removeMeetingItem(actor: Actor, input: z.input<typeof item
   });
 }
 
-// --------------------------------------------------------- the two signatures
+// ------------------------------------------------------------ the signature
 
 const meetingIdInput = z.object({ meetingId: idSchema });
 
-/** The secretary's signature: the minutes are complete, written here, uploaded as a file, or both. */
+/**
+ * The secretary's signature: the minutes are complete, written here, uploaded
+ * as a file, or both, and from now on final (D120). In the database, the two
+ * steps CLOSED and APPROVED at once, the second in the secretary's name.
+ * Minutes left CLOSED (before D120) take the second step only.
+ */
 export async function closeMinutes(actor: Actor, input: z.input<typeof meetingIdInput>) {
   const { meetingId } = parseInput(meetingIdInput, input);
   return inTransaction(async (tx) => {
-    const { meeting } = await meetingToChange(tx, actor, meetingId, ["DRAFT"]);
+    const { meeting } = await meetingToChange(tx, actor, meetingId, ["DRAFT", "CLOSED"]);
     const [items, files] = await Promise.all([
       tx.meetingItem.count({ where: { meetingId } }),
       tx.registerFile.count({ where: { meetingId, withdrawnAt: null } }),
     ]);
-    if (!items && !files) fail("MEETING_EMPTY");
-    await tx.meeting.update({ where: { id: meetingId }, data: { state: "CLOSED", closedById: actor.userId, closedAt: new Date(), updatedById: actor.userId } });
+    if (meeting.state === "DRAFT") {
+      if (!items && !files) fail("MEETING_EMPTY");
+      await tx.meeting.update({ where: { id: meetingId }, data: { state: "CLOSED", closedById: actor.userId, closedAt: new Date(), updatedById: actor.userId } });
+    }
+    await tx.meeting.update({ where: { id: meetingId }, data: { state: "APPROVED", approvedById: actor.userId, approvedAt: new Date(), updatedById: actor.userId } });
     await auditTx(tx, actor, "meeting.close", { resource: "meeting", id: meetingId }, { ...numberMeta(meeting), items, files });
-    return { changed: true };
-  });
-}
-
-const reopenInput = z.object({ meetingId: idSchema, note: textSchema(1000).default("") });
-
-/** Minutes closed and not yet approved go back to be corrected: by their secretary, or by the leader, who says why. */
-export async function reopenMinutes(actor: Actor, input: z.input<typeof reopenInput>) {
-  const { meetingId, note } = parseInput(reopenInput, input);
-  return inTransaction(async (tx) => {
-    const { meeting, may } = await meetingToChange(tx, actor, meetingId, ["CLOSED"], ["keep", "approve"]);
-    const returned = may.approve && note !== "";
-    if (!returned && !may.keep) fail("NOTE_REQUIRED", { fields: ["note"] });
-    await tx.meeting.update({
-      where: { id: meetingId },
-      data: { state: "DRAFT", updatedById: actor.userId, ...(returned ? { returnedById: actor.userId, returnNote: note } : {}) },
-    });
-    await auditTx(tx, actor, returned ? "meeting.return" : "meeting.reopen", { resource: "meeting", id: meetingId }, numberMeta(meeting));
-    return { changed: true };
-  });
-}
-
-const approveInput = z.object({
-  meetingId: idSchema,
-  /** When the minutes the leader is looking at were closed: if they were reopened since, the leader reads them again. */
-  closedAt: z.string().datetime(),
-});
-
-/** The leader's signature. The minutes are then frozen. */
-export async function approveMinutes(actor: Actor, input: z.input<typeof approveInput>) {
-  const { meetingId, closedAt } = parseInput(approveInput, input);
-  return inTransaction(async (tx) => {
-    const { meeting } = await meetingToChange(tx, actor, meetingId, ["CLOSED"], ["approve"]);
-    const seen = await tx.meeting.updateMany({
-      where: { id: meetingId, state: "CLOSED", closedAt: new Date(closedAt) },
-      data: { state: "APPROVED", approvedById: actor.userId, approvedAt: new Date(), updatedById: actor.userId },
-    });
-    if (seen.count !== 1) fail("MEETING_CHANGED");
-    await auditTx(tx, actor, "meeting.approve", { resource: "meeting", id: meetingId }, numberMeta(meeting));
     return { changed: true };
   });
 }

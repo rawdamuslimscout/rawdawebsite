@@ -321,8 +321,7 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
       { key: "letters.manage", label: "تسجيل الصادر والوارد في مستواه" },
       { key: "meetings.read", label: "الاطّلاع على محاضر الجلسات في مستواه" },
       { key: "meetings.oversee", label: "الاطّلاع على محاضر الجلسات في المستويات التي تحته أيضًا" },
-      { key: "meetings.manage", label: "كتابة محاضر الجلسات ورفع ملفّاتها ومتابعتها في مستواه" },
-      { key: "meetings.approve", label: "اعتماد محاضر الجلسات في مستواه" },
+      { key: "meetings.manage", label: "كتابة محاضر الجلسات ورفع ملفّاتها وإقفالها ومتابعتها في مستواه" },
     ],
   },
   {

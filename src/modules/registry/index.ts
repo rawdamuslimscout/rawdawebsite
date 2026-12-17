@@ -293,8 +293,6 @@ export {
   updateMeetingItem,
   removeMeetingItem,
   closeMinutes,
-  reopenMinutes,
-  approveMinutes,
   cancelMeeting,
   markItemDone,
   undoItemDone,

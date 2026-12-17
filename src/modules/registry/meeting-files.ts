@@ -16,10 +16,11 @@ import {
 /**
  * The minutes as a file (increment 12b2, D119): a PDF or pictures of minutes
  * written outside the system, instead of what is written here or beside it;
- * and, once they are approved, the signed copy. The secretary adds and
- * withdraws them while the minutes are open. What was approved stays; a file
- * added after the approval may still be withdrawn. Opened by whoever reads
- * what the minutes say, each opening logged first.
+ * and, once they are closed, the signed copy. The secretary adds and
+ * withdraws them while the minutes are open. What was closed stays; a file
+ * added after the closing may still be withdrawn. Opened by whoever reads
+ * what the minutes say, each opening logged first. (Closed minutes are in the
+ * database's APPROVED state, D120: `approvedAt` is when they were closed.)
  */
 
 const mayAdd = (actor: Actor, meetingId: string) => (tx: Tx) => meetingToChange(tx, actor, meetingId, ["DRAFT", "APPROVED"]);
@@ -48,7 +49,7 @@ export async function withdrawMeetingFile(actor: Actor, input: z.input<typeof wi
   return inTransaction(async (tx) => {
     const file = await tx.registerFile.findUnique({ where: { id: fileId }, select: { meetingId: true, uploadedAt: true, withdrawnAt: true } });
     if (!file?.meetingId) fail("REGISTER_FILE_NOT_FOUND");
-    const { meeting } = await meetingToChange(tx, actor, file.meetingId, ["DRAFT", "APPROVED"], ["keep"], { evenCancelled: true }).catch((err) => {
+    const { meeting } = await meetingToChange(tx, actor, file.meetingId, ["DRAFT", "APPROVED"], { evenCancelled: true }).catch((err) => {
       // Someone who can't read the minutes learns nothing about their files.
       if (err instanceof RegistryError && err.code === "MEETING_NOT_FOUND") fail("REGISTER_FILE_NOT_FOUND");
       throw err;

@@ -2,7 +2,6 @@
 
 import {
   addMeetingItems,
-  approveMinutes,
   cancelMeeting,
   closeMinutes,
   createItemActivity,
@@ -11,7 +10,6 @@ import {
   planMeeting,
   recordMinutes,
   removeMeetingItem,
-  reopenMinutes,
   saveMeetingAttendance,
   saveMeetingLetters,
   startMeetingFile,
@@ -145,20 +143,6 @@ export async function removeItemAction(place: string, meetingId: string, itemId:
 export async function closeMinutesAction(place: string, meetingId: string): Promise<ActionResult> {
   return registryAction(async (actor) => {
     await closeMinutes(actor, { meetingId });
-    return undefined;
-  }, changed(place, meetingId));
-}
-
-export async function reopenMinutesAction(place: string, meetingId: string, form: FormData): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await reopenMinutes(actor, { meetingId, note: text(form, "note") });
-    return undefined;
-  }, changed(place, meetingId));
-}
-
-export async function approveMinutesAction(place: string, meetingId: string, closedAt: string): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await approveMinutes(actor, { meetingId, closedAt });
     return undefined;
   }, changed(place, meetingId));
 }
