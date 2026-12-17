@@ -2618,6 +2618,19 @@ Checked before merging, 2026-12-17:
   listing every fund and auditing the unit's, its entries then locked; the pages at a
   computer's and a phone's width.
 
+**Done on production, 2026-12-17**, with the user's approval ("go ahead, apply the migration
+20261217180000_funds, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-17-before-funds-apply` (read-only, with the rollback, the
+  checks and the compare); precheck all as expected (no treasurer's appointment, one letter's
+  file, no meeting's file); applied at 13:49 UTC; verify all OK, no drift; compared with the
+  backup: `AuditLog` 515 → 522, `RolePermission` 189 → 203, 6 descriptions in `Role`, the
+  migration's own entry, every other table identical;
+- then merged to `main` (`7d62dd1`), pushed at 13:50 UTC, deployed by 13:52 UTC; signed out,
+  `mis…/admin/funds` and `mis…/admin` go to the sign-in page, `www…/admin/funds` goes to
+  `mis…`, the public home page answers.
+The signed-in check of step 6 is the troop leader's; the first entry is the troop treasurer's,
+once appointed.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
