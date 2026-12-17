@@ -486,6 +486,6 @@ room. Design: [08-badges-progression.md](08-badges-progression.md).
     proposed 2026-12-15 in [12-offices.md](12-offices.md), with the troop's questions in
     [questions-offices-ar.md](questions-offices-ar.md), answered the same day (D115);
     increments 12a (live 2026-12-16, D116), 12a2 (live 2026-12-16, D117), 12b (12b1, the
-    letters, live 2026-12-16, D118; 12b2, the minutes, live 2026-12-16, D119; 12b3, the councils' details, built 2026-12-17, D120), 12c and 12d, named after the design's
+    letters, live 2026-12-16, D118; 12b2, the minutes, live 2026-12-16, D119; 12b3, the councils' details, live 2026-12-17, D120), 12c and 12d, named after the design's
     file. Built before the
     import (6).

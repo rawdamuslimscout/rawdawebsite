@@ -2535,6 +2535,18 @@ Checked before merging, 2026-12-17:
   lists, a group's minutes being written as they see them, «مجلس الصخرة» with its offices in
   the attendance, and its invitation.
 
+**Done on production, 2026-12-17**, with the user's approval, the code first:
+- merged to `main` (`fc925c9`, the user: "finish and push to the main"), pushed at 11:28 UTC,
+  deployed by 11:33 UTC; signed out, `mis…/admin/meetings` and `mis…/admin` go to the sign-in
+  page, `www…/admin/meetings` goes to `mis…`, the public home page answers;
+- then the migration (the user: "go ahead, apply the migration
+  20261217120000_councils_details"): backup `../rawda-backups/2026-12-17-before-councils-details-apply`
+  (read-only, with the rollback and the checks); precheck all OK (no meeting yet); applied at
+  11:54 UTC; verify all OK, no drift; compared with the backup: `AuditLog` 508 → 514,
+  `RolePermission` 188 → 189, `PositionTitle` 14 → 15, 4 descriptions in `Role`, the migration's
+  own entry, every other table identical.
+The signed-in check of step 5 is the troop secretary's.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

@@ -23,7 +23,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | **answered** 2026-12-14 by the user's delegation: each proposal stands (D111) |
 | [11-import.md](11-import.md) | Importing the existing members: sources, mapping, checks, duplicates, preview, commit and undo; permissions, privacy and audit; updates 02 §10 | **proposed** 2026-12-15, waiting for the troop's answers |
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
-| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, built 2026-12-17 (D120) |
+| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
@@ -443,8 +443,8 @@ in D119 and [12-offices.md](12-offices.md) §19. Proven by `tests/meeting-rules.
 local copy of production's data, rollback and re-apply included; how it was applied is in the
 runbook (§4).
 
-**Registry increment 12b3, the councils' details (built 2026-12-17; the code on production
-first, the migration when approved):** migration `20261217120000_councils_details` (data only:
+**Registry increment 12b3, the councils' details (live 2026-12-17: the code at 11:33 UTC,
+the migration at 11:54 UTC):** migration `20261217120000_councils_details` (data only:
 four role permissions given, the leaders' `meetings.approve` taken, four descriptions, a
 title). Nobody approves the minutes: the secretary's closing makes them final. A unit's
 leader and secretary read their groups' letters and minutes; the council of a cubs' unit is
