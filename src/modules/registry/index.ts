@@ -308,4 +308,30 @@ export { createDuesPlan, updateDuesPlan, addDuesRate, removeDuesRate, createDues
 export { sendFundTransfer, receiveFundTransfer, cancelFundTransfer } from "./fund-transfers";
 export { linkSiblings, unlinkSiblings } from "./siblings";
 export { getDuesList, getDuesPlanForm, getDuesPlan, getDuesMember, getTransferForm } from "./dues-screens";
+// The quartermasters' stores (increment 12d)
+export {
+  createEquipmentItem,
+  updateEquipmentItem,
+  cancelEquipmentItem,
+  recordEquipmentMovement,
+  cancelEquipmentMovement,
+  createEquipmentLoan,
+  updateEquipmentLoan,
+  cancelEquipmentLoan,
+  returnEquipment,
+  recordStocktake,
+} from "./equipment";
+export {
+  getStoresScreen,
+  getStore,
+  getEquipmentItemForm,
+  getEquipmentItem,
+  getLoans,
+  getLoanForm,
+  getLoan,
+  getStocktakeForm,
+  getStocktakes,
+  getStocktakeReport,
+  countEquipment,
+} from "./equipment-screens";
 export { getHealthSheet, activityDays, sheetDay, onHealthSheet, healthAnswer, type HealthLine, type HealthAnswer } from "./health-sheet";

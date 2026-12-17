@@ -335,6 +335,11 @@ model OrgNode {
   duesPayments      DuesPayment[]
   transfersFrom     FundTransfer[]         @relation("FundTransferFromUnit")
   transfersTo       FundTransfer[]         @relation("FundTransferToUnit")
+  // Its store, and its groups': the lines, the loans and the stocktakes; the loans made to it (increment 12d).
+  equipmentItems    EquipmentItem[]
+  equipmentLoans    EquipmentLoan[]        @relation("EquipmentLoanUnit")
+  equipmentBorrowed EquipmentLoan[]        @relation("EquipmentLoanBorrowerUnit")
+  stocktakes        EquipmentStocktake[]
 
   @@unique([id, kind]) /// target of the "must be a unit" foreign keys
   @@index([parentId, order])
@@ -601,6 +606,8 @@ model Member {
   duesPayments      DuesPayment[]
   duesExemptions    DuesExemption[]
   siblingLinks      SiblingLink[]
+  // What they borrowed from a store (increment 12d).
+  equipmentLoans    EquipmentLoan[]
 
   @@index([fullName])
   @@index([registryStatus])
@@ -640,15 +647,15 @@ model UnitMembership {
 }
 
 model ScoutGroup {
-  id                String             @id @default(cuid())
+  id                String               @id @default(cuid())
   unitId            String
-  unitKind          String             @default("unit") /// CHECK = 'unit'
-  unit              OrgNode            @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  unitKind          String               @default("unit") /// CHECK = 'unit'
+  unit              OrgNode              @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
   name              String
-  description       String             @default("")
-  isActive          Boolean            @default(true) /// archived groups keep their history
+  description       String               @default("")
+  isActive          Boolean              @default(true) /// archived groups keep their history
   createdById       String?
-  createdAt         DateTime           @default(now())
+  createdAt         DateTime             @default(now())
   archivedAt        DateTime?
   memberships       GroupMembership[]
   roleAssignments   RoleAssignment[]
@@ -657,8 +664,8 @@ model ScoutGroup {
   activities        ScoutingActivity[]
   attendanceRecords AttendanceRecord[]
   // Its register of letters, and the letters sent to it (increment 12b1).
-  letters           Letter[]           @relation("LetterGroup")
-  lettersTo         Letter[]           @relation("LetterToGroup")
+  letters           Letter[]             @relation("LetterGroup")
+  lettersTo         Letter[]             @relation("LetterToGroup")
   // Its meetings (increment 12b2).
   meetings          Meeting[]
   // Its fund's cash book and audits (increment 12c1).
@@ -668,8 +675,13 @@ model ScoutGroup {
   duesPlans         DuesPlan[]
   duesPlanPlaces    DuesPlanPlace[]
   duesPayments      DuesPayment[]
-  transfersFrom     FundTransfer[]     @relation("FundTransferFromGroup")
-  transfersTo       FundTransfer[]     @relation("FundTransferToGroup")
+  transfersFrom     FundTransfer[]       @relation("FundTransferFromGroup")
+  transfersTo       FundTransfer[]       @relation("FundTransferToGroup")
+  // Its store, and the loans made to it (increment 12d).
+  equipmentItems    EquipmentItem[]
+  equipmentLoans    EquipmentLoan[]      @relation("EquipmentLoanGroup")
+  equipmentBorrowed EquipmentLoan[]      @relation("EquipmentLoanBorrowerGroup")
+  stocktakes        EquipmentStocktake[]
 
   @@unique([id, unitId])
   @@index([unitId, isActive])
@@ -3403,4 +3415,241 @@ model SiblingLink {
 
   @@index([groupId])
   @@index([memberId])
+}
+
+// =====================================================================
+// Equipment, أمانة التجهيزات (increment 12d; docs/platform/12-offices.md
+// §8, §23; D115 question 18, D124). The troop, each unit and each group keep
+// a store: its lines (سجلّ الممتلكات), what leaves them, its loans (سجلّ
+// الإعارة) and its stocktakes (الجرد), the month's report. What a line
+// holds is computed by the database: what it came with, less what left it,
+// what a loan didn't bring back and what a stocktake didn't find; and of
+// that, what is out on loan. Nothing is deleted.
+// =====================================================================
+
+/// ممتاز، جيد جدًّا، جيد، سيّئ.
+enum EquipmentCondition {
+  EXCELLENT
+  VERY_GOOD
+  GOOD
+  POOR
+}
+
+/// Where a line entered by hand came from: bought, donated (by whom: the source note), from the troop, other.
+enum EquipmentSource {
+  PURCHASE
+  DONATION
+  TROOP
+  OTHER
+}
+
+/// Out of a line: it left the store; it moved to another store (a new line there); part of it changed condition (a new line here).
+enum EquipmentMovementKind {
+  LEFT
+  MOVED
+  CONDITION
+}
+
+/// Why it left: تلف، فقدان، إهداء، أخرى (with a note).
+enum EquipmentLeaveReason {
+  DAMAGED
+  LOST
+  GIVEN
+  OTHER
+}
+
+/// A member of the troop, a unit or a group of the troop, or someone outside it by name.
+enum EquipmentBorrowerKind {
+  MEMBER
+  PLACE
+  OUTSIDE
+}
+
+/// A line of a store's register: items of one name and one condition. Entered by hand, or made by a movement (moved
+/// from another store, or the part of a line whose condition changed), whose details the database copies. Its
+/// quantity and condition never change: what leaves it is a movement, a change of condition a new line.
+model EquipmentItem {
+  id             String                   @id @default(cuid())
+  /// Whose store: TROOP no unit, no group; UNIT a unit; GROUP a group of that unit (CHECK).
+  level          PositionLevel
+  unitId         String?
+  unitKind       String                   @default("unit") /// CHECK = 'unit'
+  unit           OrgNode?                 @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId        String?
+  group          ScoutGroup?              @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// Given by the database: never restarts. 0 = "the next one". Only a store's first line may name it (a paper register goes on).
+  serial         Int                      @default(0)
+  /// The day it entered this store: not after today, nor before its last stocktake.
+  date           DateTime                 @db.Date
+  name           String
+  /// Free: «خيم»، «أدوات طبخ»…
+  kind           String                   @default("")
+  /// What it came with; more than zero.
+  quantity       Int
+  condition      EquipmentCondition
+  /// The value of one, if known: both or neither, more than zero, whole pounds (CHECK).
+  unitValue      Decimal?                 @db.Decimal(14, 2)
+  currency       FundCurrency?
+  source         EquipmentSource
+  /// From whom or where: the donor, the shop.
+  sourceNote     String                   @default("")
+  notes          String                   @default("")
+  /// A line made by a movement: the line it came from.
+  fromItemId     String?
+  fromItem       EquipmentItem?           @relation("EquipmentItemFrom", fields: [fromItemId], references: [id], onDelete: Restrict)
+  madeItems      EquipmentItem[]          @relation("EquipmentItemFrom")
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String                   @default("")
+  createdById    String
+  createdAt      DateTime                 @default(now())
+  updatedById    String?
+  updatedAt      DateTime                 @updatedAt
+  movements      EquipmentMovement[]      @relation("EquipmentMovementItem")
+  /// The movement that made it, for a line made by one.
+  madeBy         EquipmentMovement?       @relation("EquipmentMovementTo")
+  loanItems      EquipmentLoanItem[]
+  stocktakeLines EquipmentStocktakeLine[]
+
+  @@index([level, date])
+  @@index([unitId, date])
+  @@index([groupId, date])
+  @@index([fromItemId])
+}
+
+/// Out of a line: left the store, moved to another store's new line, or part of it into a new line of another
+/// condition. Cancelled, never deleted; the line it made is cancelled with it.
+model EquipmentMovement {
+  id              String                  @id @default(cuid())
+  itemId          String
+  item            EquipmentItem           @relation("EquipmentMovementItem", fields: [itemId], references: [id], onDelete: Restrict)
+  kind            EquipmentMovementKind
+  quantity        Int
+  /// Not before the line's day, nor the store's last stocktake; not after today.
+  date            DateTime                @db.Date
+  /// LEFT only.
+  reason          EquipmentLeaveReason?
+  /// MOVED and CONDITION: the line it made.
+  toItemId        String?                 @unique
+  toItem          EquipmentItem?          @relation("EquipmentMovementTo", fields: [toItemId], references: [id], onDelete: Restrict)
+  note            String                  @default("")
+  /// A change of condition found by a stocktake: never cancelled.
+  stocktakeLineId String?                 @unique
+  stocktakeLine   EquipmentStocktakeLine? @relation(fields: [stocktakeLineId], references: [id], onDelete: Restrict)
+  cancelledAt     DateTime?
+  cancelledById   String?
+  cancelReason    String                  @default("")
+  createdById     String
+  createdAt       DateTime                @default(now())
+
+  @@index([itemId])
+}
+
+/// A loan from a store (سجلّ الإعارة): to whom, from when, until when; its lines.
+model EquipmentLoan {
+  id               String                @id @default(cuid())
+  /// The lending store, as for a line.
+  level            PositionLevel
+  unitId           String?
+  unitKind         String                @default("unit") /// CHECK = 'unit'
+  unit             OrgNode?              @relation("EquipmentLoanUnit", fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId          String?
+  group            ScoutGroup?           @relation("EquipmentLoanGroup", fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// Given by the database, per store.
+  serial           Int                   @default(0)
+  borrowerKind     EquipmentBorrowerKind
+  /// MEMBER: a member of the troop.
+  memberId         String?
+  member           Member?               @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  /// PLACE: the troop, a unit or a group of the troop (not the lending store).
+  borrowerLevel    PositionLevel?
+  borrowerUnitId   String?
+  borrowerUnitKind String                @default("unit") /// CHECK = 'unit'
+  borrowerUnit     OrgNode?              @relation("EquipmentLoanBorrowerUnit", fields: [borrowerUnitId, borrowerUnitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  borrowerGroupId  String?
+  borrowerGroup    ScoutGroup?           @relation("EquipmentLoanBorrowerGroup", fields: [borrowerGroupId, borrowerUnitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// OUTSIDE: a person or a body outside the troop.
+  borrowerName     String                @default("")
+  lentOn           DateTime              @db.Date
+  /// When it should come back; extended by the store's keeper.
+  dueOn            DateTime              @db.Date
+  notes            String                @default("")
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelReason     String                @default("")
+  createdById      String
+  createdAt        DateTime              @default(now())
+  updatedById      String?
+  updatedAt        DateTime              @updatedAt
+  items            EquipmentLoanItem[]
+
+  @@index([level, lentOn])
+  @@index([unitId, lentOn])
+  @@index([groupId, lentOn])
+  @@index([memberId])
+}
+
+/// A line of a loan: how many of a store's line, in what condition, and their return, once.
+model EquipmentLoanItem {
+  id               String              @id @default(cuid())
+  loanId           String
+  loan             EquipmentLoan       @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  itemId           String
+  item             EquipmentItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  quantity         Int
+  /// The line's condition when lent (the database checks it).
+  condition        EquipmentCondition
+  /// The return: the day, how many came back (the rest is lost) and in what condition.
+  returnedOn       DateTime?           @db.Date
+  returnedQuantity Int?
+  returnCondition  EquipmentCondition?
+  returnNote       String              @default("")
+  returnedById     String?
+  returnedAt       DateTime?
+
+  @@unique([loanId, itemId])
+  @@index([itemId])
+}
+
+/// A stocktake (الجرد), the month's report: on its day, every line of the store held, counted. Never changed.
+model EquipmentStocktake {
+  id          String                   @id @default(cuid())
+  level       PositionLevel
+  unitId      String?
+  unitKind    String                   @default("unit") /// CHECK = 'unit'
+  unit        OrgNode?                 @relation(fields: [unitId, unitKind], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
+  groupId     String?
+  group       ScoutGroup?              @relation(fields: [groupId, unitId], references: [id, unitId], onDelete: Restrict, onUpdate: Restrict)
+  /// The day it is recorded (Beirut): one a day, each after the previous one.
+  date        DateTime                 @db.Date
+  note        String                   @default("")
+  createdById String
+  createdAt   DateTime                 @default(now())
+  lines       EquipmentStocktakeLine[]
+
+  @@index([unitId, date])
+  @@index([groupId, date])
+}
+
+/// A line counted: what the store held of it (expected, the database's), what was out on loan, what was found and
+/// in what condition. What wasn't found leaves the line; a change of condition makes a new line.
+model EquipmentStocktakeLine {
+  id             String             @id @default(cuid())
+  stocktakeId    String
+  stocktake      EquipmentStocktake @relation(fields: [stocktakeId], references: [id], onDelete: Restrict)
+  itemId         String
+  item           EquipmentItem      @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// In the store then, out of loans: as the database counts it.
+  expected       Int
+  onLoan         Int
+  /// Found: from nothing up to what was expected.
+  counted        Int
+  /// The line's condition then, and the condition of what was found.
+  condition      EquipmentCondition
+  conditionFound EquipmentCondition
+  note           String             @default("")
+  movement       EquipmentMovement?
+
+  @@unique([stocktakeId, itemId])
+  @@index([itemId])
 }

@@ -23,6 +23,7 @@ import { seesLetters } from "./letter-screens";
 import { readsLetters } from "./letters";
 import { seesMeetings } from "./meeting-screens";
 import { seesFunds } from "./fund-screens";
+import { seesEquipment } from "./equipment-screens";
 import { readsMeetings } from "./meetings";
 import { loadMemberRecord } from "./history";
 import { parseMemberCode } from "./member-code";
@@ -108,6 +109,8 @@ export async function getWorkspace(actor: Actor) {
         meetings: await seesMeetings(db, grants),
         /** «الصناديق» (increment 12c1): the funds of the levels the reader reads. */
         funds: await seesFunds(db, grants),
+        /** «التجهيزات» (increment 12d): the stores of the levels the reader reads. */
+        equipment: await seesEquipment(db, grants),
         /** «التقارير» (increment 10a): whoever holds reports.view, in any scope; each report checks its own. */
         reports: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },

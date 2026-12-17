@@ -93,25 +93,31 @@ after(async () => {
 // ================================================== the access follows the appointment
 
 test("an appointment gives its office's access at its own place, at once when the appointer holds all of it", async () => {
-  const p = await person("أمين تجهيزات الفرقة", { groupId: gA1.id });
-  const a = await appoint(unitLeaderA, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
+  const p = await person("عضو مجلس الفرقة", { groupId: gA1.id });
+  const a = await appoint(unitLeaderA, { memberId: p.id, positionId: pos.unit_council_member, startDate: START });
   assert.equal(a.access, "LIVE");
   assert.deepEqual(await liveGrants(p.userId), [
-    { id: (await grantOf(a.id))[0].id, role: { key: "unit_quartermaster" }, scopeType: "UNIT", unitId: org.scoutsA.id, groupId: null, officialAssignmentId: a.id },
+    { id: (await grantOf(a.id))[0].id, role: { key: "unit_council_member" }, scopeType: "UNIT", unitId: org.scoutsA.id, groupId: null, officialAssignmentId: a.id },
   ]);
   assert.equal(await can(p, "dashboard.view", unitA()), true);
-  assert.equal(await can(p, "members.read", unitA()), false, "the equipment alone opens no member's file");
+  assert.equal(await can(p, "members.read", unitA()), false, "the council alone opens no member's file");
   const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: "role.grant", targetId: p.userId } });
   assert.equal(JSON.parse(entry.meta).appointmentId, a.id);
 
-  // The treasurer keeps the unit's fund, which its leader only reads (12c1): the leader's appointment waits, as a secretary's does.
-  const t = await person("أمين صندوق الفرقة", { groupId: gA1.id });
-  const kept = await appoint(unitLeaderA, { memberId: t.id, positionId: pos.unit_treasurer, startDate: START });
-  assert.equal(kept.access, "WAITING");
-  assert.equal((await getUsersScreen(troopLeader)).waiting.find((w) => w.appointmentId === kept.id)?.refused, "PRIVILEGE_ESCALATION");
-  await confirmOfficeAccess(admin, { appointmentId: kept.id });
-  assert.equal(await can(t, "funds.manage", unitA()), true);
-  assert.equal(await can(t, "members.read", unitA()), false, "the treasury alone opens no member's file");
+  // The treasurer keeps the unit's fund (12c1), the quartermaster its store (12d), which its leader only reads: the
+  // leader's appointment waits, as a secretary's does.
+  for (const [office, permission, name] of [
+    ["unit_treasurer", "funds.manage", "أمين صندوق الفرقة"],
+    ["unit_quartermaster", "equipment.manage", "أمين تجهيزات الفرقة"],
+  ] as const) {
+    const t = await person(name, { groupId: gA1.id });
+    const kept = await appoint(unitLeaderA, { memberId: t.id, positionId: pos[office], startDate: START });
+    assert.equal(kept.access, "WAITING", office);
+    assert.equal((await getUsersScreen(troopLeader)).waiting.find((w) => w.appointmentId === kept.id)?.refused, "PRIVILEGE_ESCALATION");
+    await confirmOfficeAccess(admin, { appointmentId: kept.id });
+    assert.equal(await can(t, permission, unitA()), true);
+    assert.equal(await can(t, "members.read", unitA()), false, `${office}: the office alone opens no member's file`);
+  }
 
   // A group's office: that group only.
   const s = await person("أمين سرّ الطليعة", { groupId: gA1.id });
@@ -208,10 +214,10 @@ test("a role given by hand at the same place is another thing: it doesn't end wi
 
 test("the account: created, linked or reactivated after the appointment, it gets the access then; unlinked, it loses it", async () => {
   const p = await person("عضو بلا حساب", {}, false);
-  const a = await appoint(admin, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
+  const a = await appoint(admin, { memberId: p.id, positionId: pos.unit_council_member, startDate: START });
   assert.equal(a.access, "NO_ACCOUNT");
   const account = await createUser(troopLeader, { username: `office-${randomUUID().slice(0, 8)}`, displayName: "حساب لاحق", memberId: p.id });
-  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key), ["unit_quartermaster"]);
+  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key), ["unit_council_member"]);
 
   await linkUserToMember(admin, { userId: account.id, memberId: null });
   assert.deepEqual(await liveGrants(account.id), []);
@@ -225,7 +231,7 @@ test("the account: created, linked or reactivated after the appointment, it gets
   const later = await appoint(admin, { memberId: p.id, positionId: pos.unit_treasurer, startDate: START });
   assert.equal(later.access, "NO_ACCOUNT");
   await reactivateUser(admin, { userId: account.id });
-  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key).sort(), ["unit_quartermaster", "unit_treasurer"]);
+  assert.deepEqual((await liveGrants(account.id)).map((g) => g.role.key).sort(), ["unit_council_member", "unit_treasurer"]);
 
   // Even a change made around the services ends it (the database), and it is logged.
   await prisma.user.update({ where: { id: account.id }, data: { memberId: null } });
@@ -332,14 +338,15 @@ test("the group's leader sets their group's offices, with what they hold there a
 });
 
 test("nobody gives themselves anything through an office", async () => {
-  // A unit leader who also keeps the unit's equipment.
-  const p = await person("قائد وأمين تجهيزات", { unitId: org.advanced.id });
+  // A unit leader who is also one of the unit's assistants (معاون): an office whose role holds nothing they lack. (The
+  // equipment officer's keeps the store since 12d, which no leader does.)
+  const p = await person("قائد ومعاون", { unitId: org.advanced.id });
   const leader = await appoint(admin, { memberId: p.id, positionId: pos.unit_leader, startDate: START });
   assert.equal(leader.access, "LIVE");
   const here = { kind: "unit", unitId: org.advanced.id } as const;
-  const own = await appoint(p.actor, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: START });
+  const own = await appoint(p.actor, { memberId: p.id, positionId: pos.assistant_moaawen, startDate: START });
   assert.equal(own.access, "LIVE", "the role alone gives nothing they lack");
-  const set = (on: string[]) => setOfficeOptions(p.actor, { positionId: pos.unit_quartermaster, unitId: org.advanced.id, on });
+  const set = (on: string[]) => setOfficeOptions(p.actor, { positionId: pos.assistant_moaawen, unitId: org.advanced.id, on });
   await rejectsWith(set(["attendance.record"]), "OFFICE_OPTION_NOT_YOURS");
   assert.equal(await can(p, "attendance.record", here), false);
   await set(["members.personal.read"]); // what they hold already: no gain
@@ -347,12 +354,12 @@ test("nobody gives themselves anything through an office", async () => {
   // The other way round: turned on first, then they appoint themselves. It waits.
   await endAssignment(p.actor, { assignmentId: own.id, date: "2026-03-01" });
   await set(["attendance.record"]);
-  const again = await appoint(p.actor, { memberId: p.id, positionId: pos.unit_quartermaster, startDate: "2026-03-02" });
+  const again = await appoint(p.actor, { memberId: p.id, positionId: pos.assistant_moaawen, startDate: "2026-03-02" });
   assert.equal(again.access, "WAITING");
   assert.equal(await can(p, "attendance.record", here), false);
   // Someone else in the same office gets it at once.
-  const other = await person("أمين تجهيزات آخر", { unitId: org.advanced.id });
-  assert.equal((await appoint(p.actor, { memberId: other.id, positionId: pos.unit_quartermaster, startDate: START })).access, "LIVE");
+  const other = await person("معاون آخر", { unitId: org.advanced.id });
+  assert.equal((await appoint(p.actor, { memberId: other.id, positionId: pos.assistant_moaawen, startDate: START })).access, "LIVE");
   assert.equal(await can(other, "attendance.record", here), true);
 });
 
@@ -365,10 +372,13 @@ test("what a leader adds to an office counts for whoever manages its holder's ac
   });
   const clerk = await userWith("of-clerk");
   await grantRole(admin, { userId: clerk.id, roleId: role.id, scopeType: "ORGANIZATION" });
-  const set = (on: string[]) => setOfficeOptions(troopLeader, { positionId: pos.troop_quartermaster, on });
+  // An office the troop added, whose role holds nothing the troop's leader lacks. (The troop's equipment officer keeps
+  // the store since 12d, which no leader does.)
+  const office = await createPosition(troopLeader, { titleAr: `مسؤول المكتبة ${randomUUID().slice(0, 6)}`, category: "ADMINISTRATIVE", level: "TROOP" });
+  const set = (on: string[]) => setOfficeOptions(troopLeader, { positionId: office.id, on });
 
-  const p = await person("أمين تجهيزات الفوج");
-  const a = await appoint(troopLeader, { memberId: p.id, positionId: pos.troop_quartermaster, startDate: START });
+  const p = await person("مسؤول المكتبة");
+  const a = await appoint(troopLeader, { memberId: p.id, positionId: office.id, startDate: START });
   assert.equal(a.access, "LIVE");
   await issueAccountLink(clerk.actor, { userId: p.userId });
   await set(["members.restricted.read"]);
@@ -378,8 +388,8 @@ test("what a leader adds to an office counts for whoever manages its holder's ac
   assert.equal((await getUserScreen(clerk.actor, p.userId)).can.manage, false);
 
   // Nor through a new account of their own making, for someone in that office.
-  const q = await person("أمين تجهيزات بلا حساب", {}, false);
-  await appoint(troopLeader, { memberId: q.id, positionId: pos.troop_quartermaster, startDate: START });
+  const q = await person("مسؤول مكتبة بلا حساب", {}, false);
+  await appoint(troopLeader, { memberId: q.id, positionId: office.id, startDate: START });
   const made = await createUser(clerk.actor, { username: `office-${randomUUID().slice(0, 8)}`, displayName: "حساب", password: "a-long-enough-password", memberId: q.id });
   assert.deepEqual(await liveGrants(made.id), [], "it waits for someone who reads the restricted data");
   // The work the leader hands out doesn't lock the leader out of the account.

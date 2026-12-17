@@ -48,6 +48,8 @@ export default async function AdminLayout({
         ...(can.meetings ? [{ href: "/admin/meetings", label: "محاضر الجلسات" }] : []),
         // The treasury's funds (increment 12c1).
         ...(can.funds ? [{ href: "/admin/funds", label: "الصناديق" }] : []),
+        // The quartermasters' stores (increment 12d).
+        ...(can.equipment ? [{ href: "/admin/equipment", label: "التجهيزات" }] : []),
         ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
         // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
         ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),

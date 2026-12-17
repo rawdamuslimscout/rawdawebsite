@@ -334,6 +334,14 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     ],
   },
   {
+    label: "أمانة التجهيزات",
+    permissions: [
+      { key: "equipment.read", label: "الاطّلاع على مخزن مستواه" },
+      { key: "equipment.oversee", label: "الاطّلاع على مخازن المستويات التي تحته أيضًا" },
+      { key: "equipment.manage", label: "أغراض مخزن مستواه وإعارتها وجردها" },
+    ],
+  },
+  {
     label: "الأنشطة والشارات",
     permissions: [
       { key: "activities.manage", label: "إدارة الأنشطة" },
