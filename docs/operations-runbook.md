@@ -2720,6 +2720,88 @@ Checked before merging, 2026-12-17:
   `mis…/admin/funds/troop/transfer` and a member's file go to the sign-in page.
 The first plan is the troop treasurer's, and the siblings are the troop secretary's to link.
 
+### Applying increment 12d: the stores
+
+One migration, `20261219120000_equipment` (06 D124). It adds:
+- six tables (`EquipmentItem`, `EquipmentMovement`, `EquipmentLoan`, `EquipmentLoanItem`,
+  `EquipmentStocktake`, `EquipmentStocktakeLine`), empty, five enums, their guards and the
+  functions that count what a line holds (9 `rf_*` triggers, 12 `rf_equipment_*` functions);
+- three permissions, `equipment.read`, `equipment.oversee` and `equipment.manage`: 13 rows of
+  `RolePermission` for the troop's leader and deputy, the units' and the groups' leaders and the
+  three equipment officers, each logged in `AuditLog` (one row per role, ids `audit_d124_…`);
+- six roles' descriptions rewritten (the troop's leader, the unit's and the group's leader, the
+  three equipment officers), where they still read as shipped.
+
+Nothing that exists changes otherwise. Apply the migration first, then merge: the running
+release reads none of the new tables, and the new permissions mean nothing to it. No setting,
+variable or R2 change. The one equipment officer's grant on production today, the troop's,
+given by hand, keeps the troop's store from the migration on.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-equipment-apply`,
+   with `rollback-equipment.sql`, `checks-12d.cjs` and `compare-12d.cjs`.
+2. Read-only precheck (`checks-12d.cjs precheck`, counts and keys only). Expect: 43 applied,
+   the last one `20261218120000_dues`, none unfinished; 203 role permissions, none of
+   equipment; the 6 descriptions as shipped; none of the stores' tables; no office option of
+   equipment; 126 tables with RLS; 154 `rf_*` triggers; every `rf_*` function naming its
+   schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-12d.cjs verify`): no drift; 44 applied; 216 role permissions, 13 of them of
+   equipment, logged in 7 rows; the 6 new descriptions; the 6 tables, empty; 132 tables with
+   RLS; 163 `rf_*` triggers; every `rf_*` function naming its schema; the other tables'
+   contents identical to the snapshot but for `Role`, `RolePermission` and `AuditLog`
+   (`compare-12d.cjs`).
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/equipment` and `mis…/admin/equipment/troop` go to the
+   sign-in page. Signed in as the troop leader: «التجهيزات» in the menu, the stores listed,
+   empty, read only. The first lines are the equipment officers' to record.
+
+Rollback (rehearsed), in one transaction: `rollback-equipment.sql`, kept with the snapshot.
+While no store holds a line, a loan or a stocktake, it takes the three permissions away from
+every role and option (logged), gives the descriptions back and drops the six tables, their
+functions and the five enums. Once one exists it refuses, and changes nothing: fix forward
+instead. Then promote the previous deployment on Vercel at once: the 12d code doesn't run
+without the migration.
+
+**Rehearsal, 2026-12-17.** On local copies: production's 43 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-17-before-equipment`, 3287
+rows in 125 tables):
+- the precheck and the verify scripts passed; no drift; 217 lines of the schema differ, all
+  the stores'; of the rows, only `AuditLog` (the 7 grants logged), `Role` (the 6
+  descriptions) and `RolePermission` (13 new) changed;
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  row but `AuditLog`'s, which keeps the 7 grants and the 7 removals logged; re-applied without
+  error;
+- through the new code, with made-up people: production's troop equipment officer's grant
+  keeping the troop's store; the troop's first line numbered 25, going on from a paper
+  register; 3 of its 8 tents moved to a unit's store, a line numbered 1 there; 1 changed
+  condition; the unit's leader keeping nothing, the troop's keeper only reading the unit's
+  store, the unit's treasurer reading none, the unit's leader reading it; a loan to a member
+  of the unit, overdue on the keeper's home page; returned 1 of 2, worse, a line of its own
+  and one lost; a stocktake of the 2 lines, its report with the loan and the movement; a
+  second the same day refused; 6 rows logged, none with a name (the script expected 7 at
+  least, a miscount of its own: one line, two movements, a loan, a return, a stocktake);
+- on that used copy, the rollback refused («The stores are in use»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-17:
+- 265 unit tests (7 new) and 331 integration tests (13 new). Earlier tests changed with it:
+  since the equipment officers keep a store no leader keeps, the offices' tests use another
+  office where an appointment's access had to go live at once (a council member, an
+  assistant, an office the troop added), and a unit's equipment officer appointed by its
+  leader now waits like its treasurer (`offices.int.ts`); the roles' permission lists
+  (`authorization.int.ts`); the workspace's sections (`portal.int.ts`). Typecheck, lint, the
+  production build.
+- The built app ran locally on made-up data, in a browser, as five people (81 checks): a
+  unit's equipment officer recording two lines (the first going on from 41), two tents changing
+  condition, one moved to a group's store and a rope lost; a loan to a member of the unit,
+  overdue, and one to another troop by name; the overdue loans on the home page; the return
+  with a rope lost and the tents back worse; a stocktake with one tent missing and the ropes
+  found in another condition, its report printed, no second that day, and nothing before it
+  cancellable; the group's officer seeing the moved tent and not the unit's store; the troop's
+  officer reading every store and keeping none of them; the unit's leader reading the unit's
+  store only, the borrower without a link to their file; a treasurer with no store. The pages
+  at a computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
