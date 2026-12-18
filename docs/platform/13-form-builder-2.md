@@ -1,6 +1,8 @@
 # 13 — The form builder, second part: design
 
-**Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).**
+**Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
+13a built 2026-12-18** (migration `20261220120000_form_core_fields`, rehearsed on a copy
+of production; §1.6), **not yet on production.**
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
@@ -36,15 +38,16 @@ A form editor may change, in a draft, the Arabic name (and the stored English na
 The new names are shown **wherever the system names them**:
 
 * the member's pages (profile, scouting, health, «معلومات إضافية»): section headings,
-  the facts, the edit forms and their error messages;
+  the facts and the edit forms;
 * حسابي (the member's own page);
 * the verification page, the completion lists («ناقص») and the members' screen;
 * the member lists and their downloads (column headings and their groups);
-* the health sheet (10c).
+* the health sheet (10c) and the list of proposed health changes (12a2).
 
 Not renamed: the public join form (its own text, 09), the letters' and the reports'
-fixed wording, and the choices of the official select fields (gender, marital status,
-blood type…: built-in lists, not the builder's options).
+fixed wording, the forms' error messages (one list for every form of the system), and the
+choices of the official select fields (gender, marital status, blood type…: built-in
+lists, not the builder's options).
 
 A list field of the official form («مؤسسة تعليمية واحدة على الأقل», «الرتب»…) is a
 block on its page. Where the block is the field's own (ranks, degrees, courses, the
@@ -98,7 +101,13 @@ Hidden, a field:
 Marital status can't be hidden while a custom field shown in the same version depends on
 it (D65: a condition's source must be shown). An **official section is never hidden**;
 when all its fields are hidden and it has no custom field, its block shows only the
-values already stored, and it leaves the verification list (nothing to review).
+values already stored, and it leaves the verification list (nothing to review): a file
+is verified without it, and the database holds the same rule. Two official sections can
+be emptied so: employment (both its fields) and the general section (languages and
+hobbies). Asked again, the section sends verified files back to review, as a new section
+does (03 §4's impact: «ملفّات موثّقة تعود إلى المراجعة (قسم جديد، أو قسم عاد يُطلب فيه
+حقل)»). The same holds for a section
+the troop added whose fields are all disabled.
 
 ### 1.4 What the builder may change, now
 
@@ -120,9 +129,40 @@ No new table and no data change: version 1 stays as it is.
   key is hideable (otherwise `RF_CORE_FIELD_FIXED`, as now).
 * A new guard on `SectionVersion`: an official section's version stays enabled
   (`RF_CORE_SECTION_FIXED`); the service refused it already.
+* `rf_member_verified_guard()`: a file becomes VERIFIED when every section that the
+  published version **asks a field in** is verified (4d: every enabled section).
+  Version 1 asks a field in each of its 9 sections, so nothing changes on production
+  until a version empties a section.
 
 The pairing of «هل يعمل حاليًا؟» and the current job, and the condition sources, are
 checked by the draft's validation before publishing.
+
+### 1.6 As built (2026-12-18)
+
+* **The builder.** Every field's form has its name, English name, help and order; an
+  official field also its required rule and explicit answers, and, for the 14, the check
+  «يُطلب في الاستمارة» (the employment pair says it goes with its partner, and the
+  service sets both). An official section's form has its name, English name,
+  description and order, never "enabled". A hidden official field is badged
+  «لا يُطلب» (a custom one «معطّل»), without «مطلوب».
+* **Review before publishing** lists the official fields no longer asked with how many
+  members have a value for each («حقول أساسية لن تُطلب بعد النشر»), and the publication's
+  audit entry records their keys. Hiding is refused by the service
+  (`CORE_FIELD_NOT_HIDEABLE`) and by the database; a split pair or a hidden condition
+  source is a problem that blocks publishing.
+* **The pages** (the member's profile, scouting, health, «معلومات إضافية», verification,
+  حسابي, the health sheet, the proposed health changes, the member lists) take the
+  names and order from the published version, through one helper (`form-view.ts`). The
+  pages' own blocks keep their place: on the scouting page the details and the placement
+  first, the tasks last; in the leadership section the extra information first and the
+  external positions last. A section's configured description follows the page's own
+  sentence.
+* **Hidden values**: a stored value shows as «name (لم يعد يُطلب)», read only; a list
+  keeps its entries without "add", "edit" or "remove"; an empty hidden field is not
+  shown at all. The server drops a value sent for a hidden field (the other fields of
+  the form still save) and refuses an entry added to a hidden list (`FIELD_NOT_ASKED`).
+* **Not renamed**, as §1.1 says: the forms' error messages (one shared list), the join
+  form, the letters and reports' wording, the official select fields' choices.
 
 ## 2. 13b: forms and default values
 
@@ -214,4 +254,4 @@ Each is applied on production only with the user's approval naming its migration
   per-unit form variants, public forms made with the builder.
 * **To confirm**: who counts as a leader (§3); that hidden values are shown read only
   (§1.3); that a renamed field keeps its old name in past audit entries (they record
-  keys, never names).
+  keys, never names); that a section with nothing asked needs no review (§1.3).
