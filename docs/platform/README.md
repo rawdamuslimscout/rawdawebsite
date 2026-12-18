@@ -25,6 +25,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
 | [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, live 2026-12-18 (D124) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
+| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); to build as 13a–13d |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -498,10 +499,10 @@ changed, printed for the keeper's and the leader's signatures. Rules in D124 and
 local copy of production's data, rollback and re-apply included; how it was applied is in
 the runbook (§4).
 
-**Not built yet**, in the order the user chose (2026-12-10, then 2026-12-15):
+**Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, then 2026-12-18):
+- the form builder's second part, 13a–13d ([13-form-builder-2.md](13-form-builder-2.md), D125):
+  the parts of the form builder named in D68;
 - the import (6), last.
-
-Also the parts of the form builder named in D68.
 
 ## Decision log
 
