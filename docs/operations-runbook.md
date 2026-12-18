@@ -2802,6 +2802,26 @@ Checked before merging, 2026-12-17:
   store only, the borrower without a link to their file; a treasurer with no store. The pages
   at a computer's and a phone's width.
 
+**Done on production, 2026-12-18**, with the user's approval ("go ahead, apply the migration
+20261219120000_equipment, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-18-before-equipment-apply` (read-only, 126 tables, 3330 rows
+  with the migrations' own: the same counts as the rehearsal's snapshot, so nothing had changed
+  since; with the rollback, the checks and the compare); precheck all as expected (one equipment
+  officer's grant, the troop's, given by hand; no current equipment officer's appointment);
+  applied at 14:23 UTC; verify all OK (44 applied, 216 role permissions with 13 of equipment,
+  logged in 7 rows, the 6 tables empty, 132 tables with RLS, 163 `rf_*` triggers), no drift;
+  compared with the backup: `AuditLog` +7, `Role` 6 descriptions, `RolePermission` +13, the
+  migration's own entry, every other table identical;
+- then merged to `main` (`c56381d`, which also carried 12c2's record), pushed at 14:25 UTC.
+  **Vercel's deployment of it failed** about three minutes later; its log couldn't be read from
+  here, a clean clone of that commit installed and built without error, and Vercel's status
+  page was green. The old release ran on the new schema meanwhile. An empty commit
+  (`3a2c5a6`), pushed with the user's approval at 14:34 UTC, was deployed at 14:39 UTC;
+- signed out, `mis…/admin/equipment`, `mis…/admin/equipment/troop` and its stocktakes go to the
+  sign-in page, `www…/admin/equipment` goes to `mis…`, the home page answers.
+The first lines are the equipment officers' to record; a leader's appointment of one waits for
+the system administrator's confirmation.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
