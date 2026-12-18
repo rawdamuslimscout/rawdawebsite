@@ -2997,6 +2997,21 @@ Checked before merging, 2026-12-18:
   a field without one «—», not its default, and no input. The pages at a computer's and a
   phone's width.
 
+**Done on production, 2026-12-18**, with the user's approval ("go ahead, apply the migration
+20261221120000_field_defaults, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-18-before-field-defaults-apply` (read-only, 132 tables, 3352
+  rows with the migrations' own: the rehearsal snapshot's, so nothing had changed since; with
+  the rollback, the checks and the compare); precheck all as expected; applied at 18:59 UTC;
+  verify all OK (46 applied, the column there with no default, the guard checking defaults
+  and keeping 13a's rules, the key check widened), no drift; compared with the backup: only
+  the migration's own entry, every other table identical; 132 tables with RLS, 164 `rf_*`
+  triggers;
+- then merged to `main` (`d59fa30`, which also carried 13a's record), pushed at 19:00 UTC,
+  deployed by Vercel at 19:03 UTC;
+- signed out, `mis…/admin/profile-config`, its preview and `mis…/admin/me` go to the sign-in
+  page, `www…/admin/me` goes to `mis…`, the home page answers.
+No draft was started: which field has a default is the troop's to choose.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

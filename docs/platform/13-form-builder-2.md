@@ -2,8 +2,8 @@
 
 **Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
 13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
-at 18:17 UTC; §1.6). **13b built 2026-12-18** (migration `20261221120000_field_defaults`,
-§2.4), to apply with the user's approval.
+at 18:17 UTC; §1.6). **13b live 2026-12-18** (migration `20261221120000_field_defaults` at
+18:59 UTC, the code at 19:03 UTC; §2.4).
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
