@@ -32,6 +32,7 @@ import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
 import { loadScoutingSections } from "./scouting-screens";
 import { loadConfig } from "./config";
+import { ownCustomFields } from "./custom-fields";
 import { formView } from "./form-view";
 import { changeableRecords, currentRecordDocuments, loadMemberRecords, recordDocumentStates } from "./record-documents";
 import { loadUnit, positionTitle, TITLE_UNIT_SELECT, titleUnit, unitTerm } from "./structure";
@@ -161,10 +162,13 @@ export async function getMyAccount(actor: Actor) {
     let record = null;
     if (user.memberId) {
       const full = await loadMemberRecord(db, user.memberId, true);
+      const config = await loadConfig(db, "published");
       record = {
         member: full.member,
         /** The official form's names and order (13a): of what this page shows, never a restricted or health field. */
-        form: formView(await loadConfig(db, "published"), (f) => (f.sensitivity === "GENERAL" || f.sensitivity === "PERSONAL") && f.sectionKey !== "health"),
+        form: formView(config, (f) => (f.sensitivity === "GENERAL" || f.sensitivity === "PERSONAL") && f.sectionKey !== "health"),
+        /** The troop's own fields the member reads of themselves (13b), read only. */
+        extra: await ownCustomFields(db, user.memberId, config),
         profile: await loadPersonalSections(db, user.memberId, false),
         scouting: await loadScoutingSections(db, user.memberId, false),
         current: {

@@ -14,6 +14,7 @@ import {
 import { PeriodForm, RatePair, RATES_NOTE, StatusCountBadges, STATUS_TONE } from "../_registry/attendance-ui";
 import { load } from "../_registry/load";
 import { addressFacts, contactFacts, educationFacts, employmentFacts, personalFacts } from "../_registry/profile-facts";
+import { customFacts } from "../_registry/custom-fields-block";
 import {
   courseFacts,
   degreeFacts,
@@ -232,6 +233,16 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
             title="المناصب في المفوضية وخارج الفوج"
             rows={record.scouting.externalPositions.map((e) => ({ id: e.id, title: e.title, current: e.isCurrent, facts: externalPositionFacts(e) }))}
           />
+          {record.extra.length > 0 && (
+            <Section title="معلومات إضافية" description="حقول أضافها الفوج إلى الاستمارة، للاطّلاع فقط كما هي في السجلّ.">
+              {record.extra.map((s) => (
+                <div key={s.key} className="mt-5 first:mt-0">
+                  <p className="mb-2 text-xs font-bold text-brand-purple">{s.labelAr}</p>
+                  <Facts items={customFacts(s.fields)} />
+                </div>
+              ))}
+            </Section>
+          )}
         </>
       )}
 

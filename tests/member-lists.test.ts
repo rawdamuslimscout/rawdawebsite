@@ -37,6 +37,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     maxLength: null,
     sensitivity: "GENERAL",
     isExportable: true,
+    defaultValue: null,
     options: [],
     conditions: [],
     accessRules: [],

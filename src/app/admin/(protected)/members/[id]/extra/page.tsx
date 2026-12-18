@@ -34,7 +34,7 @@ export default async function MemberExtraPage({ params }: { params: Promise<{ id
 
       {sections.map((s) => (
         <Section key={s.key} title={s.labelAr} description={s.descriptionAr || undefined}>
-          {s.fields.length === 0 ? <Empty>لا تظهر حقول هذا القسم لأدوارك.</Empty> : <CustomFieldsBlock memberId={member.id} sectionKey={s.key} fields={s.fields} />}
+          {s.fields.length === 0 ? <Empty>لا تظهر حقول هذا القسم لأدوارك.</Empty> : <CustomFieldsBlock memberId={member.id} sectionKey={s.key} fields={s.fields} form={s.form} />}
         </Section>
       ))}
 

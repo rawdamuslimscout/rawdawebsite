@@ -141,7 +141,7 @@ export {
   getConfigPreview,
   getDraftReview,
 } from "./config-admin";
-export { setCustomFieldValues, getMemberExtraScreen, type CustomFieldView } from "./custom-fields";
+export { setCustomFieldValues, getMemberExtraScreen, type CustomFieldView, type CustomForm } from "./custom-fields";
 export { getMemberRecord } from "./history";
 export { listMembers } from "./directory";
 export {

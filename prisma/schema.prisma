@@ -1880,6 +1880,9 @@ model FieldVersion {
   maxLength          Int?
   sensitivity        Sensitivity
   isExportable       Boolean              @default(true)
+  /// Custom fields (13b): the value a form starts with when the member has none, in the form's
+  /// own format (option keys joined by commas). Stored in a member's file only when a form is saved.
+  defaultValue       String?
 
   @@unique([schemaVersionId, fieldId])
 }

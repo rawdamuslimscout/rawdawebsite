@@ -4,9 +4,10 @@ import { evaluate, resolveTarget, type Grants, type Permission, type ResolvedTar
 import { actorGrants, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read as readScreen, type Tx } from "./common";
 import { CORE_CONDITION_SOURCES, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import { conditionHolds, type LiveRules } from "./conditions";
 import type { FileFieldState } from "./document-rules";
 import { fail } from "./errors";
-import { answerOf, FieldValueError, parseFieldValue, shownFields, type StoredValue } from "./field-values";
+import { answerOf, defaultAnswer, FieldValueError, parseFieldValue, shownFields, type StoredValue } from "./field-values";
 import { currentFieldDocuments, documentsOf, fieldStateOf } from "./file-fields";
 import { loadMember, memberTarget } from "./placement";
 
@@ -19,7 +20,9 @@ import { loadMember, memberTarget } from "./placement";
  * field is shown only while its conditions hold; the server evaluates them
  * again and ignores values sent for hidden fields. A file field (increment
  * 5b, the identity PDF included) shows its current documents' state; its
- * documents are uploaded on the documents page.
+ * documents are uploaded on the documents page. Since 13b a form shows and
+ * hides its fields while it is filled, and starts a field with no value nor
+ * explicit answer with its default, stored only when the form is saved.
  */
 
 export const CLASS_READ: Record<Sensitivity, Permission> = {
@@ -107,12 +110,25 @@ export type CustomFieldView = {
   limits: { minNumber: string | null; maxNumber: string | null; minLength: number | null; maxLength: number | null };
   /** File fields: the state of their current documents, and those the reader may see (no title or file name). */
   file: { state: FileFieldState; documents: { status: DocumentStatus; uploadedAt: Date; expiresOn: Date | null }[] } | null;
+  /** What the form's input starts with (13b): the stored value, else the field's default unless the member has an explicit answer. */
+  input: string[];
+  /** The input starts with the default, not a stored value. */
+  prefilled: boolean;
 };
+
+/**
+ * A section's form of custom fields (13b): every field the reader may change,
+ * shown or hidden by its conditions, and the rules the browser follows to show
+ * them while the form is filled. A condition on a source outside the form is
+ * decided here, from the stored answers: no other answer reaches the browser.
+ */
+export type CustomForm = { fields: (CustomFieldView & { shown: boolean })[]; rules: LiveRules };
 
 /**
  * The custom fields of some sections that the reader may see, with their
  * values. Hidden by a condition: not listed. `withDisabled` adds the values
  * kept for fields since disabled (read-only), for the registry's own view.
+ * `form`: the section's form for the fields the reader may change (13b).
  */
 export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string, sectionKeys: readonly string[], options: { withDisabled?: boolean; config?: ProfileConfig } = {}) {
   const config = options.config ?? (await loadConfig(db, "published"));
@@ -121,13 +137,20 @@ export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string,
   const live = new Set(liveFields(config).map((f) => f.key));
   const { answers, stored } = await loadAnswers(db, memberId, config);
   const shown = shownFields(liveFields(config), answers);
-  const blocks: Record<string, { fields: CustomFieldView[]; disabled: CustomFieldView[] }> = {};
-  for (const key of sectionKeys) blocks[key] = { fields: [], disabled: [] };
+  const blocks: Record<string, { fields: CustomFieldView[]; disabled: CustomFieldView[]; form: CustomForm | null }> = {};
+  for (const key of sectionKeys) blocks[key] = { fields: [], disabled: [], form: null };
   const isFile = (f: ConfigField) => f.dataType === "FILE";
   const documents = config.fields.some((f) => isFile(f) && blocks[f.sectionKey]) ? await currentFieldDocuments(db, memberId) : [];
+  // An explicit answer («غير معروف», «لا ينطبق») is an answer: no default over it.
+  const customKeys = config.fields.filter((f) => f.source === "CUSTOM" && blocks[f.sectionKey]).map((f) => f.key);
+  const explicit = new Set(
+    customKeys.length ? (await db.memberFieldResponse.findMany({ where: { memberId, fieldKey: { in: customKeys } }, select: { fieldKey: true } })).map((r) => r.fieldKey) : [],
+  );
+  const editable: Record<string, { field: ConfigField; view: CustomFieldView }[]> = {};
   for (const field of config.fields) {
     if ((field.source !== "CUSTOM" && !isFile(field)) || !blocks[field.sectionKey] || !fieldAccess(grants, target, field, "VIEW")) continue;
     const value = isFile(field) ? [] : answerOf(stored.get(field.id) ?? null);
+    const input = value.length || isFile(field) || explicit.has(field.key) ? value : defaultAnswer(field);
     const view: CustomFieldView = {
       key: field.key,
       labelAr: field.labelAr,
@@ -149,14 +172,43 @@ export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string,
               .map((d) => ({ status: d.reviewStatus, uploadedAt: d.uploadedAt, expiresOn: d.expiresOn })),
           }
         : null,
+      input,
+      prefilled: !value.length && input.length > 0,
     };
     if (live.has(field.key)) {
       if (shown.has(field.key)) blocks[field.sectionKey].fields.push(view);
+      if (view.canEdit) (editable[field.sectionKey] ??= []).push({ field, view });
     } else if (options.withDisabled && value.length) {
       blocks[field.sectionKey].disabled.push(view);
     }
   }
+  for (const [sectionKey, inForm] of Object.entries(editable)) blocks[sectionKey].form = customForm(config, answers, inForm);
   return blocks;
+}
+
+/**
+ * One section's form (13b): its fields start with their inputs; a condition on
+ * one of them is followed live, one on any other source is decided now, with
+ * the stored answers and the form's starting inputs (the same rule as
+ * shownFields, which the server applies again on saving).
+ */
+function customForm(config: ProfileConfig, answers: ReadonlyMap<string, readonly string[]>, inForm: { field: ConfigField; view: CustomFieldView }[]): CustomForm {
+  const keys = new Set(inForm.map((f) => f.field.key));
+  const start = new Map(answers);
+  for (const { field, view } of inForm) start.set(field.key, view.input);
+  const liveList = liveFields(config);
+  const liveKeys = new Set(liveList.map((f) => f.key));
+  const shown = shownFields(liveList, start);
+  const sourceShown = (key: string) => !liveKeys.has(key) || shown.has(key);
+  const rules: LiveRules = {};
+  for (const { field } of inForm) {
+    const outside = field.conditions.filter((c) => !keys.has(c.dependsOnKey));
+    rules[field.key] = {
+      fixed: outside.every((c) => conditionHolds(c.operator, c.values, sourceShown(c.dependsOnKey) ? (start.get(c.dependsOnKey) ?? []) : [])),
+      live: field.conditions.filter((c) => keys.has(c.dependsOnKey)).map((c) => ({ source: c.dependsOnKey, operator: c.operator, values: [...c.values] })),
+    };
+  }
+  return { fields: inForm.map(({ field, view }) => ({ ...view, shown: shown.has(field.key) })), rules };
 }
 
 const setInput = z.object({
@@ -241,6 +293,51 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     }
     return { changed };
   });
+}
+
+/**
+ * The troop's own fields a member reads of themselves on حسابي (13b, 13 §2.3):
+ * general and personal ones without access rules (a field limited to some
+ * roles is not the member's to read), not files, never in the health section,
+ * shown by their conditions. Read only, with the stored values (never a
+ * default). By section, in the published order.
+ */
+export async function ownCustomFields(db: Tx, memberId: string, config: ProfileConfig) {
+  const live = liveFields(config);
+  const { answers } = await loadAnswers(db, memberId, config);
+  const shown = shownFields(live, answers);
+  const readable = live.filter(
+    (f) =>
+      f.source === "CUSTOM" &&
+      f.dataType !== "FILE" &&
+      (f.sensitivity === "GENERAL" || f.sensitivity === "PERSONAL") &&
+      f.accessRules.length === 0 &&
+      f.sectionKey !== "health" &&
+      shown.has(f.key),
+  );
+  const view = (f: ConfigField): CustomFieldView => {
+    const value = answers.get(f.key) ?? [];
+    return {
+      key: f.key,
+      labelAr: f.labelAr,
+      helpAr: f.helpAr,
+      dataType: f.dataType,
+      displayAs: f.displayAs,
+      isRequired: f.isRequired,
+      isEnabled: true,
+      options: f.options.filter((o) => value.includes(o.key)).map((o) => ({ key: o.key, labelAr: o.labelAr, isActive: o.isActive })),
+      value: [...value],
+      canEdit: false,
+      limits: { minNumber: null, maxNumber: null, minLength: null, maxLength: null },
+      file: null,
+      input: [],
+      prefilled: false,
+    };
+  };
+  return config.sections
+    .filter((s) => s.isEnabled)
+    .map((s) => ({ key: s.key, labelAr: s.labelAr, fields: readable.filter((f) => f.sectionKey === s.key).map(view) }))
+    .filter((s) => s.fields.length);
 }
 
 /** The condition sources a field may use (for the builder): core sources and custom fields. */
