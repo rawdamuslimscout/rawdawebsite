@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getConfigPreview } from "@/modules/registry";
-import { ANSWER_LABELS, FIELD_TYPE_LABELS, OPERATOR_LABELS, SENSITIVITY_LABELS } from "@/modules/registry/labels";
+import { ANSWER_LABELS, FIELD_TYPE_LABELS, OPERATOR_LABELS, SENSITIVITY_LABELS, formCategoriesLabel } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
 import { Badge, PageHeader, Section, inputClass } from "../../_registry/ui";
 import { buttonClass } from "../../_registry/buttons";
@@ -59,14 +59,19 @@ export default async function ProfileConfigPreviewPage({ searchParams }: { searc
       <PageHeader
         title={`معاينة الاستمارة: ${which === "draft" ? `المسودّة رقم ${preview.number}` : `النسخة المنشورة رقم ${preview.number}`}`}
         back={{ href: "/admin/profile-config", label: "استمارة الملف" }}
-        subtitle="الأقسام والحقول المفعّلة كما تظهر في ملفّ عضو فارغ. الحقل الذي له شرط يظهر للعضو عند تحقّق شرطه فقط."
+        subtitle="الأقسام والحقول المفعّلة كما تظهر في ملفّ عضو فارغ. الحقل الذي له شرط يظهر للعضو عند تحقّق شرطه فقط، والقسم أو الحقل المحدّد بفئات يُطلب ممّن ينتمي إليها فقط."
       >
         <Link href={which === "draft" ? "/admin/profile-config/preview" : "/admin/profile-config/preview?which=draft"} className={buttonClass("secondary")}>
           {which === "draft" ? "معاينة المنشورة" : "معاينة المسودّة"}
         </Link>
       </PageHeader>
       {preview.sections.map((s) => (
-        <Section key={s.key} title={s.labelAr} description={s.descriptionAr || undefined}>
+        <Section
+          key={s.key}
+          title={s.labelAr}
+          description={s.descriptionAr || undefined}
+          actions={s.categories.length > 0 ? <Badge tone="amber">يُطلب من: {formCategoriesLabel(s.categories, preview.stages)}</Badge> : null}
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             {s.fields.map((f) => (
               <div key={f.key}>
@@ -75,6 +80,7 @@ export default async function ProfileConfigPreviewPage({ searchParams }: { searc
                   {f.isRequired && <Badge tone="green">مطلوب</Badge>}
                   <Badge tone="gray">{FIELD_TYPE_LABELS[f.dataType]}</Badge>
                   <Badge tone="gray">{SENSITIVITY_LABELS[f.sensitivity]}</Badge>
+                  {f.categories.length > 0 && <Badge tone="amber">يُطلب من: {formCategoriesLabel(f.categories, preview.stages)}</Badge>}
                 </p>
                 <Sample field={f} />
                 {f.helpAr && <p className="mt-1 text-xs text-brand-ink/55">{f.helpAr}</p>}

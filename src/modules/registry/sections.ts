@@ -2,6 +2,7 @@ import type { RegistryStatus, ReviewDecision } from "@prisma/client";
 import type { Actor } from "./access";
 import type { Tx } from "./common";
 import { CORE_SECTION_KEYS } from "./config";
+import { memberSectionKeys } from "./member-config";
 
 /**
  * The sections of a member's file that are verified one by one (02 §9): the
@@ -159,24 +160,6 @@ export type SectionView = {
 };
 
 /**
- * The keys of the sections a verification covers in the published
- * configuration, in order: enabled and asking at least one field
- * (reviewedSections, the database's rule for a VERIFIED file).
- */
-export async function publishedSectionKeys(db: Tx): Promise<string[]> {
-  const rows = await db.sectionVersion.findMany({
-    where: {
-      isEnabled: true,
-      schemaVersion: { status: "PUBLISHED" },
-      section: { fields: { some: { versions: { some: { isEnabled: true, schemaVersion: { status: "PUBLISHED" } } } } } },
-    },
-    select: { order: true, section: { select: { key: true } } },
-    orderBy: [{ order: "asc" }],
-  });
-  return rows.map((r) => r.section.key);
-}
-
-/**
  * Each section's state: VERIFIED or CHANGES_REQUESTED while its latest review
  * says so and nothing changed since (the rule the database applies before a
  * file becomes VERIFIED); PENDING otherwise.
@@ -185,7 +168,8 @@ export async function loadSectionViews(db: Tx, memberId: string, keys?: readonly
   const [states, reviews, sectionKeys] = await Promise.all([
     db.sectionState.findMany({ where: { memberId } }),
     db.sectionReview.findMany({ where: { memberId }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }),
-    keys ? Promise.resolve([...keys]) : publishedSectionKeys(db),
+    // By default the sections the member's verification covers (asked of them, 13c): the database's rule for a VERIFIED file.
+    keys ? Promise.resolve([...keys]) : memberSectionKeys(db, memberId),
   ]);
   return sectionViewsOf(sectionKeys, states, reviews);
 }

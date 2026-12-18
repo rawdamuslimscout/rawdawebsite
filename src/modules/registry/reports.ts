@@ -13,7 +13,8 @@ import { actorGrants, type Actor } from "./access";
 import { activityScopes, beirutToday } from "./activities";
 import { getAttendanceSummaryScreen } from "./attendance-summary";
 import { auditTx, inTransaction, read, type Tx } from "./common";
-import { loadConfig, reviewedSections } from "./config";
+import { forMember, hasCategories, loadConfig, reviewedSections } from "./config";
+import { memberCategories } from "./member-config";
 import { fail } from "./errors";
 import { ageOn } from "./join-age";
 import { END_REASON_LABELS, JOIN_STATUS_LABELS, POSITION_LEVEL_LABELS, REGISTRY_STATUS_LABELS } from "./labels";
@@ -733,9 +734,11 @@ async function filesReport(ctx: Ctx): Promise<Body> {
     }),
     loadConfig(ctx.db, "published"),
   ]);
-  const sections = reviewedSections(config);
   const open = members.filter((m) => m.registryStatus === "PENDING_REVIEW" || m.registryStatus === "CHANGES_REQUESTED");
   const ids = open.map((m) => m.id);
+  // The sections each file's verification covers: those asked of its member (13c).
+  const who = hasCategories(config) ? await memberCategories(ctx.db, ids) : null;
+  const sectionsOf = (memberId: string) => reviewedSections(who ? forMember(config, who.get(memberId)!) : config);
   const [states, reviews] = await Promise.all([
     ids.length ? ctx.db.sectionState.findMany({ where: { memberId: { in: ids } } }) : [],
     ids.length ? ctx.db.sectionReview.findMany({ where: { memberId: { in: ids } }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }) : [],
@@ -756,7 +759,7 @@ async function filesReport(ctx: Ctx): Promise<Body> {
       } else {
         // The sections the reader would see on the member's verification page.
         const target: ResolvedTarget = { kind: "member", ended: false, unitId, groupIds: m.groupMemberships.map((g) => g.groupId), formerUnitIds: [] };
-        const seen = sections.filter((s) =>
+        const seen = sectionsOf(m.id).filter((s) =>
           sectionShown(s.key, {
             G: true,
             P: evaluate(ctx.grants, "members.personal.read", target),

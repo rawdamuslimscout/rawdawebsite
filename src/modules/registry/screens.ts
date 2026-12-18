@@ -31,7 +31,7 @@ import { groupOfficeAllowed, managesOffices, officeAccessOf, waitingOfficeAccess
 import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
 import { loadScoutingSections } from "./scouting-screens";
-import { loadConfig } from "./config";
+import { loadMemberConfig } from "./member-config";
 import { ownCustomFields } from "./custom-fields";
 import { formView } from "./form-view";
 import { changeableRecords, currentRecordDocuments, loadMemberRecords, recordDocumentStates } from "./record-documents";
@@ -162,7 +162,8 @@ export async function getMyAccount(actor: Actor) {
     let record = null;
     if (user.memberId) {
       const full = await loadMemberRecord(db, user.memberId, true);
-      const config = await loadConfig(db, "published");
+      // The form as the member is asked it (13c).
+      const config = await loadMemberConfig(db, user.memberId);
       record = {
         member: full.member,
         /** The official form's names and order (13a): of what this page shows, never a restricted or health field. */

@@ -1,9 +1,10 @@
 import type { ResponseState, Sensitivity } from "@prisma/client";
 import type { Tx } from "./common";
-import { fieldByKey, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import { askedFields, fieldByKey, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
 import { answerOf, shownFields } from "./field-values";
 import { loadAnswers } from "./custom-fields";
 import { currentFieldDocuments, fieldStateOf } from "./file-fields";
+import { loadMemberConfig } from "./member-config";
 import type { SectionKey } from "./sections";
 
 /**
@@ -55,7 +56,8 @@ type Reader = { P: boolean; R: boolean; H: boolean; canView?: (field: ConfigFiel
  * conditions from the configuration; the employment rule of the form built in).
  */
 export async function loadCompletion(db: Tx, memberId: string, read: Reader, given?: ProfileConfig): Promise<CompletionItem[]> {
-  const config = given ?? (await loadConfig(db, "published"));
+  // The form as this member is asked it (13c), unless the caller gives one: a field outside their categories isn't required of them.
+  const config = given ?? (await loadMemberConfig(db, memberId));
   const live = liveFields(config);
   const readable = (f: ConfigField) =>
     (f.sensitivity === "GENERAL" || (f.sensitivity === "PERSONAL" && read.P) || (f.sensitivity === "RESTRICTED" && read.R) || (f.sensitivity === "HEALTH" && read.H)) &&
@@ -162,7 +164,7 @@ export async function loadCompletion(db: Tx, memberId: string, read: Reader, giv
 
   // Conditions: custom ones from the configuration; the form's employment rule built in.
   const { answers, stored } = await loadAnswers(db, memberId, config);
-  const shown = shownFields(live, answers);
+  const shown = shownFields(askedFields(config), answers);
   const applies = (f: ConfigField) => shown.has(f.key) && (f.key !== "employment.currentJob" || (answers.get("member.isEmployed") ?? [])[0] === "YES");
   const fields = candidates.filter(applies);
   const responses = await db.memberFieldResponse.findMany({

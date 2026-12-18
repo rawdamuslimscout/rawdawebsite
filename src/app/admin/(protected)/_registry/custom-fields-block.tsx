@@ -1,4 +1,5 @@
 import type { CustomFieldView, CustomForm } from "@/modules/registry";
+import { NOT_ASKED } from "@/modules/registry/form-view";
 import { ANSWER_LABELS, FILE_FIELD_STATE_LABELS, formatDateTime } from "@/modules/registry/labels";
 import { setCustomValuesAction } from "../members/[id]/extra/actions";
 import { ActionForm, Disclosure } from "./forms";
@@ -62,8 +63,9 @@ export function customValueText(field: CustomFieldView): React.ReactNode {
   }
 }
 
+/** A field's facts; one not asked of the member (outside its categories, 13c) is marked so, as an official field no longer asked is. */
 export const customFacts = (fields: CustomFieldView[], memberId?: string) =>
-  fields.map((f) => ({ label: `${f.labelAr}${f.isRequired ? " *" : ""}`, value: f.file ? fileValue(f, memberId) : customValueText(f) }));
+  fields.map((f) => ({ label: `${f.labelAr}${f.outside ? ` (${NOT_ASKED})` : f.isRequired ? " *" : ""}`, value: f.file ? fileValue(f, memberId) : customValueText(f) }));
 
 function Input({ field }: { field: CustomFieldView }) {
   const name = `cf:${field.key}`;

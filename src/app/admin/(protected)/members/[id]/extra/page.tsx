@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * The sections the troop added to the profile (increment 4d), and the values
- * kept for fields since disabled (read-only). Each field appears only to
+ * kept for fields since disabled (read-only). A section not asked of this
+ * member (outside its categories, 13c) shows only what it holds, read only. Each field appears only to
  * readers its sensitivity and access rules allow; health values stay on the
  * health page, where every opening is audited.
  */
@@ -33,7 +34,11 @@ export default async function MemberExtraPage({ params }: { params: Promise<{ id
       {sections.length === 0 && disabled.length === 0 && <Empty>لا توجد أقسام إضافية في الاستمارة حاليًا.</Empty>}
 
       {sections.map((s) => (
-        <Section key={s.key} title={s.labelAr} description={s.descriptionAr || undefined}>
+        <Section
+          key={s.key}
+          title={s.labelAr}
+          description={s.asked ? s.descriptionAr || undefined : "لا يُطلب هذا القسم من هذا العضو بحسب فئته (مرحلة وحدته، أو كونه قائدًا): تبقى قيمه المحفوظة للاطّلاع، ولا تُعدَّل."}
+        >
           {s.fields.length === 0 ? <Empty>لا تظهر حقول هذا القسم لأدوارك.</Empty> : <CustomFieldsBlock memberId={member.id} sectionKey={s.key} fields={s.fields} form={s.form} />}
         </Section>
       ))}

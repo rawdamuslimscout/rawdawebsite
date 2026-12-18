@@ -136,6 +136,7 @@ export {
   updateOption,
   setConditions,
   setAccessRules,
+  setCategories,
   publishDraft,
   getProfileConfigScreen,
   getConfigPreview,

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { requireActor } from "@/lib/session";
 import { getMemberScoutingScreen } from "@/modules/registry";
-import { fieldName, formFacts, inFieldOrder, inSectionOrder, isAsked, sectionName } from "@/modules/registry/form-view";
+import { fieldName, formFacts, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "@/modules/registry/form-view";
 import { ACTIVITY_STATUS_LABELS, COMPLETION_LABELS, COURSE_LEVEL_LABELS, ORG_LEVEL_LABELS, STUDY_TRACK_LABELS, formatDay } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
@@ -191,6 +191,19 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
   const generalTitle = generalNames.length === 2 ? `${generalNames[0]} و${generalNames[1]}` : (generalNames[0] ?? title("general"));
   // A section the form no longer asks anything of shows only what is stored (13 §1.3).
   const generalShown = languagesAsked || hobbiesAsked || s.languages.length > 0 || s.hobbies.length > 0 || custom.general.fields.length > 0;
+  // The leadership section may be outside the member's categories (13c): its lists, and the page's own block, then keep their entries, read only.
+  const bodiesAsked = asked("leadership.bodies");
+  const studiesAsked = asked("leadership.studies");
+  const woodAsked = asked("leadership.woodBadges");
+  const leadershipAsked = bodiesAsked || studiesAsked || woodAsked;
+  const leadershipShown =
+    leadershipAsked ||
+    s.leadershipMemberships.length > 0 ||
+    s.studies.length > 0 ||
+    s.woodBadges.length > 0 ||
+    s.externalPositions.length > 0 ||
+    custom.leadership.fields.length > 0;
+  const marked = (key: string) => `${name(key)}${asked(key) ? "" : ` (${NOT_ASKED})`}`;
 
   // A record's block in its section, in the form's order (13a); the page's own blocks keep their place around them.
   const scoutingRecords: Record<string, React.ReactNode> = {
@@ -317,8 +330,8 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
     ),
   };
   const leadershipRecords: Record<string, React.ReactNode> = {
-    "leadership.bodies": (
-      <Section key="bodies" title={name("leadership.bodies")} description="العضوية الحالية والسابقة. «لا يوجد» يعني ألّا يُسجَّل شيء.">
+    "leadership.bodies": (bodiesAsked || s.leadershipMemberships.length > 0) && (
+      <Section key="bodies" title={marked("leadership.bodies")} description="العضوية الحالية والسابقة. «لا يوجد» يعني ألّا يُسجَّل شيء.">
         <List empty="لا توجد عضوية مسجّلة.">
           {s.leadershipMemberships.map((l) => (
             <Entry
@@ -329,7 +342,8 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               removed={l.removed}
               documents={docs("LEADERSHIP_BODY", l)}
               edit={
-                can.editRecords && (
+                can.editRecords &&
+                bodiesAsked && (
                   <ActionForm action={updateLeadershipAction.bind(null, l.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                     <LeadershipFields l={l} bodies={options.leadershipBodies} />
                   </ActionForm>
@@ -339,7 +353,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
             />
           ))}
         </List>
-        {can.editRecords && (
+        {can.editRecords && bodiesAsked && (
           <Add label="إضافة عضوية">
             <ActionForm action={addLeadershipAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت العضوية.">
               <LeadershipFields bodies={options.leadershipBodies} />
@@ -350,32 +364,36 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
     ),
     "leadership.studies": (
       <Fragment key="studies">
-        <StudySection
-          title={`${name("leadership.studies")} (مفوضية / مفوضية عامة)`}
-          description="منفصلة عن الدورات. الدراسة مشتركة بين كلّ المشاركين فيها."
-          federation={false}
-          rows={commissionStudies}
-          studies={options.studies.filter((x) => x.track !== "FEDERATION")}
-          types={options.studyTypes.filter((x) => x.track !== "FEDERATION")}
-          memberId={m}
-          can={can}
-          docs={docs}
-        />
-        <StudySection
-          title="دراسات اتحاد كشاف لبنان"
-          description="تُتابَع منفصلة عن دراسات المفوضية."
-          federation
-          rows={federationStudies}
-          studies={options.studies.filter((x) => x.track === "FEDERATION")}
-          types={options.studyTypes.filter((x) => x.track === "FEDERATION")}
-          memberId={m}
-          can={can}
-          docs={docs}
-        />
+        {(studiesAsked || commissionStudies.length > 0) && (
+          <StudySection
+            title={`${marked("leadership.studies")} (مفوضية / مفوضية عامة)`}
+            description="منفصلة عن الدورات. الدراسة مشتركة بين كلّ المشاركين فيها."
+            federation={false}
+            rows={commissionStudies}
+            studies={options.studies.filter((x) => x.track !== "FEDERATION")}
+            types={options.studyTypes.filter((x) => x.track !== "FEDERATION")}
+            memberId={m}
+            can={studiesAsked ? can : { ...can, editCourses: false }}
+            docs={docs}
+          />
+        )}
+        {(studiesAsked || federationStudies.length > 0) && (
+          <StudySection
+            title={`دراسات اتحاد كشاف لبنان${studiesAsked ? "" : ` (${NOT_ASKED})`}`}
+            description="تُتابَع منفصلة عن دراسات المفوضية."
+            federation
+            rows={federationStudies}
+            studies={options.studies.filter((x) => x.track === "FEDERATION")}
+            types={options.studyTypes.filter((x) => x.track === "FEDERATION")}
+            memberId={m}
+            can={studiesAsked ? can : { ...can, editCourses: false }}
+            docs={docs}
+          />
+        )}
       </Fragment>
     ),
-    "leadership.woodBadges": (
-      <Section key="wood" title={name("leadership.woodBadges")} description="بند لكلّ شارة يحملها العضو. «لا أملك» يعني ألّا يُسجَّل شيء.">
+    "leadership.woodBadges": (woodAsked || s.woodBadges.length > 0) && (
+      <Section key="wood" title={marked("leadership.woodBadges")} description="بند لكلّ شارة يحملها العضو. «لا أملك» يعني ألّا يُسجَّل شيء.">
         <List empty="لا توجد شارة مسجّلة.">
           {s.woodBadges.map((w) => (
             <Entry
@@ -385,7 +403,8 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               removed={w.removed}
               documents={docs("WOOD_BADGE", w)}
               edit={
-                can.editRecords && (
+                can.editRecords &&
+                woodAsked && (
                   <ActionForm action={updateWoodBadgeAction.bind(null, w.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
                     <WoodBadgeFields w={w} levels={options.woodBadgeLevels} studies={options.memberStudies} />
                   </ActionForm>
@@ -395,7 +414,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
             />
           ))}
         </List>
-        {can.editRecords && (
+        {can.editRecords && woodAsked && (
           <Add label="إضافة شارة">
             <ActionForm action={addWoodBadgeAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الشارة.">
               <WoodBadgeFields levels={options.woodBadgeLevels} studies={options.memberStudies} />
@@ -473,7 +492,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         </Section>
       </Fragment>
     ),
-    leadership: (
+    leadership: leadershipShown && (
       <Fragment key="leadership">
         <Part title={title("leadership")} />
         {custom.leadership.fields.length > 0 && (
@@ -482,39 +501,42 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Section>
         )}
         {ordered(leadershipRecords)}
-        <Section
-          key="external"
-          title="المناصب في المفوضية وخارج الفوج"
-          description="المناصب السابقة في المفوضية، والمهام الإدارية على صعيد المفوضية. مهامّ الفوج نفسه تكليفات تُدار من صفحة السجلّ."
-        >
-          <List empty="لا يوجد منصب مسجّل.">
-            {s.externalPositions.map((e) => (
-              <Entry
-                key={e.id}
-                title={e.title}
-                badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
-                facts={externalPositionFacts(e)}
-                removed={e.removed}
-                documents={docs("EXTERNAL_POSITION", e)}
-                edit={
-                  can.editRecords && (
-                    <ActionForm action={updateExternalPositionAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                      <ExternalFields e={e} />
-                    </ActionForm>
-                  )
-                }
-                remove={can.removeEntries && <RemoveForm kind="externalPosition" id={e.id} memberId={m} />}
-              />
-            ))}
-          </List>
-          {can.editRecords && (
-            <Add label="إضافة منصب">
-              <ActionForm action={addExternalPositionAction.bind(null, m)} submitLabel="إضافة" success="أُضيف المنصب.">
-                <ExternalFields />
-              </ActionForm>
-            </Add>
-          )}
-        </Section>
+        {(leadershipAsked || s.externalPositions.length > 0) && (
+          <Section
+            key="external"
+            title={`المناصب في المفوضية وخارج الفوج${leadershipAsked ? "" : ` (${NOT_ASKED})`}`}
+            description="المناصب السابقة في المفوضية، والمهام الإدارية على صعيد المفوضية. مهامّ الفوج نفسه تكليفات تُدار من صفحة السجلّ."
+          >
+            <List empty="لا يوجد منصب مسجّل.">
+              {s.externalPositions.map((e) => (
+                <Entry
+                  key={e.id}
+                  title={e.title}
+                  badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
+                  facts={externalPositionFacts(e)}
+                  removed={e.removed}
+                  documents={docs("EXTERNAL_POSITION", e)}
+                  edit={
+                    can.editRecords &&
+                    leadershipAsked && (
+                      <ActionForm action={updateExternalPositionAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                        <ExternalFields e={e} />
+                      </ActionForm>
+                    )
+                  }
+                  remove={can.removeEntries && <RemoveForm kind="externalPosition" id={e.id} memberId={m} />}
+                />
+              ))}
+            </List>
+            {can.editRecords && leadershipAsked && (
+              <Add label="إضافة منصب">
+                <ActionForm action={addExternalPositionAction.bind(null, m)} submitLabel="إضافة" success="أُضيف المنصب.">
+                  <ExternalFields />
+                </ActionForm>
+              </Add>
+            )}
+          </Section>
+        )}
       </Fragment>
     ),
     general: generalShown && (

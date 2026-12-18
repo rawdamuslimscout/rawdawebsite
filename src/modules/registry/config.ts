@@ -1,4 +1,4 @@
-import type { ConditionOperator, DocumentCategory, FieldAccess, FieldDataType, FieldSource, Sensitivity, SchemaVersionStatus } from "@prisma/client";
+import type { ConditionOperator, DocumentCategory, FieldAccess, FieldDataType, FieldSource, FormCategoryKind, Sensitivity, SchemaVersionStatus } from "@prisma/client";
 import type { Tx } from "./common";
 import { fail } from "./errors";
 
@@ -11,6 +11,8 @@ import { fail } from "./errors";
 export type ConfigOption = { id: string; key: string; labelAr: string; labelEn: string | null; order: number; isActive: boolean };
 export type ConfigCondition = { id: string; dependsOnFieldId: string; dependsOnKey: string; operator: ConditionOperator; values: string[] };
 export type ConfigAccessRule = { roleId: string; access: FieldAccess };
+/** A member category a section or field is asked of (13c): a stage's (stageId set), or the leaders'. */
+export type ConfigCategory = { kind: FormCategoryKind; stageId: string | null };
 
 export type ConfigField = {
   id: string;
@@ -43,6 +45,10 @@ export type ConfigField = {
   options: ConfigOption[];
   conditions: ConfigCondition[];
   accessRules: ConfigAccessRule[];
+  /** Custom fields (13c): the member categories it is asked of; none: everyone. */
+  categories: ConfigCategory[];
+  /** In a member's view (forMember): enabled, but not asked of this member (outside its or its section's categories). */
+  outside?: true;
 };
 
 export type ConfigSection = {
@@ -54,6 +60,10 @@ export type ConfigSection = {
   descriptionAr: string;
   order: number;
   isEnabled: boolean;
+  /** The troop's own sections, employment, leadership and general (13c): the member categories it is asked of; none: everyone. */
+  categories: ConfigCategory[];
+  /** In a member's view (forMember): enabled, but not asked of this member. */
+  outside?: true;
 };
 
 export type ProfileConfig = {
@@ -101,15 +111,42 @@ export const HIDEABLE_CORE_KEYS: ReadonlySet<string> = new Set([
 /** Official fields asked or hidden only together: «هل يعمل حاليًا؟» and the current job its "yes" asks for. */
 export const HIDDEN_TOGETHER: readonly (readonly string[])[] = [["member.isEmployed", "employment.currentJob"]];
 
-/** The official fields the configuration doesn't ask (hidden, 13a): their stored values are kept and shown read only. */
+/** The official fields the configuration doesn't ask (hidden, 13a; outside the member's categories, 13c): their stored values are kept and shown read only. */
 export const notAskedCore = (config: ProfileConfig): Set<string> => {
   const live = new Set(liveFields(config).map((f) => f.key));
   return new Set(config.fields.filter((f) => f.source === "CORE" && !live.has(f.key)).map((f) => f.key));
 };
 
-/** The official fields the published configuration doesn't ask, for a service saving a form (13a). */
-export async function notAskedNow(db: Tx): Promise<Set<string>> {
-  return notAskedCore(await loadConfig(db, "published"));
+/** The official sections that may be limited to member categories (13c, 13 §3): the rest of the system reads the others for every member. The database holds the same list (rf_section_limitable); a test compares them. */
+export const LIMITABLE_CORE_SECTIONS: ReadonlySet<string> = new Set(["employment", "leadership", "general"]);
+
+/**
+ * A member's categories (13c): the stage of their current unit (none without
+ * one), and whether they lead (a leadership position of the troop or of a unit
+ * held today, not the senior patrol leader's). Read by member-config.ts.
+ */
+export type MemberCategory = { stageId: string | null; leader: boolean };
+
+/** Whether categories ask something of a member: none asks everyone; several combine with "or". */
+export const inCategories = (categories: readonly ConfigCategory[], who: MemberCategory) =>
+  !categories.length || categories.some((c) => (c.kind === "LEADERS" ? who.leader : c.stageId !== null && c.stageId === who.stageId));
+
+/** Whether a configuration limits anything to categories. */
+export const hasCategories = (config: ProfileConfig) => config.sections.some((s) => s.categories.length) || config.fields.some((f) => f.categories.length);
+
+/**
+ * The configuration as one member is asked it (13c): a section or field
+ * outside the member's categories counts as disabled (marked `outside`), so
+ * every rule of a disabled one applies to it for this member alone: not in the
+ * forms, its required fields not counted, nothing to review, its stored
+ * values kept and shown read only. A field of an outside section is outside too.
+ */
+export function forMember(config: ProfileConfig, who: MemberCategory): ProfileConfig {
+  if (!hasCategories(config)) return config;
+  const sections = config.sections.map((s) => (s.isEnabled && !inCategories(s.categories, who) ? { ...s, isEnabled: false, outside: true as const } : s));
+  const off = new Set(sections.filter((s) => s.outside).map((s) => s.id));
+  const fields = config.fields.map((f) => (f.isEnabled && (off.has(f.sectionId) || !inCategories(f.categories, who)) ? { ...f, isEnabled: false, outside: true as const } : f));
+  return { ...config, sections, fields };
 }
 
 /** The official field each input of the dedicated forms belongs to, for the fields that may be hidden. */
@@ -138,11 +175,6 @@ export function withoutNotAsked<T extends object>(data: T, notAsked: ReadonlySet
   const out = { ...data } as Record<string, unknown>;
   for (const k of Object.keys(out)) if (INPUT_FIELDS[k] && notAsked.has(INPUT_FIELDS[k])) delete out[k];
   return out as T;
-}
-
-/** A list field no longer asked (13a) keeps its entries, read only: nothing is added to them or changed in them. */
-export async function requireAsked(db: Tx, key: string): Promise<void> {
-  if ((await notAskedNow(db)).has(key)) fail("FIELD_NOT_ASKED");
 }
 
 /** Core fields that custom fields may depend on: their values are the enum values. */
@@ -208,11 +240,29 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
       options: { select: { labelAr: true, labelEn: true, order: true, isActive: true, option: { select: { id: true, key: true, fieldId: true } } } },
       conditions: { select: { id: true, fieldId: true, dependsOnFieldId: true, operator: true, values: true, dependsOn: { select: { key: true } } } },
       accessRules: { select: { fieldId: true, roleId: true, access: true } },
+      categories: { select: { sectionId: true, fieldId: true, kind: true, stageId: true } },
     },
   });
   if (!version) fail("NOT_FOUND");
+  const categories = version.categories;
+  // Leaders first, then the stages, each once: a stable order to show and compare.
+  const categoriesOf = (where: (c: (typeof categories)[number]) => boolean): ConfigCategory[] =>
+    categories
+      .filter(where)
+      .map((c) => ({ kind: c.kind, stageId: c.stageId }))
+      .sort((a, b) => (a.kind === b.kind ? (a.stageId ?? "").localeCompare(b.stageId ?? "") : a.kind === "LEADERS" ? -1 : 1));
   const sections: ConfigSection[] = version.sections
-    .map((s) => ({ id: s.section.id, key: s.section.key, isCore: s.section.isCore, labelAr: s.labelAr, labelEn: s.labelEn, descriptionAr: s.descriptionAr, order: s.order, isEnabled: s.isEnabled }))
+    .map((s) => ({
+      id: s.section.id,
+      key: s.section.key,
+      isCore: s.section.isCore,
+      labelAr: s.labelAr,
+      labelEn: s.labelEn,
+      descriptionAr: s.descriptionAr,
+      order: s.order,
+      isEnabled: s.isEnabled,
+      categories: categoriesOf((c) => c.sectionId === s.section.id),
+    }))
     .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
   const fields: ConfigField[] = version.fields
     .map((f) => ({
@@ -249,6 +299,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
         .filter((c) => c.fieldId === f.field.id)
         .map((c) => ({ id: c.id, dependsOnFieldId: c.dependsOnFieldId, dependsOnKey: c.dependsOn.key, operator: c.operator, values: c.values })),
       accessRules: version.accessRules.filter((r) => r.fieldId === f.field.id).map((r) => ({ roleId: r.roleId, access: r.access })),
+      categories: categoriesOf((c) => c.fieldId === f.field.id),
     }))
     .sort((a, b) => {
       const sa = sections.findIndex((s) => s.id === a.sectionId);
@@ -268,10 +319,22 @@ export const liveFields = (config: ProfileConfig) => {
 };
 
 /**
+ * Every field, each enabled only when the form asks it (enabled, in an
+ * enabled section): the list the conditions are evaluated on, so that a source
+ * not asked (disabled, hidden, outside the member's categories) counts as
+ * unanswered for the fields depending on it, as a field a condition hides does.
+ */
+export const askedFields = (config: ProfileConfig): ConfigField[] => {
+  const live = new Set(liveFields(config).map((f) => f.key));
+  return config.fields.map((f) => (live.has(f.key) || !f.isEnabled ? f : { ...f, isEnabled: false }));
+};
+
+/**
  * The sections a file's verification covers (13a): enabled, and asking at
  * least one field. A section whose fields are all hidden or disabled has
  * nothing to review; the database applies the same rule before a file
- * becomes VERIFIED (rf_member_verified_guard), and publishedSectionKeys too.
+ * becomes VERIFIED (rf_member_verified_guard), and memberSectionKeys too.
+ * Given a member's view (forMember), the sections reviewed for that member.
  */
 export const reviewedSections = (config: ProfileConfig) => {
   const asked = new Set(liveFields(config).map((f) => f.sectionId));

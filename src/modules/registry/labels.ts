@@ -387,3 +387,11 @@ export const formatDateTime = (d: Date | string | null | undefined): string => {
     numberingSystem: "latn",
   }).format(date);
 };
+
+/**
+ * The member categories a section or field is asked of (13c), in words: the
+ * leaders, then the stages by their names. Empty: everyone.
+ */
+export function formCategoriesLabel(categories: { kind: "STAGE" | "LEADERS"; stageId: string | null }[], stages: { id: string; labelAr: string }[]): string {
+  return categories.map((c) => (c.kind === "LEADERS" ? "القادة" : (stages.find((s) => s.id === c.stageId)?.labelAr ?? "مرحلة"))).join("، ");
+}

@@ -5,10 +5,14 @@ import { actorGrants, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
 import { loadCompletion } from "./completion";
 import {
+  askedFields,
   CORE_CONDITION_SOURCES,
   enabledSections,
+  forMember,
+  hasCategories,
   HIDDEN_TOGETHER,
   HIDEABLE_CORE_KEYS,
+  LIMITABLE_CORE_SECTIONS,
   liveFields,
   loadConfig,
   reviewedSections,
@@ -21,6 +25,7 @@ import { loadAnswers } from "./custom-fields";
 import { CATEGORY_FLOOR, FILE_FIELD_CATEGORIES, IDENTITY_FIELD_KEY } from "./document-rules";
 import { fail } from "./errors";
 import { FieldValueError, parseDefault, shownFields } from "./field-values";
+import { memberCategories } from "./member-config";
 import { loadSectionViews, refreshRecordStatus } from "./sections";
 
 /**
@@ -131,6 +136,7 @@ export async function startDraft(actor: Actor) {
     await tx.optionVersion.createMany({ data: strip(await tx.optionVersion.findMany({ where: from })) });
     await tx.fieldCondition.createMany({ data: strip(await tx.fieldCondition.findMany({ where: from })) });
     await tx.fieldAccessRule.createMany({ data: strip(await tx.fieldAccessRule.findMany({ where: from })) });
+    await tx.formCategory.createMany({ data: strip(await tx.formCategory.findMany({ where: from })) });
     const added = await addCoreFields(tx, draft.id);
     await auditConfig(tx, actor, "config.draft.start", draft.id, { number: draft.number, coreFieldsAdded: added.join(",") || undefined });
     return { id: draft.id, number: draft.number };
@@ -487,6 +493,61 @@ export async function setAccessRules(actor: Actor, input: z.input<typeof rulesIn
   });
 }
 
+// ================================================================= categories
+
+const categoriesInput = z
+  .object({
+    sectionId: idSchema.optional(),
+    fieldId: idSchema.optional(),
+    /** The members leading today (a leadership position of the troop or a unit, not the senior patrol leader's). */
+    leaders: z.boolean().default(false),
+    /** The stages whose units' members are asked. */
+    stageIds: z.array(idSchema).max(20).default([]),
+  })
+  .refine((d) => !!d.sectionId !== !!d.fieldId, { path: ["sectionId"], message: "a section or a field" });
+
+/**
+ * Replaces the member categories a section or a custom field is asked of in
+ * the draft (13c, 13 §3): the troop's own sections, employment, leadership
+ * and general (the rest of the system reads the other official sections for
+ * every member), and custom fields. None: everyone. A restricted or health
+ * field: roles.manage, as for its access rules.
+ */
+export async function setCategories(actor: Actor, input: z.input<typeof categoriesInput>) {
+  const data = parseInput(categoriesInput, input);
+  return inTransaction(async (tx) => {
+    const { grants, draft } = await editing(tx, actor);
+    let target: { sectionId: string } | { fieldId: string };
+    let key: string;
+    if (data.sectionId) {
+      const section = await tx.profileSection.findUnique({ where: { id: data.sectionId } });
+      const version = section && (await tx.sectionVersion.findUnique({ where: { schemaVersionId_sectionId: { schemaVersionId: draft, sectionId: section.id } } }));
+      if (!section || !version) fail("NOT_FOUND");
+      if (section.isCore && !LIMITABLE_CORE_SECTIONS.has(section.key)) fail("CATEGORY_NOT_ALLOWED");
+      target = { sectionId: section.id };
+      key = section.key;
+    } else {
+      const field = await tx.fieldDefinition.findUnique({ where: { id: data.fieldId! } });
+      const version = field && (await tx.fieldVersion.findUnique({ where: { schemaVersionId_fieldId: { schemaVersionId: draft, fieldId: field.id } } }));
+      if (!field || !version) fail("NOT_FOUND");
+      if (field.source !== "CUSTOM") fail("CATEGORY_NOT_ALLOWED");
+      requireSensitiveRight(grants, version.sensitivity);
+      target = { fieldId: field.id };
+      key = field.key;
+    }
+    const stageIds = [...new Set(data.stageIds)];
+    if ((await tx.stageDefinition.count({ where: { id: { in: stageIds }, isActive: true } })) !== stageIds.length) fail("CATEGORY_INVALID");
+    await tx.formCategory.deleteMany({ where: { schemaVersionId: draft, ...target } });
+    const rows = [...(data.leaders ? [{ kind: "LEADERS" as const, stageId: null }] : []), ...stageIds.map((stageId) => ({ kind: "STAGE" as const, stageId }))];
+    if (rows.length) await tx.formCategory.createMany({ data: rows.map((r) => ({ schemaVersionId: draft, ...target, ...r })) });
+    await auditConfig(tx, actor, "sectionId" in target ? "config.section.categories" : "config.field.categories", draft, {
+      ["sectionId" in target ? "section" : "field"]: key,
+      leaders: data.leaders,
+      stages: stageIds.length,
+    });
+  });
+}
+
 // ===================================================== validation and impact
 
 export type ConfigImpact = {
@@ -547,20 +608,21 @@ async function coreValueCount(db: Tx, key: string): Promise<number> {
  */
 export async function computeImpact(db: Tx, current: ProfileConfig, next: ProfileConfig): Promise<ConfigImpact> {
   const members = await db.member.findMany({ select: { id: true, registryStatus: true } });
+  // Each member as each version asks them (13c): their categories today.
+  const who = hasCategories(current) || hasCategories(next) ? await memberCategories(db, members.map((m) => m.id)) : null;
   const everyone = { P: true, R: true, H: true };
   const missing = (items: Awaited<ReturnType<typeof loadCompletion>>) => new Set(items.filter((i) => i.state === "missing").map((i) => `${i.section}|${i.key}`));
   const bySection = new Map<string, number>();
   let verifiedNowIncomplete = 0;
   let hiddenValues = 0;
   let filesBackToReview = 0;
-  // A section to review that wasn't one (added, or asking a field again) sends verified files back to review.
-  const nextSections = new Set(reviewedSections(next).map((s) => s.key));
-  const addedSections = [...nextSections].filter((k) => !reviewedSections(current).some((s) => s.key === k));
   const nowLive = (config: ProfileConfig) => new Set(liveFields(config).map((f) => f.key));
   const liveNow = nowLive(current);
   const liveNext = nowLive(next);
   for (const m of members) {
-    const [before, after] = await Promise.all([loadCompletion(db, m.id, everyone, current), loadCompletion(db, m.id, everyone, next)]);
+    const cur = who ? forMember(current, who.get(m.id)!) : current;
+    const nxt = who ? forMember(next, who.get(m.id)!) : next;
+    const [before, after] = await Promise.all([loadCompletion(db, m.id, everyone, cur), loadCompletion(db, m.id, everyone, nxt)]);
     const was = missing(before);
     const newly = [...missing(after)].filter((k) => !was.has(k));
     const sections = new Set(newly.map((k) => k.split("|")[0]));
@@ -569,17 +631,21 @@ export async function computeImpact(db: Tx, current: ProfileConfig, next: Profil
       const views = await loadSectionViews(db, m.id, [...sections]);
       verifiedNowIncomplete += [...sections].filter((s) => views[s]?.status === "VERIFIED").length;
     }
-    // Values shown now and not after.
-    const [answersNow, answersNext] = await Promise.all([loadAnswers(db, m.id, current), loadAnswers(db, m.id, next)]);
-    const shownNow = shownFields(liveFields(current), answersNow.answers);
-    const shownNext = shownFields(liveFields(next), answersNext.answers);
-    for (const f of next.fields.filter((x) => x.source === "CUSTOM")) {
+    // Values shown now and not after (disabled, an option deactivated, hidden by a condition, outside the member's categories).
+    const [answersNow, answersNext] = await Promise.all([loadAnswers(db, m.id, cur), loadAnswers(db, m.id, nxt)]);
+    const shownNow = shownFields(askedFields(cur), answersNow.answers);
+    const shownNext = shownFields(askedFields(nxt), answersNext.answers);
+    const memberLiveNow = nowLive(cur);
+    const memberLiveNext = nowLive(nxt);
+    for (const f of nxt.fields.filter((x) => x.source === "CUSTOM")) {
       const value = answersNext.answers.get(f.key) ?? [];
-      if (!value.length || !liveNow.has(f.key) || !shownNow.has(f.key)) continue;
+      if (!value.length || !memberLiveNow.has(f.key) || !shownNow.has(f.key)) continue;
       const inactive = f.options.some((o) => value.includes(o.key) && !o.isActive);
-      if (!liveNext.has(f.key) || !shownNext.has(f.key) || inactive) hiddenValues++;
+      if (!memberLiveNext.has(f.key) || !shownNext.has(f.key) || inactive) hiddenValues++;
     }
-    if (addedSections.length && m.registryStatus === "VERIFIED") filesBackToReview++;
+    // A section to review that wasn't one for this member (added, asking a field again, or now asked of them) sends a verified file back to review.
+    const reviewedNow = new Set(reviewedSections(cur).map((s) => s.key));
+    if (m.registryStatus === "VERIFIED" && reviewedSections(nxt).some((s) => !reviewedNow.has(s.key))) filesBackToReview++;
   }
   const label = (key: string) => next.sections.find((s) => s.key === key)?.labelAr ?? key;
   const notAsked: ConfigImpact["notAsked"] = [];
@@ -664,6 +730,9 @@ export async function publishDraft(actor: Actor, input: z.input<typeof publishIn
 
 // ===================================================================== screens
 
+/** The registry's stages, in order, to name and offer categories (13c). */
+const formStages = (db: Tx) => db.stageDefinition.findMany({ select: { id: true, labelAr: true, isActive: true }, orderBy: [{ order: "asc" }, { key: "asc" }] });
+
 /** The builder's page: the configuration in force or the draft, the history, and what the reader may do. */
 export async function getProfileConfigScreen(actor: Actor) {
   return read(async (db) => {
@@ -681,6 +750,7 @@ export async function getProfileConfigScreen(actor: Actor) {
       }),
       db.role.findMany({ select: { id: true, key: true, nameAr: true }, orderBy: { nameAr: "asc" } }),
     ]);
+    const stages = await formStages(db);
     const userIds = [...new Set(versions.flatMap((v) => [v.createdById, v.publishedById]).filter((x): x is string => !!x))];
     const names = new Map((await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
     const notes = draft ? ((await db.profileSchemaVersion.findUnique({ where: { id: draft.versionId }, select: { notes: true } }))?.notes ?? "") : "";
@@ -704,6 +774,10 @@ export async function getProfileConfigScreen(actor: Actor) {
       coreSources: Object.keys(CORE_CONDITION_SOURCES),
       /** The official fields a draft may hide (13a). */
       hideable: [...HIDEABLE_CORE_KEYS],
+      /** The stages a section or field may be limited to (13c): the active ones offered, every one named. */
+      stages,
+      /** The official sections that may be limited to categories (13c). */
+      limitable: [...LIMITABLE_CORE_SECTIONS],
       can: { edit, publish, sensitive: holdsAt(grants, "roles.manage", ORGANIZATION) },
     };
   });
@@ -719,6 +793,8 @@ export async function getConfigPreview(actor: Actor, which: "draft" | "published
     return {
       number: config.number,
       status: config.status,
+      /** To name the categories a section or field is asked of (13c). */
+      stages: await formStages(db),
       sections: enabledSections(config).map((s) => ({ ...s, fields: liveFields(config).filter((f) => f.sectionKey === s.key) })),
     };
   });

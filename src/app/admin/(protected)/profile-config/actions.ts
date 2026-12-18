@@ -8,6 +8,7 @@ import {
   discardDraft,
   publishDraft,
   setAccessRules,
+  setCategories,
   setConditions,
   setDraftNotes,
   startDraft,
@@ -192,6 +193,15 @@ export async function setAccessRulesAction(fieldId: string, form: FormData): Pro
         return { roleId, access: access as "VIEW" | "EDIT" };
       });
     await setAccessRules(actor, { fieldId, rules });
+    return undefined;
+  }, { revalidate: PATHS });
+}
+
+/** The member categories a section or custom field is asked of (13c): the leaders and stages ticked; none, everyone. */
+export async function setCategoriesAction(target: "section" | "field", id: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    const stageIds = form.getAll("stageId").filter((v): v is string => typeof v === "string");
+    await setCategories(actor, { ...(target === "section" ? { sectionId: id } : { fieldId: id }), leaders: checked(form, "leaders"), stageIds });
     return undefined;
   }, { revalidate: PATHS });
 }

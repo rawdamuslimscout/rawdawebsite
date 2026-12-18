@@ -6,7 +6,7 @@ import { fail } from "./errors";
 import { loadMemberRecord } from "./history";
 import { memberTarget } from "./placement";
 import { loadCustomBlocks } from "./custom-fields";
-import { loadConfig } from "./config";
+import { loadMemberConfig } from "./member-config";
 import { formView } from "./form-view";
 import { currentRecordDocuments, recordDocumentStates } from "./record-documents";
 
@@ -346,7 +346,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       memberStudies: sections.studies.filter((s) => !s.removed).map((s) => ({ id: s.id, name: s.study.name, year: s.study.year })),
     };
 
-    const config = await loadConfig(db, "published");
+    // The form as this member is asked it (13c): a section outside their categories shows only what it holds.
+    const config = await loadMemberConfig(db, id);
     const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"], { config });
 
     // The state of each record's documents (increment 5c), for readers of their class: a record is class G, its documents P or above.

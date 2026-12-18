@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HIDEABLE_CORE_KEYS, notAskedCore, withoutNotAsked, type ConfigField, type ProfileConfig } from "../src/modules/registry/config";
+import {
+  askedFields,
+  forMember,
+  hasCategories,
+  HIDEABLE_CORE_KEYS,
+  inCategories,
+  liveFields,
+  notAskedCore,
+  reviewedSections,
+  withoutNotAsked,
+  type ConfigField,
+  type ProfileConfig,
+} from "../src/modules/registry/config";
+import { formCategoriesLabel } from "../src/modules/registry/labels";
 import { fieldName, formFacts, formView, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "../src/modules/registry/form-view";
 import { conditionCycles, validateConfig } from "../src/modules/registry/config-rules";
 import { conditionHolds, defaultAnswer, FieldValueError, parseDefault, parseFieldValue, shownFields } from "../src/modules/registry/field-values";
@@ -37,6 +50,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     sensitivity: "GENERAL",
     isExportable: true,
     defaultValue: null,
+    categories: [],
     options: [],
     conditions: [],
     accessRules: [],
@@ -57,8 +71,8 @@ function config(fields: ConfigField[]): ProfileConfig {
     number: 2,
     status: "DRAFT",
     sections: [
-      { id: "s_personal", key: "personal", isCore: true, labelAr: "شخصية", labelEn: null, descriptionAr: "", order: 10, isEnabled: true },
-      { id: "s_general", key: "general", isCore: true, labelAr: "عامة", labelEn: null, descriptionAr: "", order: 90, isEnabled: true },
+      { id: "s_personal", key: "personal", isCore: true, labelAr: "شخصية", labelEn: null, descriptionAr: "", order: 10, isEnabled: true, categories: [] },
+      { id: "s_general", key: "general", isCore: true, labelAr: "عامة", labelEn: null, descriptionAr: "", order: 90, isEnabled: true, categories: [] },
     ],
     fields,
   };
@@ -302,4 +316,59 @@ test("13b: the browser's rule shows the same fields as the server's, a condition
   // A condition on a source outside the form: decided when the form is built.
   const outside: LiveRules = { "custom.x": { fixed: false, live: [] }, "custom.y": { fixed: true, live: [{ source: "custom.x", operator: "IS_ANSWERED", values: [] }] } };
   assert.deepEqual([...liveShown(outside, () => ["a"])], [], "hidden with the source it depends on");
+});
+
+test("13c: categories combine with «or», none asks everyone, and a member without a unit has no stage", () => {
+  const leaders = { kind: "LEADERS" as const, stageId: null };
+  const cubs = { kind: "STAGE" as const, stageId: "stg_cubs" };
+  const scout = { stageId: "stg_scouts", leader: false };
+  const leader = { stageId: null, leader: true };
+  const cub = { stageId: "stg_cubs", leader: false };
+  const nobody = { stageId: null, leader: false };
+  assert.equal(inCategories([], nobody), true);
+  assert.equal(inCategories([leaders], leader), true);
+  assert.equal(inCategories([leaders], cub), false);
+  assert.equal(inCategories([cubs], cub), true);
+  assert.equal(inCategories([cubs], scout), false);
+  assert.equal(inCategories([cubs], nobody), false);
+  assert.equal(inCategories([leaders, cubs], cub), true);
+  assert.equal(inCategories([leaders, cubs], leader), true);
+  assert.equal(inCategories([leaders, cubs], scout), false);
+  assert.equal(formCategoriesLabel([leaders, cubs], [{ id: "stg_cubs", labelAr: "الجراميز والزهرات" }]), "القادة، الجراميز والزهرات");
+  assert.equal(formCategoriesLabel([], []), "");
+});
+
+test("13c: outside its categories a section or field is not asked of the member, and a source not asked counts as unanswered", () => {
+  const base = config([
+    field("general.club", { categories: [{ kind: "STAGE", stageId: "stg_rovers" }] }),
+    field("general.plain"),
+    field("custom.employed", { dataType: "ANSWER", sectionId: "s_personal", sectionKey: "personal", categories: [{ kind: "LEADERS", stageId: null }] }),
+    field("custom.employer", { sectionId: "s_personal", sectionKey: "personal", conditions: [cond("custom.employed", "IS_YES")] }),
+  ]);
+  assert.equal(hasCategories(base), true);
+  const plain = config([field("general.plain")]);
+  assert.equal(hasCategories(plain), false);
+  assert.equal(forMember(plain, { stageId: null, leader: false }), plain, "no categories: the same configuration");
+
+  // A rover leader is asked everything, unchanged.
+  assert.deepEqual(forMember(base, { stageId: "stg_rovers", leader: true }), base);
+
+  // A scout who doesn't lead: the club and the employment question aren't asked.
+  const scout = forMember(base, { stageId: "stg_scouts", leader: false });
+  assert.deepEqual(
+    scout.fields.filter((f) => f.outside).map((f) => f.key),
+    ["general.club", "custom.employed"],
+  );
+  assert.deepEqual(liveFields(scout).map((f) => f.key).sort(), ["custom.employer", "general.plain"]);
+  const answers = new Map([["custom.employed", ["YES"]], ["custom.employer", ["مكتبة"]], ["general.club", ["x"]]]);
+  assert.deepEqual([...shownFields(askedFields(scout), answers)].sort(), ["general.plain"], "a source not asked: its dependants are hidden");
+  assert.deepEqual([...shownFields(liveFields(scout), answers)].sort(), ["custom.employer", "general.plain"], "(why askedFields: a missing source counts as shown)");
+
+  // A whole section outside: its fields are outside too, and it has nothing to review.
+  const limited = { ...base, sections: base.sections.map((s) => (s.key === "general" ? { ...s, categories: [{ kind: "LEADERS" as const, stageId: null }] } : s)) };
+  const view = forMember(limited, { stageId: "stg_rovers", leader: false });
+  assert.deepEqual(view.sections.filter((s) => s.outside).map((s) => s.key), ["general"]);
+  assert.equal(view.fields.find((f) => f.key === "general.plain")!.outside, true);
+  assert.deepEqual(reviewedSections(view).map((s) => s.key), ["personal"], "general: nothing to review; personal still asks the employer (a condition decides per answer, as in 13a)");
+  assert.deepEqual(reviewedSections(forMember(limited, { stageId: "stg_rovers", leader: true })).map((s) => s.key), ["personal", "general"]);
 });

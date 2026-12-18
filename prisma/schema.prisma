@@ -485,6 +485,8 @@ model StageDefinition {
   degreeRecords      DegreeRecord[]
   /// The badge guide this stage's units use unless set otherwise (increment 8a).
   badgeGuide         BadgeGuide?
+  /// The sections and fields of the form asked of this stage's members (increment 13c).
+  formCategories     FormCategory[]
 }
 
 /// Registry settings of a unit (1:1 with a unit OrgNode).
@@ -1782,6 +1784,37 @@ enum FieldAccess {
   EDIT
 }
 
+/// A member category a section or field of the form may be limited to (increment 13c, D125).
+enum FormCategoryKind {
+  /// The members whose current unit is of a stage.
+  STAGE
+  /// The members holding, today, a leadership position of the troop or of a unit (not the
+  /// senior patrol leader: عريف أول, the cubs' «كا»).
+  LEADERS
+}
+
+/// One category a section (the troop's own, or employment, leadership, general) or a
+/// custom field is asked of, in one configuration version: several combine with "or";
+/// none means everyone. Copied into each draft and frozen once published, like the
+/// conditions. Outside its categories a section or field is not asked of the member:
+/// out of the forms, its required fields not counted, its stored values kept, read only.
+model FormCategory {
+  id              String               @id @default(cuid())
+  schemaVersionId String
+  schemaVersion   ProfileSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  /// Exactly one of sectionId and fieldId (database).
+  sectionId       String?
+  section         ProfileSection?      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  fieldId         String?
+  field           FieldDefinition?     @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  kind            FormCategoryKind
+  /// Set exactly when kind = STAGE (database).
+  stageId         String?
+  stage           StageDefinition?     @relation(fields: [stageId], references: [id], onDelete: Restrict)
+
+  @@index([schemaVersionId])
+}
+
 /// One configuration snapshot. At most one DRAFT and one PUBLISHED (database).
 model ProfileSchemaVersion {
   id            String              @id @default(cuid())
@@ -1797,6 +1830,7 @@ model ProfileSchemaVersion {
   options       OptionVersion[]
   conditions    FieldCondition[]
   accessRules   FieldAccessRule[]
+  categories    FormCategory[]
   reviews       SectionReview[]
 }
 
@@ -1810,6 +1844,7 @@ model ProfileSection {
   versions    SectionVersion[]
   fields      FieldDefinition[]
   states      SectionState[]
+  categories  FormCategory[]
   reviews     SectionReview[]
 }
 
@@ -1850,6 +1885,7 @@ model FieldDefinition {
   conditions       FieldCondition[]      @relation("ConditionTarget")
   dependents       FieldCondition[]      @relation("ConditionSource")
   accessRules      FieldAccessRule[]
+  categories       FormCategory[]
   responses        MemberFieldResponse[]
   documents        MemberDocument[]
   uploads          DocumentUpload[]
