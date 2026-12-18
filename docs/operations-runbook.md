@@ -2908,6 +2908,20 @@ Checked before merging, 2026-12-18:
   «لا يُطلب», without «مطلوب») and the review of a draft hiding marital status. The pages at a
   computer's and a phone's width.
 
+**Done on production, 2026-12-18**, with the user's approval ("go ahead, apply the migration
+20261220120000_form_core_fields, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-18-before-form-core-apply` (read-only, 132 tables, 3351 rows
+  with the migrations' own: the rehearsal snapshot's counts, so nothing had changed since; with
+  the rollback, the checks and the compare); precheck all as expected; applied at 18:12 UTC;
+  verify all OK (45 applied, 14 official fields the database lets hide, none hidden, both
+  guards 13a's), no drift; compared with the backup: only the migration's own entry, every
+  other table identical; 132 tables with RLS, 164 `rf_*` triggers;
+- then merged to `main` (`68013e7`, which also carried the 13 design and 12d's record), pushed
+  at 18:14 UTC, deployed by Vercel at 18:17 UTC;
+- signed out, `mis…/admin/profile-config` and its review page go to the sign-in page,
+  `www…/admin/profile-config` goes to `mis…`, the home page answers.
+No draft was started: the names, the order and what to hide are the troop's to choose.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

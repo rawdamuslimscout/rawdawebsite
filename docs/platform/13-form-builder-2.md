@@ -1,8 +1,8 @@
 # 13 — The form builder, second part: design
 
 **Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
-13a built 2026-12-18** (migration `20261220120000_form_core_fields`, rehearsed on a copy
-of production; §1.6), **not yet on production.**
+13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
+at 18:17 UTC; §1.6).
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
