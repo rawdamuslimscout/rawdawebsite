@@ -2762,9 +2762,9 @@ functions and the five enums. Once one exists it refuses, and changes nothing: f
 instead. Then promote the previous deployment on Vercel at once: the 12d code doesn't run
 without the migration.
 
-**Rehearsal, 2026-12-17.** On local copies: production's 43 migrations, then a read-only
-snapshot of production taken that day (`../rawda-backups/2026-12-17-before-equipment`, 3287
-rows in 125 tables):
+**Rehearsal, 2026-12-17, run again on 2026-12-18 with the same results.** On local copies:
+production's 43 migrations, then a read-only snapshot of production taken on 2026-12-17
+(`../rawda-backups/2026-12-17-before-equipment`, 3287 rows in 125 tables):
 - the precheck and the verify scripts passed; no drift; 217 lines of the schema differ, all
   the stores'; of the rows, only `AuditLog` (the 7 grants logged), `Role` (the 6
   descriptions) and `RolePermission` (13 new) changed;
@@ -2778,8 +2778,8 @@ rows in 125 tables):
   store, the unit's treasurer reading none, the unit's leader reading it; a loan to a member
   of the unit, overdue on the keeper's home page; returned 1 of 2, worse, a line of its own
   and one lost; a stocktake of the 2 lines, its report with the loan and the movement; a
-  second the same day refused; 6 rows logged, none with a name (the script expected 7 at
-  least, a miscount of its own: one line, two movements, a loan, a return, a stocktake);
+  second the same day refused; 6 rows logged (one line, two movements, a loan, a return, a
+  stocktake), none with a name;
 - on that used copy, the rollback refused («The stores are in use»).
 The copies were deleted afterwards.
 
