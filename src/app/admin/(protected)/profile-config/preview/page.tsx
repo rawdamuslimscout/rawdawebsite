@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getConfigPreview } from "@/modules/registry";
-import { FIELD_TYPE_LABELS, OPERATOR_LABELS, SENSITIVITY_LABELS } from "@/modules/registry/labels";
+import { ANSWER_LABELS, FIELD_TYPE_LABELS, OPERATOR_LABELS, SENSITIVITY_LABELS } from "@/modules/registry/labels";
 import { load } from "../../_registry/load";
 import { Badge, PageHeader, Section, inputClass } from "../../_registry/ui";
 import { buttonClass } from "../../_registry/buttons";
@@ -78,6 +78,19 @@ export default async function ProfileConfigPreviewPage({ searchParams }: { searc
                 </p>
                 <Sample field={f} />
                 {f.helpAr && <p className="mt-1 text-xs text-brand-ink/55">{f.helpAr}</p>}
+                {f.defaultValue !== null && (
+                  <p className="mt-1 text-xs text-brand-ink/60">
+                    القيمة الافتراضية:{" "}
+                    {f.dataType === "SINGLE_SELECT" || f.dataType === "MULTI_SELECT"
+                      ? f.defaultValue
+                          .split(",")
+                          .map((k) => f.options.find((o) => o.key === k)?.labelAr ?? k)
+                          .join("، ")
+                      : f.dataType === "ANSWER"
+                        ? ANSWER_LABELS[f.defaultValue as keyof typeof ANSWER_LABELS]
+                        : f.defaultValue}
+                  </p>
+                )}
                 {f.conditions.length > 0 && (
                   <p className="mt-1 text-xs text-amber-800">
                     يظهر عندما: {f.conditions.map((c) => `${c.dependsOnKey} ${OPERATOR_LABELS[c.operator]} ${c.values.join(" أو ")}`).join("، و")}

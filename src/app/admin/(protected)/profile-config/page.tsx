@@ -190,6 +190,7 @@ export default async function ProfileConfigPage() {
                       {!f.isEnabled && <Badge tone="gray">{f.source === "CORE" ? "لا يُطلب" : "معطّل"}</Badge>}
                       {f.source === "CORE" && <Badge tone="purple">أساسي</Badge>}
                       {f.conditions.length > 0 && <Badge tone="amber">بشرط</Badge>}
+                      {f.defaultValue !== null && <Badge tone="gray">قيمة افتراضية</Badge>}
                       {f.accessRules.length > 0 && <Badge tone="amber">وصول محدود</Badge>}
                     </div>
                     {f.conditions.length > 0 && (
@@ -380,6 +381,7 @@ function FieldForm({ field: f, canSensitive, hideable }: { field: ConfigField; c
           </Field>
         )}
       </FieldGrid>
+      {!core && f.dataType !== "FILE" && <DefaultInput field={f} />}
       {f.dataType === "FILE" && (
         <p className="text-xs leading-5 text-brand-ink/60">
           حقل ملف: يكتمل بوثيقة حالية غير مرفوضة، ولا يُتحقّق من قسمه قبل توثيقها. لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم
@@ -403,6 +405,79 @@ function FieldForm({ field: f, canSensitive, hideable }: { field: ConfigField; c
         {!core && <Check name="isExportable" label="يُصدَّر" checked={f.isExportable} />}
       </div>
     </ActionForm>
+  );
+}
+
+/**
+ * A custom field's default value (13b), in the field's own input: a member's
+ * form starts with it when the member has no value nor explicit answer; it is
+ * stored only when that form is saved. Empty: no default.
+ */
+function DefaultInput({ field: f }: { field: ConfigField }) {
+  const value = f.defaultValue ?? "";
+  const keys = value ? value.split(",") : [];
+  const active = f.options.filter((o) => o.isActive);
+  const hint = "تبدأ بها استمارة العضو الذي لا قيمة له في الحقل، ولا تُحفظ في ملفّه إلّا بحفظ الاستمارة. اتركها فارغة إن لم تكن.";
+  const input = (() => {
+    switch (f.dataType) {
+      case "LONG_TEXT":
+        return <textarea name="defaultValue" defaultValue={value} maxLength={2000} rows={2} className={inputClass} />;
+      case "INTEGER":
+      case "DECIMAL":
+        return <input name="defaultValue" defaultValue={value} maxLength={20} dir="ltr" inputMode="decimal" className={inputClass} />;
+      case "DATE":
+        return <input name="defaultValue" type="date" defaultValue={value} className={inputClass} />;
+      case "DATETIME":
+        return <input name="defaultValue" type="datetime-local" defaultValue={value} className={inputClass} />;
+      case "ANSWER":
+        return (
+          <select name="defaultValue" defaultValue={value} className={inputClass}>
+            <option value="">— بلا قيمة افتراضية —</option>
+            <option value="YES">{ANSWER_LABELS.YES}</option>
+            <option value="NO">{ANSWER_LABELS.NO}</option>
+          </select>
+        );
+      case "SINGLE_SELECT":
+        return (
+          <select name="defaultValue" defaultValue={value} className={inputClass}>
+            <option value="">— بلا قيمة افتراضية —</option>
+            {active.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.labelAr}
+              </option>
+            ))}
+          </select>
+        );
+      case "MULTI_SELECT":
+        return active.length ? (
+          <div className="flex flex-wrap gap-4">
+            {active.map((o) => (
+              <label key={o.key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="defaultValue" value={o.key} defaultChecked={keys.includes(o.key)} className="h-4 w-4 accent-brand-purple" />
+                {o.labelAr}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-brand-ink/55">أضف خيارات أوّلًا.</p>
+        );
+      default:
+        return (
+          <input
+            name="defaultValue"
+            defaultValue={value}
+            maxLength={f.dataType === "URL" ? 500 : f.dataType === "EMAIL" ? 254 : f.dataType === "PHONE" ? 30 : 200}
+            dir={f.dataType === "TEXT" ? undefined : "ltr"}
+            className={inputClass}
+          />
+        );
+    }
+  })();
+  return (
+    <Field label="القيمة الافتراضية" hint={hint}>
+      <input type="hidden" name="defaultValuePresent" value="1" />
+      {input}
+    </Field>
   );
 }
 

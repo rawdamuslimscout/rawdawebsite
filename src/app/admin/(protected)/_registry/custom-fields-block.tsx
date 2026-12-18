@@ -1,14 +1,16 @@
-import type { CustomFieldView } from "@/modules/registry";
+import type { CustomFieldView, CustomForm } from "@/modules/registry";
 import { ANSWER_LABELS, FILE_FIELD_STATE_LABELS, formatDateTime } from "@/modules/registry/labels";
 import { setCustomValuesAction } from "../members/[id]/extra/actions";
 import { ActionForm, Disclosure } from "./forms";
+import { LiveConditions } from "./live-conditions";
 import { Badge, Facts, Field, FieldGrid, inputClass } from "./ui";
 
 /**
  * The troop's own fields of one section (increment 4d), on whichever member
  * page shows that section: their values, and one form for those the reader
- * may change. Fields hidden by their conditions are not sent by the server;
- * after a save the page shows the fields the new answers open. File fields
+ * may change. The facts show the fields the stored answers open; the form
+ * (13b) shows and hides its fields while it is filled, and starts a field with
+ * no value with its default, saved only with the form. File fields
  * (increment 5b, the identity PDF included) show their documents' state and
  * lead to the documents page, where they are uploaded and reviewed.
  */
@@ -65,7 +67,8 @@ export const customFacts = (fields: CustomFieldView[], memberId?: string) =>
 
 function Input({ field }: { field: CustomFieldView }) {
   const name = `cf:${field.key}`;
-  const value = field.value[0] ?? "";
+  // The stored value, or the field's default (13b).
+  const value = field.input[0] ?? "";
   switch (field.dataType) {
     case "LONG_TEXT":
       return <textarea name={name} defaultValue={value} maxLength={field.limits.maxLength ?? 2000} rows={3} className={inputClass} />;
@@ -137,7 +140,7 @@ function Input({ field }: { field: CustomFieldView }) {
         <div className="flex flex-wrap gap-4">
           {field.options.map((o) => (
             <label key={o.key} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name={name} value={o.key} defaultChecked={field.value.includes(o.key)} className="h-4 w-4 accent-brand-purple" />
+              <input type="checkbox" name={name} value={o.key} defaultChecked={field.input.includes(o.key)} className="h-4 w-4 accent-brand-purple" />
               {o.labelAr}
               {o.isActive ? "" : " (قديم)"}
             </label>
@@ -149,14 +152,16 @@ function Input({ field }: { field: CustomFieldView }) {
   }
 }
 
-/** The custom fields of a section: facts, and a form for the editable ones. */
-export function CustomFieldsBlock({ memberId, sectionKey, fields }: { memberId: string; sectionKey: string; fields?: CustomFieldView[] }) {
-  if (!fields?.length) return null;
-  const editable = fields.filter((f) => f.canEdit && !f.file);
+const PREFILLED = "قيمة مقترحة: لا تُحفظ في الملفّ إلّا بحفظ النموذج.";
+
+/** The custom fields of a section: facts, and a form for the editable ones (13b: with live conditions). */
+export function CustomFieldsBlock({ memberId, sectionKey, fields, form }: { memberId: string; sectionKey: string; fields?: CustomFieldView[]; form?: CustomForm | null }) {
+  if (!fields?.length && !form?.fields.some((f) => f.shown)) return null;
+  const editable = form?.fields ?? [];
   return (
     <div className="mt-5 border-t border-brand-purple/10 pt-4">
-      <p className="mb-3 text-xs font-bold text-brand-purple">{fields.every((f) => f.file) ? "الوثائق" : "معلومات إضافية"}</p>
-      <Facts items={customFacts(fields, memberId)} />
+      <p className="mb-3 text-xs font-bold text-brand-purple">{fields?.length && fields.every((f) => f.file) ? "الوثائق" : "معلومات إضافية"}</p>
+      <Facts items={customFacts(fields ?? [], memberId)} />
       {editable.length > 0 && (
         <div className="mt-4">
           <Disclosure label="تعديل المعلومات الإضافية">
@@ -171,20 +176,28 @@ export function CustomFieldsBlock({ memberId, sectionKey, fields }: { memberId: 
               success="تمّ الحفظ."
               reset={false}
             >
+              <LiveConditions rules={form!.rules} />
               <FieldGrid>
                 {editable.map((f) => {
                   const label = `${f.labelAr}${f.isRequired ? " (مطلوب)" : ""}`;
+                  const hint = [f.helpAr, f.prefilled ? PREFILLED : ""].filter(Boolean).join(" ") || undefined;
                   const group = f.dataType === "MULTI_SELECT" || (f.dataType === "SINGLE_SELECT" && f.displayAs === "radio");
-                  return group ? (
-                    <fieldset key={f.key}>
-                      <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">{label}</legend>
-                      <Input field={f} />
-                      {f.helpAr && <span className="mt-1 block text-xs leading-5 text-brand-ink/55">{f.helpAr}</span>}
+                  // Hidden by its conditions: disabled, so nothing of it is sent («cf-present» says which inputs the form had).
+                  return (
+                    <fieldset key={f.key} data-cf={f.key} hidden={!f.shown} disabled={!f.shown} className="min-w-0">
+                      <input type="hidden" name="cf-present" value={f.key} />
+                      {group ? (
+                        <fieldset>
+                          <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">{label}</legend>
+                          <Input field={f} />
+                          {hint && <span className="mt-1 block text-xs leading-5 text-brand-ink/55">{hint}</span>}
+                        </fieldset>
+                      ) : (
+                        <Field label={label} hint={hint}>
+                          <Input field={f} />
+                        </Field>
+                      )}
                     </fieldset>
-                  ) : (
-                    <Field key={f.key} label={label} hint={f.helpAr || undefined}>
-                      <Input field={f} />
-                    </Field>
                   );
                 })}
               </FieldGrid>

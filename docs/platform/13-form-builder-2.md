@@ -1,8 +1,9 @@
 # 13 — The form builder, second part: design
 
 **Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
-13a built 2026-12-18** (migration `20261220120000_form_core_fields`, rehearsed on a copy
-of production; §1.6), **not yet on production.**
+13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
+at 18:17 UTC; §1.6). **13b built 2026-12-18** (migration `20261221120000_field_defaults`,
+§2.4), to apply with the user's approval.
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
@@ -199,6 +200,48 @@ ones (as حسابي shows the personal data), **without access rules** (a field 
 some roles is not the member's to read), shown by their conditions and their category
 (§3). Restricted and health fields stay off حسابي, as today.
 
+### 2.4 As built (2026-12-18)
+
+* **The builder.** A custom field's form (not a file's) has «القيمة الافتراضية», an input
+  of the field's type: text, a number, a date, a date and time, «نعم» / «لا» for a yes-no
+  question, one or several of the field's **active** choices. Left empty, there is none.
+  «غير معروف» and «لا ينطبق» are explicit answers, not values: never a default. The
+  field's row is badged «قيمة افتراضية»; the preview shows it. The audit entry names the
+  change (`defaultValue`), never the value, as for the field's other settings.
+* **Checked** three times: by the service when it is set (`FIELD_DEFAULT_INVALID`,
+  `FIELD_DEFAULT_NOT_ALLOWED` for an official field or a file), by the database
+  (`rf_field_version_guard`: only a custom field that is not a file; the format of its
+  type; a choice among the field's own), and before publishing: a default the field no
+  longer fits (a choice since deactivated, a limit since narrowed) is a problem that
+  blocks it.
+* **The forms** (the member's profile, scouting, health and «معلومات إضافية» pages): an
+  input with no stored value and no explicit answer starts with the default, under the
+  hint «قيمة مقترحة: لا تُحفظ في الملفّ إلّا بحفظ النموذج.». Saved, it is a value like a
+  typed one; not saved, nothing is stored. The read-only lists of the member's data, and
+  حسابي, never show a default.
+* **Live conditions.** A custom field whose condition depends on a field of the same
+  form appears and disappears as that field is answered. A condition on a field outside
+  the form (an official field, a field of another section) is decided by the server when
+  the page is built, with the stored value: no other answer of the member is sent to the
+  browser. A field the browser hides is disabled and not sent, so its stored value stays,
+  as the server would keep it anyway (it evaluates the same conditions when saving and
+  ignores a value sent for a hidden field). A source in the same section that the reader
+  may read but not edit is not in the form: decided as stored.
+* **حسابي** has «معلومات إضافية», per section: the custom fields, not files, general or
+  personal, without access rules, outside the health section, shown by their conditions
+  on the member's stored values; one without a value shows «—». The member categories
+  (§3) come with 13c.
+* **Explicit answers on the troop's own fields.** 4c's check on the explicit answers' key
+  (`^[a-z]+\.[A-Za-z]+$`) predates custom fields: it refused a key with a digit or an
+  underscore, which every key the builder makes has (`custom.f12`, `custom.shirt_size`),
+  so «غير معروف» could not be recorded on such a field. 13b's migration widens it to
+  `^[a-z]+\.[A-Za-z][A-Za-z0-9_]*$` (the foreign key to the fields holds the rest).
+  Production has no custom field yet: nothing was ever refused there.
+* **Database**, migration `20261221120000_field_defaults`: the empty column
+  `FieldVersion.defaultValue`, `rf_field_version_guard()` replaced (13a's rules and the
+  default's), the explicit answers' key check widened. No table, no row. Published
+  versions stay frozen, the new column included (`rf_config_row_guard`, row by row).
+
 ## 3. 13c: sections and fields per member category
 
 A **troop's own section**, a **custom field**, and the official sections **employment,
@@ -238,7 +281,7 @@ Production has no custom field yet, so 13d comes last.
 ## 5. Order of the work
 
 1. 13a, migration `20261220120000_form_core_fields`, then the pages.
-2. 13b, with its migration (the default value).
+2. 13b, migration `20261221120000_field_defaults` (the default value, §2.4).
 3. 13c, with its migration (the categories).
 4. 13d, no migration expected.
 
@@ -254,4 +297,5 @@ Each is applied on production only with the user's approval naming its migration
   per-unit form variants, public forms made with the builder.
 * **To confirm**: who counts as a leader (§3); that hidden values are shown read only
   (§1.3); that a renamed field keeps its old name in past audit entries (they record
-  keys, never names); that a section with nothing asked needs no review (§1.3).
+  keys, never names); that a section with nothing asked needs no review (§1.3); that
+  «غير معروف» is never a default and a yes-no question's default is «نعم» or «لا» (§2.4).

@@ -298,7 +298,7 @@ export default async function MemberProfilePage({
         {personal && (
           <Section title={title("personal")} description={describe("personal", "تاريخ الميلاد يُعدَّل من صفحة السجلّ. رقم الهاتف يُحفظ كما كُتب.")}>
             <Facts items={personalFacts(personal.details, personal.family, form)} />
-            <CustomFieldsBlock memberId={m} sectionKey="personal" fields={custom?.personal.fields} />
+            <CustomFieldsBlock memberId={m} sectionKey="personal" fields={custom?.personal.fields} form={custom?.personal.form} />
             {can.editPersonal && personalInputs.length > 0 && (
               <div className="mt-4">
                 <Disclosure label={`تعديل ${title("personal")}`}>
@@ -364,7 +364,7 @@ export default async function MemberProfilePage({
             </Disclosure>
           </div>
         )}
-        <CustomFieldsBlock memberId={m} sectionKey="education" fields={custom?.education.fields} />
+        <CustomFieldsBlock memberId={m} sectionKey="education" fields={custom?.education.fields} form={custom?.education.form} />
       </Section>
     ),
 
@@ -410,7 +410,7 @@ export default async function MemberProfilePage({
             </Disclosure>
           </div>
         )}
-        <CustomFieldsBlock memberId={m} sectionKey="residence" fields={custom?.residence.fields} />
+        <CustomFieldsBlock memberId={m} sectionKey="residence" fields={custom?.residence.fields} form={custom?.residence.form} />
       </Section>
     ),
 
@@ -456,7 +456,7 @@ export default async function MemberProfilePage({
             </Disclosure>
           </div>
         )}
-        <CustomFieldsBlock memberId={m} sectionKey="employment" fields={custom?.employment.fields} />
+        <CustomFieldsBlock memberId={m} sectionKey="employment" fields={custom?.employment.fields} form={custom?.employment.form} />
       </Section>
     ),
 
@@ -493,7 +493,7 @@ export default async function MemberProfilePage({
             </Disclosure>
           </div>
         )}
-        <CustomFieldsBlock memberId={m} sectionKey="emergency" fields={custom?.emergency.fields} />
+        <CustomFieldsBlock memberId={m} sectionKey="emergency" fields={custom?.emergency.fields} form={custom?.emergency.form} />
       </Section>
     ),
   };

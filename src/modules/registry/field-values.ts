@@ -1,37 +1,17 @@
 import { z } from "zod";
-import type { Answer, ConditionOperator } from "@prisma/client";
+import type { Answer } from "@prisma/client";
 import { dateSchema } from "./common";
+import { conditionHolds, type Answers } from "./conditions";
 import type { ConfigField } from "./config";
 import { PHONE_TYPED } from "./phone";
+
+export { conditionHolds, type Answers } from "./conditions";
 
 /**
  * Pure rules of configurable fields (03 §5, §8): when a field is shown, and
  * what a submitted value must look like for its type. The same functions run
  * for the page and on the server, where they are authoritative.
  */
-
-/** A field's current answer as option keys / enum values / one text; [] = no answer. */
-export type Answers = ReadonlyMap<string, readonly string[]>;
-
-export function conditionHolds(operator: ConditionOperator, expected: readonly string[], actual: readonly string[]): boolean {
-  const answered = actual.length > 0 && !(actual.length === 1 && (actual[0] === "" || actual[0] === "NOT_PROVIDED"));
-  switch (operator) {
-    case "IS_ANSWERED":
-      return answered;
-    case "IS_YES":
-      return actual[0] === "YES";
-    case "IS_NO":
-      return actual[0] === "NO";
-    case "EQUALS":
-      return answered && expected.length > 0 && actual.includes(expected[0]);
-    case "NOT_EQUALS":
-      return !(answered && expected.length > 0 && actual.includes(expected[0]));
-    case "IN":
-      return actual.some((v) => expected.includes(v));
-    default:
-      return false;
-  }
-}
 
 /**
  * The keys of the fields shown for these answers: a field is shown when all its
@@ -156,6 +136,37 @@ export function parseFieldValue(field: ConfigField, raw: string | readonly strin
       return bad();
   }
 }
+
+/**
+ * A custom field's default value (13b), checked as a submitted value of its
+ * type would be (its limits, active options), and kept in one fixed format,
+ * the form's own: the text, the number, YYYY-MM-DD, YYYY-MM-DDTHH:MM, YES or
+ * NO, option keys joined by commas. `null`: no default. Official fields and
+ * files take none (the database too).
+ */
+export function parseDefault(field: ConfigField, raw: string | readonly string[] | null | undefined): string | null {
+  if (field.source !== "CUSTOM" || field.dataType === "FILE" || field.dataType === "RECORDS") throw new FieldValueError(field.key);
+  if (raw === null || raw === undefined) return null;
+  const value = parseFieldValue(field, raw);
+  switch (value.column) {
+    case "options":
+      return value.value.length ? value.value.join(",") : null;
+    case "valueDate":
+      return value.value ? value.value.toISOString().slice(0, 10) : null;
+    case "valueDateTime":
+      return value.value ? value.value.toISOString().slice(0, 16) : null;
+    case "valueAnswer":
+      // A default answers for everyone: yes or no, never «unknown».
+      if (value.value !== null && value.value !== "YES" && value.value !== "NO") throw new FieldValueError(field.key);
+      return value.value;
+    default:
+      return value.value;
+  }
+}
+
+/** A field's default as the form's inputs take it ([] = none). */
+export const defaultAnswer = (field: Pick<ConfigField, "dataType" | "defaultValue">): string[] =>
+  !field.defaultValue ? [] : field.dataType === "SINGLE_SELECT" || field.dataType === "MULTI_SELECT" ? field.defaultValue.split(",") : [field.defaultValue];
 
 /** A stored value as answers for conditions and completion ([] = no answer). */
 export function answerOf(

@@ -20,7 +20,7 @@ import { conditionProblems, validateConfig, type ConfigProblem } from "./config-
 import { loadAnswers } from "./custom-fields";
 import { CATEGORY_FLOOR, FILE_FIELD_CATEGORIES, IDENTITY_FIELD_KEY } from "./document-rules";
 import { fail } from "./errors";
-import { shownFields } from "./field-values";
+import { FieldValueError, parseDefault, shownFields } from "./field-values";
 import { loadSectionViews, refreshRecordStatus } from "./sections";
 
 /**
@@ -245,7 +245,12 @@ const createFieldInput = z.object({
   ...fieldProps,
   labelAr: label,
 });
-const updateFieldInput = z.object({ fieldId: idSchema, ...fieldProps });
+const updateFieldInput = z.object({
+  fieldId: idSchema,
+  ...fieldProps,
+  /** 13b: a custom field's default ("" or [] removes it); checked against the field as the draft has it. */
+  defaultValue: z.union([z.string().max(2000), z.array(z.string().max(80)).max(50)]).nullable().optional(),
+});
 /** What a core field may change (13a: its name and order too, and hidden when nothing else reads it). */
 const CORE_EDITABLE = new Set(["fieldId", "labelAr", "labelEn", "order", "isEnabled", "isRequired", "allowUnknown", "allowNotApplicable", "helpAr"]);
 
@@ -315,18 +320,20 @@ function versionData(props: Partial<z.output<typeof updateFieldInput>>): Prisma.
  * whether they are required (never for a field the domain requires) and the
  * explicit answers they accept; hidden only when nothing else reads them
  * (13 §1.3), «هل يعمل حاليًا؟» and the current job together. Custom fields:
- * everything but their key, type, section and sensitivity floor.
+ * everything but their key, type, section and sensitivity floor, and (13b)
+ * a default value, not for a file.
  */
 export async function updateField(actor: Actor, input: z.input<typeof updateFieldInput>) {
-  const data = parseInput(updateFieldInput, input);
+  const { defaultValue, ...data } = parseInput(updateFieldInput, input);
   return inTransaction(async (tx) => {
     const { grants, draft } = await editing(tx, actor);
     const field = await tx.fieldDefinition.findUnique({ where: { id: data.fieldId } });
     if (!field) fail("NOT_FOUND");
     const current = await tx.fieldVersion.findUnique({ where: { schemaVersionId_fieldId: { schemaVersionId: draft, fieldId: field.id } } });
     if (!current) fail("NOT_FOUND");
-    const given = Object.entries(data).filter(([, v]) => v !== undefined).map(([k]) => k);
+    const given = [...Object.entries(data).filter(([, v]) => v !== undefined).map(([k]) => k), ...(defaultValue !== undefined ? ["defaultValue"] : [])];
     if (field.source === "CORE" && given.some((k) => !CORE_EDITABLE.has(k))) fail("CORE_FIELD_FIXED");
+    if (defaultValue !== undefined && field.dataType === "FILE") fail("FIELD_DEFAULT_NOT_ALLOWED");
     if (field.lockedRequired && (data.isRequired === false || data.isEnabled === false)) fail("FIELD_LOCKED_REQUIRED");
     if (field.source === "CORE" && data.isEnabled === false && !HIDEABLE_CORE_KEYS.has(field.key)) fail("CORE_FIELD_NOT_HIDEABLE");
     if (field.dataType === "FILE" && (data.allowUnknown || data.allowNotApplicable)) fail("FILE_FIELD_NO_EXPLICIT_ANSWER");
@@ -336,6 +343,18 @@ export async function updateField(actor: Actor, input: z.input<typeof updateFiel
       requireSensitiveRight(grants, data.sensitivity, current.sensitivity);
     }
     await tx.fieldVersion.update({ where: { id: current.id }, data: versionData(data) });
+    if (defaultValue !== undefined) {
+      // Checked with the field's rules as this change leaves them (its limits, its active options).
+      const drafted = (await loadConfig(tx, "draft"))!.fields.find((f) => f.id === field.id)!;
+      let stored: string | null = null;
+      try {
+        stored = parseDefault(drafted, defaultValue);
+      } catch (err) {
+        if (err instanceof FieldValueError) fail("FIELD_DEFAULT_INVALID", { fields: ["defaultValue"] });
+        throw err;
+      }
+      await tx.fieldVersion.update({ where: { id: current.id }, data: { defaultValue: stored } });
+    }
     // Asked or hidden together: the other one follows.
     const partners = data.isEnabled === undefined ? [] : (HIDDEN_TOGETHER.find((keys) => keys.includes(field.key)) ?? []).filter((k) => k !== field.key);
     for (const key of partners) {

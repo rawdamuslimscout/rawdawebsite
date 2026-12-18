@@ -412,7 +412,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         <Part title={title("scouting")} />
         <Section key="details" title="الانتساب" description="التاريخان منفصلان كما في الاستمارة. الفوج السابق مرجع تاريخي فقط، ولا ينقل العضو إلى أيّ وحدة.">
           <Facts items={scoutingDetailsFacts(s.details, form)} />
-          <CustomFieldsBlock memberId={m} sectionKey="scouting" fields={custom.scouting.fields} />
+          <CustomFieldsBlock memberId={m} sectionKey="scouting" fields={custom.scouting.fields} form={custom.scouting.form} />
           {can.editDetails && (
             <Add label="تعديل">
               <ActionForm action={updateScoutingDetailsAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
@@ -478,7 +478,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
         <Part title={title("leadership")} />
         {custom.leadership.fields.length > 0 && (
           <Section key="extra" title="معلومات قيادية إضافية">
-            <CustomFieldsBlock memberId={m} sectionKey="leadership" fields={custom.leadership.fields} />
+            <CustomFieldsBlock memberId={m} sectionKey="leadership" fields={custom.leadership.fields} form={custom.leadership.form} />
           </Section>
         )}
         {ordered(leadershipRecords)}
@@ -614,7 +614,7 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
               )}
             </div>
           )}
-          <CustomFieldsBlock memberId={m} sectionKey="general" fields={custom.general.fields} />
+          <CustomFieldsBlock memberId={m} sectionKey="general" fields={custom.general.fields} form={custom.general.form} />
         </Section>
       </Fragment>
     ),

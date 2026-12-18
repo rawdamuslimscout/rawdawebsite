@@ -1,5 +1,6 @@
 import type { ConditionOperator, FieldDataType } from "@prisma/client";
 import { CORE_CONDITION_SOURCES, HIDDEN_TOGETHER, HIDEABLE_CORE_KEYS, liveFields, SENSITIVITY_RANK, type ConfigField, type ProfileConfig } from "./config";
+import { defaultAnswer, parseDefault } from "./field-values";
 
 /**
  * Validation of a configuration before it is published (03 §4). Pure: the
@@ -80,6 +81,16 @@ export function validateConfig(config: ProfileConfig): ConfigProblem[] {
       problems.push({ fieldKey: f.key, message: `«${f.labelAr}»: حقل اختيار بلا خيار فعّال.` });
     }
     if (f.lockedRequired && !f.isRequired) problems.push({ fieldKey: f.key, message: `«${f.labelAr}»: حقل مطلوب دائمًا.` });
+    // 13b: a default still fitting the field as it is now (limits, an option since disabled…).
+    if (f.defaultValue !== null) {
+      let fits = true;
+      try {
+        fits = parseDefault(f, f.dataType === "MULTI_SELECT" ? defaultAnswer(f) : f.defaultValue) !== null;
+      } catch {
+        fits = false;
+      }
+      if (!fits) problems.push({ fieldKey: f.key, message: `«${f.labelAr}»: القيمة الافتراضية لا تناسب الحقل كما هو الآن (نوعه أو حدوده أو خياراته الفعّالة).` });
+    }
     problems.push(...conditionProblems(config, f, f.conditions));
   }
   // Official fields (13a): hidden only when nothing else reads them; some only together.

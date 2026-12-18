@@ -38,6 +38,8 @@ export type ConfigField = {
   maxLength: number | null;
   sensitivity: Sensitivity;
   isExportable: boolean;
+  /** Custom fields (13b): prefilled when the member has no value nor explicit answer; stored only when the form is saved. */
+  defaultValue: string | null;
   options: ConfigOption[];
   conditions: ConfigCondition[];
   accessRules: ConfigAccessRule[];
@@ -188,6 +190,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
           maxLength: true,
           sensitivity: true,
           isExportable: true,
+          defaultValue: true,
           field: {
             select: {
               id: true,
@@ -237,6 +240,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
       maxLength: f.maxLength,
       sensitivity: f.sensitivity,
       isExportable: f.isExportable,
+      defaultValue: f.defaultValue,
       options: version.options
         .filter((o) => o.option.fieldId === f.field.id)
         .map((o) => ({ id: o.option.id, key: o.option.key, labelAr: o.labelAr, labelEn: o.labelEn, order: o.order, isActive: o.isActive }))

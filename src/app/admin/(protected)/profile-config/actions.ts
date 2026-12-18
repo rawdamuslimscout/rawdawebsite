@@ -129,10 +129,17 @@ export async function updateFieldAction(fieldId: string, core: boolean, hideable
             maxLength: form.has("maxLength") ? (orNull(form, "maxLength") === null ? null : Number(text(form, "maxLength"))) : undefined,
             sensitivity: (text(form, "sensitivity") || undefined) as Sensitivity | undefined,
             isExportable: checked(form, "isExportable"),
+            // 13b: the default, when the form had its input (several boxes for a multiple choice).
+            defaultValue: form.has("defaultValuePresent") ? defaultOf(form) : undefined,
           },
     );
     return undefined;
   }, { revalidate: PATHS });
+}
+
+function defaultOf(form: FormData): string | string[] {
+  const all = form.getAll("defaultValue").filter((v): v is string => typeof v === "string");
+  return all.length === 1 ? all[0] : all;
 }
 
 export async function addOptionAction(fieldId: string, form: FormData): Promise<ActionResult> {

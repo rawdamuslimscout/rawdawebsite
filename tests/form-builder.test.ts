@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { HIDEABLE_CORE_KEYS, notAskedCore, withoutNotAsked, type ConfigField, type ProfileConfig } from "../src/modules/registry/config";
 import { fieldName, formFacts, formView, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "../src/modules/registry/form-view";
 import { conditionCycles, validateConfig } from "../src/modules/registry/config-rules";
-import { conditionHolds, FieldValueError, parseFieldValue, shownFields } from "../src/modules/registry/field-values";
+import { conditionHolds, defaultAnswer, FieldValueError, parseDefault, parseFieldValue, shownFields } from "../src/modules/registry/field-values";
+import { liveShown, type LiveRules } from "../src/modules/registry/conditions";
 import { sectionDocumentsState, type FieldDocument } from "../src/modules/registry/file-fields";
 
 // The pure rules of the form builder (increment 4d): conditions, value
@@ -35,6 +36,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     maxLength: null,
     sensitivity: "GENERAL",
     isExportable: true,
+    defaultValue: null,
     options: [],
     conditions: [],
     accessRules: [],
@@ -250,4 +252,54 @@ test("13a: a form's inputs of fields no longer asked are dropped, the others kep
   assert.deepEqual(withoutNotAsked(data, new Set()), data);
   // The parents' phones can't be hidden: nothing drops them.
   assert.equal("fatherPhone" in withoutNotAsked(data, new Set(["family.fatherPhone"])), true);
+});
+
+test("13b: a default is a value of its field, kept in the form's own format; «unknown», files and official fields take none", () => {
+  assert.equal(parseDefault(field("custom.t"), "  مرحبا "), "مرحبا");
+  assert.equal(parseDefault(field("custom.t"), ""), null);
+  assert.equal(parseDefault(field("custom.n", { dataType: "INTEGER", minNumber: "0", maxNumber: "9" }), "3"), "3");
+  assert.throws(() => parseDefault(field("custom.n", { dataType: "INTEGER", maxNumber: "9" }), "12"), FieldValueError);
+  assert.equal(parseDefault(field("custom.d", { dataType: "DATE" }), "2026-09-01"), "2026-09-01");
+  assert.equal(parseDefault(field("custom.dt", { dataType: "DATETIME" }), "2026-09-01T08:30"), "2026-09-01T08:30");
+  assert.equal(parseDefault(field("custom.a", { dataType: "ANSWER" }), "NO"), "NO");
+  assert.throws(() => parseDefault(field("custom.a", { dataType: "ANSWER" }), "UNKNOWN"), FieldValueError);
+  const select = { options: [option("s"), option("m"), option("old", false)] };
+  assert.equal(parseDefault(field("custom.s", { dataType: "SINGLE_SELECT", ...select }), "m"), "m");
+  assert.throws(() => parseDefault(field("custom.s", { dataType: "SINGLE_SELECT", ...select }), "old"), FieldValueError, "never an inactive option");
+  assert.equal(parseDefault(field("custom.ms", { dataType: "MULTI_SELECT", ...select }), ["m", "s", "m"]), "m,s");
+  assert.equal(parseDefault(field("custom.ms", { dataType: "MULTI_SELECT", ...select }), []), null);
+  assert.throws(() => parseDefault(field("custom.f", { dataType: "FILE" }), "x"), FieldValueError);
+  assert.throws(() => parseDefault(field("member.placeOfBirth", { source: "CORE" }), "x"), FieldValueError);
+  assert.deepEqual(defaultAnswer({ dataType: "MULTI_SELECT", defaultValue: "m,s" }), ["m", "s"]);
+  assert.deepEqual(defaultAnswer({ dataType: "TEXT", defaultValue: "a,b" }), ["a,b"]);
+  assert.deepEqual(defaultAnswer({ dataType: "TEXT", defaultValue: null }), []);
+  // Checked again before publishing: an option since disabled blocks it.
+  const problems = validateConfig(config([field("custom.s", { dataType: "SINGLE_SELECT", options: [option("m", false)], defaultValue: "m" })]));
+  assert.ok(problems.some((p) => p.fieldKey === "custom.s" && p.message.includes("القيمة الافتراضية")));
+});
+
+test("13b: the browser's rule shows the same fields as the server's, a condition outside the form decided beforehand", () => {
+  const fields = [
+    field("custom.employed", { dataType: "ANSWER" }),
+    field("custom.employer", { conditions: [cond("custom.employed", "IS_YES")] }),
+    field("custom.shift", { conditions: [cond("custom.employer", "IS_ANSWERED")] }),
+    field("custom.loop1", { conditions: [cond("custom.loop2", "IS_ANSWERED")] }),
+    field("custom.loop2", { conditions: [cond("custom.loop1", "IS_ANSWERED")] }),
+  ];
+  const rules: LiveRules = Object.fromEntries(
+    fields.map((f) => [f.key, { fixed: true, live: f.conditions.map((c) => ({ source: c.dependsOnKey, operator: c.operator, values: c.values })) }]),
+  );
+  for (const answers of [
+    { "custom.employed": ["YES"], "custom.employer": ["شركة"], "custom.loop1": ["x"], "custom.loop2": ["y"] },
+    { "custom.employed": ["NO"], "custom.employer": ["شركة"] },
+    { "custom.employed": ["YES"], "custom.employer": [] },
+    {},
+  ] as Record<string, string[]>[]) {
+    const server = shownFields(fields, new Map(Object.entries(answers)));
+    const browser = liveShown(rules, (k) => answers[k] ?? []);
+    assert.deepEqual([...browser].sort(), [...server].sort(), JSON.stringify(answers));
+  }
+  // A condition on a source outside the form: decided when the form is built.
+  const outside: LiveRules = { "custom.x": { fixed: false, live: [] }, "custom.y": { fixed: true, live: [{ source: "custom.x", operator: "IS_ANSWERED", values: [] }] } };
+  assert.deepEqual([...liveShown(outside, () => ["a"])], [], "hidden with the source it depends on");
 });

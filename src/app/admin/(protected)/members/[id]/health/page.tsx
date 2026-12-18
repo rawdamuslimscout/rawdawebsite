@@ -219,7 +219,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
             </Disclosure>
           </div>
         )}
-        <CustomFieldsBlock memberId={member.id} sectionKey="health" fields={custom.fields} />
+        <CustomFieldsBlock memberId={member.id} sectionKey="health" fields={custom.fields} form={custom.form} />
       </Section>
 
       {past.length > 0 && (

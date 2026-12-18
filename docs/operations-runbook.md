@@ -2908,6 +2908,95 @@ Checked before merging, 2026-12-18:
   «لا يُطلب», without «مطلوب») and the review of a draft hiding marital status. The pages at a
   computer's and a phone's width.
 
+**Done on production, 2026-12-18**, with the user's approval ("go ahead, apply the migration
+20261220120000_form_core_fields, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-18-before-form-core-apply` (read-only, 132 tables, 3351 rows
+  with the migrations' own: the rehearsal snapshot's counts, so nothing had changed since; with
+  the rollback, the checks and the compare); precheck all as expected; applied at 18:12 UTC;
+  verify all OK (45 applied, 14 official fields the database lets hide, none hidden, both
+  guards 13a's), no drift; compared with the backup: only the migration's own entry, every
+  other table identical; 132 tables with RLS, 164 `rf_*` triggers;
+- then merged to `main` (`68013e7`, which also carried the 13 design and 12d's record), pushed
+  at 18:14 UTC, deployed by Vercel at 18:17 UTC;
+- signed out, `mis…/admin/profile-config` and its review page go to the sign-in page,
+  `www…/admin/profile-config` goes to `mis…`, the home page answers.
+No draft was started: the names, the order and what to hide are the troop's to choose.
+
+### Applying increment 13b: forms and default values
+
+One migration, `20261221120000_field_defaults` (06 D125, 13 §2). No table, no row: it adds
+- the column `FieldVersion.defaultValue`, empty (text, nullable);
+
+replaces one function:
+- `rf_field_version_guard()`: 13a's rules, and a default only on a custom field that is not a
+  file, in its type's format (a number, a date, YES or NO, the field's own choices);
+
+and widens one check:
+- `MemberFieldResponse_key`: an explicit answer may be recorded on the troop's own fields,
+  whose keys hold digits and underscores (4c's check refused them).
+
+Nothing that exists changes. Version 1, the one published, has no default. Apply the
+migration first, then merge: the running release (13a) never writes the new column (its drafts
+copy the columns it knows, the new one stays empty) and the wider check refuses nothing it
+accepted; the 13b code reads the column. No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-field-defaults-apply`,
+   with `rollback-field-defaults.sql`, `checks-13b.cjs` and `compare-13b.cjs`.
+2. Read-only precheck (`checks-13b.cjs precheck`, counts and keys only). Expect: 45 applied,
+   the last one `20261220120000_form_core_fields`, none unfinished; one version, PUBLISHED;
+   the column not there; the field versions' guard 13a's, without a default rule; the
+   explicit answers' key check 4c's, no answer on a key it refuses; every `rf_*` function
+   naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-13b.cjs verify`): no drift; 46 applied; the column there, no default; the
+   guard checks defaults and keeps 13a's rules; the key check widened; every `rf_*` function
+   naming its schema. `compare-13b.cjs`: every table identical to the snapshot but
+   `_prisma_migrations` (+1); 132 tables, all with RLS; 164 `rf_*` triggers.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/profile-config` and `mis…/admin/me` go to the sign-in
+   page. No draft is started: which field has a default is the troop's to choose.
+
+Rollback (rehearsed), in one transaction: `rollback-field-defaults.sql`, kept with the snapshot.
+While no configuration (draft or published) gives a field a default and no explicit answer is
+recorded on a key 4c's check refuses, it gives back the guard as 13a left it and 4c's check,
+drops the empty column and removes the migration's entry. Otherwise it refuses and changes
+nothing: fix forward instead. A default saved into a member's file is a value like any other
+and stays. Then promote the previous deployment (13a) on Vercel at once: the 13b code reads the
+column.
+
+**Rehearsal, 2026-12-18.** On local copies: production's 45 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-18-before-field-defaults`,
+3307 rows in 131 tables):
+- the precheck and the verify scripts passed; no drift; 6 lines of the schema differ (the
+  column, the key check and the guard before and after, the migration's entry); no table's
+  rows changed;
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  row; re-applied without error;
+- through the new code, with production's two members: no draft at first; a draft with a
+  section of the troop's own, a yes-no question defaulting to «نعم» and a text field shown
+  when it is yes; «غير معروف» refused as a default, a default on an official field refused;
+  no problem; published with its default; the values, the explicit answers and the members
+  unchanged by publishing (0, 0, 2); a member's form starts with the default, not stored; the
+  condition sent to the browser; حسابي of the account linked to a member: the section, read
+  only, no default; nothing written in any file;
+- on that used copy, the rollback refused («A configuration gives a field a default value»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-18:
+- 270 unit tests (2 new) and 339 integration tests (3 new). One full run had a failure in
+  `offices.int.ts` (an account unlinked just after it was linked), which 13b doesn't touch;
+  it passed alone and on the next full run. Typecheck, lint, the production build.
+- The built app ran locally on made-up data, in a browser, as two people (22 checks): a
+  published section «النادي» with «في النادي؟» (default «نعم»), «اسم النادي» shown when it is yes
+  (default «نادي الفوج»), a number (3) and colours (red). For a member with nothing stored: the
+  read-only list shows no default; the form opens with the defaults and «قيمة مقترحة»;
+  answering «لا» hides the club's name at once (disabled, not sent), «نعم» brings it back;
+  saved with «لا»: «لا», 3 and red stored, no club name, and the hint gone. The builder's form
+  of the yes-no question with «نعم» chosen, none on an official field, the badge; the preview
+  with the defaults. حسابي of a member with values: «معلومات إضافية» with the member's values,
+  a field without one «—», not its default, and no input. The pages at a computer's and a
+  phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
