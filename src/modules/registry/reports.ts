@@ -13,7 +13,7 @@ import { actorGrants, type Actor } from "./access";
 import { activityScopes, beirutToday } from "./activities";
 import { getAttendanceSummaryScreen } from "./attendance-summary";
 import { auditTx, inTransaction, read, type Tx } from "./common";
-import { enabledSections, loadConfig } from "./config";
+import { loadConfig, reviewedSections } from "./config";
 import { fail } from "./errors";
 import { ageOn } from "./join-age";
 import { END_REASON_LABELS, JOIN_STATUS_LABELS, POSITION_LEVEL_LABELS, REGISTRY_STATUS_LABELS } from "./labels";
@@ -733,7 +733,7 @@ async function filesReport(ctx: Ctx): Promise<Body> {
     }),
     loadConfig(ctx.db, "published"),
   ]);
-  const sections = enabledSections(config);
+  const sections = reviewedSections(config);
   const open = members.filter((m) => m.registryStatus === "PENDING_REVIEW" || m.registryStatus === "CHANGES_REQUESTED");
   const ids = open.map((m) => m.id);
   const [states, reviews] = await Promise.all([

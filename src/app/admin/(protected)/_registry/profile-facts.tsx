@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatDay,
 } from "@/modules/registry/labels";
+import { formFacts, type FormView } from "@/modules/registry/form-view";
 import { Badge } from "./ui";
 
 /**
@@ -25,21 +26,31 @@ const period = (start: Date | null, end: Date | null, current: boolean) =>
     </span>
   ) : null;
 
-export function personalFacts(d: {
-  dateOfBirth: Date | null;
-  placeOfBirth: string | null;
-  maritalStatus: keyof typeof MARITAL_STATUS_LABELS | null;
-  personalPhone: string | null;
-  personalPhoneSource: keyof typeof PHONE_SOURCE_LABELS | null;
-  email: string | null;
-  isEmployed: keyof typeof ANSWER_LABELS;
-}, family: { motherMaidenName: string | null; fatherPhone: string | null; motherPhone: string | null }, options: { birthDate?: boolean } = {}): Fact[] {
-  return [
-    ...(options.birthDate === false ? [] : [{ label: "تاريخ الميلاد", value: formatDay(d.dateOfBirth) }]),
-    { label: "مكان الولادة", value: d.placeOfBirth },
-    { label: "الوضع العائلي", value: d.maritalStatus ? MARITAL_STATUS_LABELS[d.maritalStatus] : null },
+/**
+ * The personal facts, named and ordered as the published form has them
+ * (13a); a field the form no longer asks shows only a stored value.
+ */
+export function personalFacts(
+  d: {
+    dateOfBirth: Date | null;
+    placeOfBirth: string | null;
+    maritalStatus: keyof typeof MARITAL_STATUS_LABELS | null;
+    personalPhone: string | null;
+    personalPhoneSource: keyof typeof PHONE_SOURCE_LABELS | null;
+    email: string | null;
+    isEmployed: keyof typeof ANSWER_LABELS;
+  },
+  family: { motherMaidenName: string | null; fatherPhone: string | null; motherPhone: string | null },
+  form: FormView,
+  options: { birthDate?: boolean } = {},
+): Fact[] {
+  return formFacts<React.ReactNode>(form, [
+    ...(options.birthDate === false ? [] : [{ key: "member.dateOfBirth", value: formatDay(d.dateOfBirth) }]),
+    { key: "member.placeOfBirth", value: d.placeOfBirth },
+    { key: "member.maritalStatus", value: d.maritalStatus ? MARITAL_STATUS_LABELS[d.maritalStatus] : null },
     {
-      label: "رقم الهاتف الشخصي",
+      key: "member.personalPhone",
+      has: !!d.personalPhone || !!d.personalPhoneSource,
       value: d.personalPhone ? (
         <>
           <Ltr>{d.personalPhone}</Ltr>
@@ -51,12 +62,12 @@ export function personalFacts(d: {
         PHONE_SOURCE_LABELS.NONE
       ) : null,
     },
-    { label: "البريد الإلكتروني", value: <Ltr>{d.email}</Ltr> },
-    { label: "اسم الأم الثلاثي قبل الزواج", value: family.motherMaidenName },
-    { label: "رقم هاتف الأب", value: <Ltr>{family.fatherPhone}</Ltr> },
-    { label: "رقم هاتف الأم", value: <Ltr>{family.motherPhone}</Ltr> },
-    { label: "هل يعمل حاليًا؟", value: ANSWER_LABELS[d.isEmployed] },
-  ];
+    { key: "member.email", has: !!d.email, value: <Ltr>{d.email}</Ltr> },
+    { key: "family.motherMaidenName", value: family.motherMaidenName },
+    { key: "family.fatherPhone", has: !!family.fatherPhone, value: <Ltr>{family.fatherPhone}</Ltr> },
+    { key: "family.motherPhone", has: !!family.motherPhone, value: <Ltr>{family.motherPhone}</Ltr> },
+    { key: "member.isEmployed", has: d.isEmployed !== "NOT_PROVIDED", value: ANSWER_LABELS[d.isEmployed] },
+  ]);
 }
 
 export function addressFacts(a: {

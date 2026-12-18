@@ -3,7 +3,7 @@ import { evaluate, resolveTarget, type Grants, type Permission } from "@/modules
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { loadCompletion, responsesOf, type CompletionItem } from "./completion";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
-import { enabledSections, fieldByKey, liveFields, loadConfig, type ProfileConfig } from "./config";
+import { fieldByKey, liveFields, loadConfig, reviewedSections, type ProfileConfig } from "./config";
 import { CLASS_READ, CLASS_WRITE, fieldAccess, loadAnswers } from "./custom-fields";
 import { fail } from "./errors";
 import { shownFields } from "./field-values";
@@ -144,7 +144,7 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
     const grants = await authorize(tx, actor, "members.verify", memberTarget(data.memberId));
     const a = await abilities(tx, grants, data.memberId);
     const config = await loadConfig(tx, "published");
-    if (!enabledSections(config).some((s) => s.key === data.sectionKey)) fail("INVALID_INPUT", { fields: ["sectionKey"] });
+    if (!reviewedSections(config).some((s) => s.key === data.sectionKey)) fail("INVALID_INPUT", { fields: ["sectionKey"] });
     if (!readsSection(a, config, data.sectionKey)) fail("FORBIDDEN");
     if (member.registryStatus === "DRAFT" || member.registryStatus === "ARCHIVED") fail("NOT_SUBMITTED");
     const view = (await loadSectionViews(tx, data.memberId, [data.sectionKey]))[data.sectionKey];
@@ -253,7 +253,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
     const a = await abilities(db, grants, id);
     const config = await loadConfig(db, "published");
     const target = await resolveTarget(db, memberTarget(id));
-    const visible = enabledSections(config).filter((s) => sectionShown(s.key, a));
+    const visible = reviewedSections(config).filter((s) => sectionShown(s.key, a));
     const [views, completion, reviews, docs] = await Promise.all([
       loadSectionViews(db, id, visible.map((s) => s.key)),
       loadCompletion(db, id, { P: a.P, R: a.R, H: a.H, canView: (f) => !!target && fieldAccess(grants, target, f, "VIEW") }, config),

@@ -1,5 +1,7 @@
+import { Fragment } from "react";
 import { requireActor } from "@/lib/session";
 import { getMemberProfileScreen } from "@/modules/registry";
+import { fieldName, formFacts, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "@/modules/registry/form-view";
 import { ANSWER_LABELS, GRADUATION_STATUS_LABELS, MARITAL_STATUS_LABELS, PHONE_SOURCE_LABELS, WEEKDAY_LABELS } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { buttonClass } from "../../../_registry/buttons";
@@ -83,7 +85,10 @@ function Siblings({ memberId, siblings, edit, search }: { memberId: string; sibl
   const listed = q.length >= 2 ? siblings.siblings.filter((s) => s.fullName.toLowerCase().includes(q) || s.memberCode.toLowerCase().includes(q)) : [];
   return (
     <div id="siblings">
-      <Section title="الإخوة في الفوج" description="إخوة العضو وأخواته المنتسبون إلى الفوج، لحسم الإخوة في الاشتراكات. يُرتَّب الإخوة: أعضاء المجالس أوّلًا، ثمّ الأكبر سنًّا.">
+      <Section
+        title="الإخوة في الفوج"
+        description="إخوة العضو وأخواته المنتسبون إلى الفوج، لحسم الإخوة في الاشتراكات. يُرتَّب الإخوة: أعضاء المجالس أوّلًا، ثمّ الأكبر سنًّا."
+      >
         {siblings.siblings.length === 0 && siblings.hidden === 0 ? (
           <Empty>لم يُسجَّل له إخوة في الفوج.</Empty>
         ) : (
@@ -151,11 +156,15 @@ function Siblings({ memberId, siblings, edit, search }: { memberId: string; sibl
   );
 }
 
+const PROFILE_SECTIONS = ["personal", "education", "residence", "employment", "emergency"] as const;
+
 /**
  * A member's profile (sections 1–4 of the official form and the emergency
  * contacts). Each section appears only to readers whose roles cover its
  * class of data; the forms only to those who may change it. Health data is
- * on its own page.
+ * on its own page. The sections and their fields are named and ordered as
+ * the published form has them (13a); a field it no longer asks leaves the
+ * forms, and a value already stored is shown read only.
  */
 export default async function MemberProfilePage({
   params,
@@ -168,8 +177,326 @@ export default async function MemberProfilePage({
   const { id } = await params;
   const query = await searchParams;
   const search = typeof query.sibling === "string" ? query.sibling : null;
-  const { member, personal, restricted, custom, options, siblings, can } = await load(() => getMemberProfileScreen(actor, id, { siblingSearch: search }));
+  const { member, form, personal, restricted, custom, options, siblings, can } = await load(() => getMemberProfileScreen(actor, id, { siblingSearch: search }));
   const m = member.id;
+  const asked = (key: string) => isAsked(form, key);
+  const name = (key: string) => fieldName(form, key);
+  const title = (key: string) => sectionName(form, key);
+  /** The page's own words on a section, then the form's description of it. */
+  const describe = (key: string, text: string) => [text, form.sections[key]?.descriptionAr].filter(Boolean).join(" ");
+  /** Inputs in the form's order, without those it no longer asks. */
+  const inputs = (items: { key: string; node: React.ReactNode }[]) =>
+    inFieldOrder(form, items, (i) => i.key)
+      .filter((i) => asked(i.key))
+      .map((i) => <Fragment key={i.key}>{i.node}</Fragment>);
+
+  const personalInputs = personal
+    ? inputs([
+        {
+          key: "member.placeOfBirth",
+          node: <TextField name="placeOfBirth" label={name("member.placeOfBirth")} value={personal.details.placeOfBirth} max={100} />,
+        },
+        {
+          key: "member.maritalStatus",
+          node: (
+            <Field label={name("member.maritalStatus")}>
+              <EnumSelect name="maritalStatus" labels={MARITAL_STATUS_LABELS} value={personal.details.maritalStatus} />
+            </Field>
+          ),
+        },
+        {
+          key: "member.personalPhone",
+          node: (
+            <>
+              <PhoneField name="personalPhone" label={name("member.personalPhone")} value={personal.details.personalPhone} />
+              <Field label="صاحب الرقم">
+                <EnumSelect name="personalPhoneSource" labels={PHONE_SOURCE_LABELS} value={personal.details.personalPhoneSource} />
+              </Field>
+            </>
+          ),
+        },
+        { key: "member.email", node: <TextField name="email" label={name("member.email")} type="email" value={personal.details.email} max={254} ltr /> },
+        {
+          key: "member.isEmployed",
+          node: (
+            <Field label={name("member.isEmployed")}>
+              <EnumSelect name="isEmployed" labels={ANSWER_LABELS} value={personal.details.isEmployed} empty={null} />
+            </Field>
+          ),
+        },
+        {
+          key: "family.motherMaidenName",
+          node: <TextField name="motherMaidenName" label={name("family.motherMaidenName")} value={personal.family.motherMaidenName} />,
+        },
+        { key: "family.fatherPhone", node: <PhoneField name="fatherPhone" label={name("family.fatherPhone")} value={personal.family.fatherPhone} /> },
+        { key: "family.motherPhone", node: <PhoneField name="motherPhone" label={name("family.motherPhone")} value={personal.family.motherPhone} /> },
+      ])
+    : [];
+
+  const restrictedFacts = restricted
+    ? formFacts<React.ReactNode>(form, [
+        {
+          key: "member.nationality",
+          value: restricted.nationality
+            ? restricted.nationality.isOther && restricted.nationalityOther
+              ? restricted.nationalityOther
+              : restricted.nationality.labelAr
+            : null,
+        },
+        {
+          key: "member.civilRegistryNumber",
+          has: !!restricted.civilRegistryNumber,
+          value: restricted.civilRegistryNumber && <span dir="ltr">{restricted.civilRegistryNumber}</span>,
+        },
+        { key: "member.civilRegistryPlace", value: restricted.civilRegistryPlace },
+      ])
+    : [];
+  const restrictedInputs = restricted
+    ? inputs([
+        {
+          key: "member.nationality",
+          node: (
+            <>
+              <Field label={name("member.nationality")}>
+                <OptionSelect name="nationalityId" options={options.nationalities} value={restricted.nationalityId} />
+              </Field>
+              <TextField
+                name="nationalityOther"
+                label={`اسم ${name("member.nationality")} (عند اختيار «أخرى»)`}
+                value={restricted.nationalityOther}
+                max={100}
+              />
+            </>
+          ),
+        },
+        {
+          key: "member.civilRegistryNumber",
+          node: <TextField name="civilRegistryNumber" label={name("member.civilRegistryNumber")} value={restricted.civilRegistryNumber} max={50} ltr />,
+        },
+        {
+          key: "member.civilRegistryPlace",
+          node: <TextField name="civilRegistryPlace" label={name("member.civilRegistryPlace")} value={restricted.civilRegistryPlace} max={100} />,
+        },
+      ])
+    : [];
+
+  const jobAsked = asked("employment.currentJob");
+  const employedAsked = asked("member.isEmployed");
+  const employment = personal && {
+    // A section the form no longer asks anything of shows only what is stored (13 §1.3).
+    shown:
+      jobAsked || employedAsked || personal.employments.length > 0 || personal.details.isEmployed !== "NOT_PROVIDED" || !!custom?.employment.fields?.length,
+    said:
+      employedAsked || personal.details.isEmployed !== "NOT_PROVIDED"
+        ? `${name("member.isEmployed")} ${ANSWER_LABELS[personal.details.isEmployed]}${employedAsked ? "" : ` (${NOT_ASKED})`}. `
+        : "",
+  };
+
+  const blocks: Record<(typeof PROFILE_SECTIONS)[number], React.ReactNode> = {
+    personal: (
+      <Fragment key="personal">
+        {personal && (
+          <Section title={title("personal")} description={describe("personal", "تاريخ الميلاد يُعدَّل من صفحة السجلّ. رقم الهاتف يُحفظ كما كُتب.")}>
+            <Facts items={personalFacts(personal.details, personal.family, form)} />
+            <CustomFieldsBlock memberId={m} sectionKey="personal" fields={custom?.personal.fields} />
+            {can.editPersonal && personalInputs.length > 0 && (
+              <div className="mt-4">
+                <Disclosure label={`تعديل ${title("personal")}`}>
+                  <ActionForm action={updatePersonalAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    <FieldGrid>{personalInputs}</FieldGrid>
+                  </ActionForm>
+                </Disclosure>
+              </div>
+            )}
+          </Section>
+        )}
+
+        {siblings && <Siblings memberId={m} siblings={siblings} edit={can.editPersonal} search={search} />}
+
+        {restricted && (restrictedFacts.length > 0 || restrictedInputs.length > 0) && (
+          <Section title="الجنسية والسجلّ" description="بيانات مقيّدة: تظهر للأدوار المخوّلة فقط. رقم السجلّ لا يُعتبر فريدًا.">
+            <Facts items={restrictedFacts} />
+            {can.editRestricted && restrictedInputs.length > 0 && (
+              <div className="mt-4">
+                <Disclosure label="تعديل">
+                  <ActionForm action={updateRestrictedAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    <FieldGrid>{restrictedInputs}</FieldGrid>
+                  </ActionForm>
+                </Disclosure>
+              </div>
+            )}
+          </Section>
+        )}
+      </Fragment>
+    ),
+
+    education: personal && (
+      <Section key="education" title={title("education")} description={describe("education", "بند لكلّ مؤسسة وفترة؛ تُضاف البنود ولا يُكتب فوق السابقة.")}>
+        {personal.education.length === 0 ? (
+          <Empty>لا توجد بيانات.</Empty>
+        ) : (
+          <ul className="space-y-3">
+            {personal.education.map((e) => (
+              <Entry
+                key={e.id}
+                title={e.institutionName}
+                badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : null}
+                facts={educationFacts(e)}
+                removed={e.removed}
+                edit={
+                  can.editPersonal && (
+                    <ActionForm action={updateEducationAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <EducationFields e={e} options={options} />
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="education" id={e.id} memberId={m} />}
+              />
+            ))}
+          </ul>
+        )}
+        {can.editPersonal && (
+          <div className="mt-4">
+            <Disclosure label="إضافة مؤسسة تعليمية">
+              <ActionForm action={addEducationAction.bind(null, m)} submitLabel="إضافة" success="أُضيف البند.">
+                <EducationFields options={options} />
+              </ActionForm>
+            </Disclosure>
+          </div>
+        )}
+        <CustomFieldsBlock memberId={m} sectionKey="education" fields={custom?.education.fields} />
+      </Section>
+    ),
+
+    residence: personal && (
+      <Section
+        key="residence"
+        title={title("residence")}
+        description={describe("residence", "الانتقال إلى سكن جديد يُضاف كعنوان جديد، ويُغلق العنوان السابق في تاريخ بدء الجديد.")}
+      >
+        {personal.addresses.length === 0 ? (
+          <Empty>لا يوجد عنوان.</Empty>
+        ) : (
+          <ul className="space-y-3">
+            {personal.addresses.map((a) => (
+              <Entry
+                key={a.id}
+                title={[a.governorate?.labelAr, a.district, a.neighborhood].filter(Boolean).join("، ") || "عنوان"}
+                badge={a.isCurrent ? <Badge tone="green">العنوان الحالي</Badge> : <Badge tone="gray">سابق</Badge>}
+                facts={addressFacts(a)}
+                removed={a.removed}
+                edit={
+                  can.editPersonal && (
+                    <ActionForm action={updateAddressAction.bind(null, a.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <AddressFields a={a} governorates={options.governorates} />
+                      <FieldGrid>
+                        {a.isCurrent && <Check name="ended" label="لم يعد هذا العنوان الحالي" />}
+                        <DateInput name="endDate" label="تاريخ الانتهاء" value={a.endDate} />
+                      </FieldGrid>
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="address" id={a.id} memberId={m} />}
+              />
+            ))}
+          </ul>
+        )}
+        {can.editPersonal && (
+          <div className="mt-4">
+            <Disclosure label="إضافة عنوان جديد">
+              <ActionForm action={addAddressAction.bind(null, m)} submitLabel="إضافة" success="أُضيف العنوان.">
+                <AddressFields governorates={options.governorates} />
+              </ActionForm>
+            </Disclosure>
+          </div>
+        )}
+        <CustomFieldsBlock memberId={m} sectionKey="residence" fields={custom?.residence.fields} />
+      </Section>
+    ),
+
+    employment: personal && employment?.shown && (
+      <Section
+        key="employment"
+        title={title("employment")}
+        description={describe(
+          "employment",
+          `${employment.said}${jobAsked ? "بند لكلّ عمل؛ يبقى العمل السابق في الملف." : `${name("employment.currentJob")}: ${NOT_ASKED}، وتبقى البنود المحفوظة للاطّلاع.`}`,
+        )}
+      >
+        {personal.employments.length === 0 ? (
+          <Empty>لا توجد بيانات.</Empty>
+        ) : (
+          <ul className="space-y-3">
+            {personal.employments.map((e) => (
+              <Entry
+                key={e.id}
+                title={e.employerName}
+                badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
+                facts={employmentFacts(e)}
+                removed={e.removed}
+                edit={
+                  can.editPersonal &&
+                  jobAsked && (
+                    <ActionForm action={updateEmploymentAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <EmploymentFields e={e} jobTitles={options.jobTitles} />
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="employment" id={e.id} memberId={m} />}
+              />
+            ))}
+          </ul>
+        )}
+        {can.editPersonal && jobAsked && (
+          <div className="mt-4">
+            <Disclosure label="إضافة عمل">
+              <ActionForm action={addEmploymentAction.bind(null, m)} submitLabel="إضافة" success="أُضيف البند.">
+                <EmploymentFields jobTitles={options.jobTitles} />
+              </ActionForm>
+            </Disclosure>
+          </div>
+        )}
+        <CustomFieldsBlock memberId={m} sectionKey="employment" fields={custom?.employment.fields} />
+      </Section>
+    ),
+
+    emergency: personal && (
+      <Section key="emergency" title={title("emergency")} description={describe("emergency", "بيانات شخصية: تظهر لمن يطّلع على البيانات الشخصية للعضو.")}>
+        {personal.emergencyContacts.length === 0 ? (
+          <Empty>لا توجد جهة اتصال.</Empty>
+        ) : (
+          <ul className="space-y-3">
+            {personal.emergencyContacts.map((c) => (
+              <Entry
+                key={c.id}
+                title={c.fullName}
+                facts={contactFacts(c)}
+                removed={c.removed}
+                edit={
+                  can.editPersonal && (
+                    <ActionForm action={updateContactAction.bind(null, c.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <ContactFields c={c} />
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="emergencyContact" id={c.id} memberId={m} />}
+              />
+            ))}
+          </ul>
+        )}
+        {can.editPersonal && (
+          <div className="mt-4">
+            <Disclosure label="إضافة جهة اتصال">
+              <ActionForm action={addContactAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت جهة الاتصال.">
+                <ContactFields />
+              </ActionForm>
+            </Disclosure>
+          </div>
+        )}
+        <CustomFieldsBlock memberId={m} sectionKey="emergency" fields={custom?.emergency.fields} />
+      </Section>
+    ),
+  };
 
   return (
     <div>
@@ -186,228 +513,7 @@ export default async function MemberProfilePage({
 
       {!personal && !restricted && <Empty>بيانات الملف الشخصي لا تظهر لأدوارك.</Empty>}
 
-      {personal && (
-        <Section title="المعلومات الشخصية" description="تاريخ الميلاد يُعدَّل من صفحة السجلّ. رقم الهاتف يُحفظ كما كُتب.">
-          <Facts items={personalFacts(personal.details, personal.family)} />
-          <CustomFieldsBlock memberId={m} sectionKey="personal" fields={custom?.personal.fields} />
-          {can.editPersonal && (
-            <div className="mt-4">
-              <Disclosure label="تعديل المعلومات الشخصية">
-                <ActionForm action={updatePersonalAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                  <FieldGrid>
-                    <TextField name="placeOfBirth" label="مكان الولادة" value={personal.details.placeOfBirth} max={100} />
-                    <Field label="الوضع العائلي">
-                      <EnumSelect name="maritalStatus" labels={MARITAL_STATUS_LABELS} value={personal.details.maritalStatus} />
-                    </Field>
-                    <PhoneField name="personalPhone" label="رقم الهاتف الشخصي" value={personal.details.personalPhone} />
-                    <Field label="صاحب الرقم">
-                      <EnumSelect name="personalPhoneSource" labels={PHONE_SOURCE_LABELS} value={personal.details.personalPhoneSource} />
-                    </Field>
-                    <TextField name="email" label="البريد الإلكتروني" type="email" value={personal.details.email} max={254} ltr />
-                    <Field label="هل يعمل حاليًا؟">
-                      <EnumSelect name="isEmployed" labels={ANSWER_LABELS} value={personal.details.isEmployed} empty={null} />
-                    </Field>
-                    <TextField name="motherMaidenName" label="اسم الأم الثلاثي قبل الزواج" value={personal.family.motherMaidenName} />
-                    <PhoneField name="fatherPhone" label="رقم هاتف الأب" value={personal.family.fatherPhone} />
-                    <PhoneField name="motherPhone" label="رقم هاتف الأم" value={personal.family.motherPhone} />
-                  </FieldGrid>
-                </ActionForm>
-              </Disclosure>
-            </div>
-          )}
-        </Section>
-      )}
-
-      {siblings && <Siblings memberId={m} siblings={siblings} edit={can.editPersonal} search={search} />}
-
-      {restricted && (
-        <Section title="الجنسية والسجلّ" description="بيانات مقيّدة: تظهر للأدوار المخوّلة فقط. رقم السجلّ لا يُعتبر فريدًا.">
-          <Facts
-            items={[
-              {
-                label: "الجنسية",
-                value: restricted.nationality
-                  ? restricted.nationality.isOther && restricted.nationalityOther
-                    ? restricted.nationalityOther
-                    : restricted.nationality.labelAr
-                  : null,
-              },
-              { label: "رقم السجل", value: restricted.civilRegistryNumber && <span dir="ltr">{restricted.civilRegistryNumber}</span> },
-              { label: "محل السجل", value: restricted.civilRegistryPlace },
-            ]}
-          />
-          {can.editRestricted && (
-            <div className="mt-4">
-              <Disclosure label="تعديل">
-                <ActionForm action={updateRestrictedAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                  <FieldGrid>
-                    <Field label="الجنسية">
-                      <OptionSelect name="nationalityId" options={options.nationalities} value={restricted.nationalityId} />
-                    </Field>
-                    <TextField name="nationalityOther" label="اسم الجنسية (عند اختيار «أخرى»)" value={restricted.nationalityOther} max={100} />
-                    <TextField name="civilRegistryNumber" label="رقم السجل" value={restricted.civilRegistryNumber} max={50} ltr />
-                    <TextField name="civilRegistryPlace" label="محل السجل" value={restricted.civilRegistryPlace} max={100} />
-                  </FieldGrid>
-                </ActionForm>
-              </Disclosure>
-            </div>
-          )}
-        </Section>
-      )}
-
-      {personal && (
-        <>
-          <Section title="الوضع العلمي والأكاديمي" description="بند لكلّ مؤسسة وفترة؛ تُضاف البنود ولا يُكتب فوق السابقة.">
-            {personal.education.length === 0 ? (
-              <Empty>لا توجد بيانات.</Empty>
-            ) : (
-              <ul className="space-y-3">
-                {personal.education.map((e) => (
-                  <Entry
-                    key={e.id}
-                    title={e.institutionName}
-                    badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : null}
-                    facts={educationFacts(e)}
-                    removed={e.removed}
-                    edit={
-                      can.editPersonal && (
-                        <ActionForm action={updateEducationAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                          <EducationFields e={e} options={options} />
-                        </ActionForm>
-                      )
-                    }
-                    remove={can.removeEntries && <RemoveForm kind="education" id={e.id} memberId={m} />}
-                  />
-                ))}
-              </ul>
-            )}
-            {can.editPersonal && (
-              <div className="mt-4">
-                <Disclosure label="إضافة مؤسسة تعليمية">
-                  <ActionForm action={addEducationAction.bind(null, m)} submitLabel="إضافة" success="أُضيف البند.">
-                    <EducationFields options={options} />
-                  </ActionForm>
-                </Disclosure>
-              </div>
-            )}
-            <CustomFieldsBlock memberId={m} sectionKey="education" fields={custom?.education.fields} />
-          </Section>
-
-          <Section title="بيانات السكن" description="الانتقال إلى سكن جديد يُضاف كعنوان جديد، ويُغلق العنوان السابق في تاريخ بدء الجديد.">
-            {personal.addresses.length === 0 ? (
-              <Empty>لا يوجد عنوان.</Empty>
-            ) : (
-              <ul className="space-y-3">
-                {personal.addresses.map((a) => (
-                  <Entry
-                    key={a.id}
-                    title={[a.governorate?.labelAr, a.district, a.neighborhood].filter(Boolean).join("، ") || "عنوان"}
-                    badge={a.isCurrent ? <Badge tone="green">العنوان الحالي</Badge> : <Badge tone="gray">سابق</Badge>}
-                    facts={addressFacts(a)}
-                    removed={a.removed}
-                    edit={
-                      can.editPersonal && (
-                        <ActionForm action={updateAddressAction.bind(null, a.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                          <AddressFields a={a} governorates={options.governorates} />
-                          <FieldGrid>
-                            {a.isCurrent && <Check name="ended" label="لم يعد هذا العنوان الحالي" />}
-                            <DateInput name="endDate" label="تاريخ الانتهاء" value={a.endDate} />
-                          </FieldGrid>
-                        </ActionForm>
-                      )
-                    }
-                    remove={can.removeEntries && <RemoveForm kind="address" id={a.id} memberId={m} />}
-                  />
-                ))}
-              </ul>
-            )}
-            {can.editPersonal && (
-              <div className="mt-4">
-                <Disclosure label="إضافة عنوان جديد">
-                  <ActionForm action={addAddressAction.bind(null, m)} submitLabel="إضافة" success="أُضيف العنوان.">
-                    <AddressFields governorates={options.governorates} />
-                  </ActionForm>
-                </Disclosure>
-              </div>
-            )}
-            <CustomFieldsBlock memberId={m} sectionKey="residence" fields={custom?.residence.fields} />
-          </Section>
-
-          <Section
-            title="الوضع المهني"
-            description={`هل يعمل حاليًا؟ ${ANSWER_LABELS[personal.details.isEmployed]}. بند لكلّ عمل؛ يبقى العمل السابق في الملف.`}
-          >
-            {personal.employments.length === 0 ? (
-              <Empty>لا توجد بيانات.</Empty>
-            ) : (
-              <ul className="space-y-3">
-                {personal.employments.map((e) => (
-                  <Entry
-                    key={e.id}
-                    title={e.employerName}
-                    badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
-                    facts={employmentFacts(e)}
-                    removed={e.removed}
-                    edit={
-                      can.editPersonal && (
-                        <ActionForm action={updateEmploymentAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                          <EmploymentFields e={e} jobTitles={options.jobTitles} />
-                        </ActionForm>
-                      )
-                    }
-                    remove={can.removeEntries && <RemoveForm kind="employment" id={e.id} memberId={m} />}
-                  />
-                ))}
-              </ul>
-            )}
-            {can.editPersonal && (
-              <div className="mt-4">
-                <Disclosure label="إضافة عمل">
-                  <ActionForm action={addEmploymentAction.bind(null, m)} submitLabel="إضافة" success="أُضيف البند.">
-                    <EmploymentFields jobTitles={options.jobTitles} />
-                  </ActionForm>
-                </Disclosure>
-              </div>
-            )}
-            <CustomFieldsBlock memberId={m} sectionKey="employment" fields={custom?.employment.fields} />
-          </Section>
-
-          <Section title="جهات الاتصال في حالات الطوارئ" description="بيانات شخصية: تظهر لمن يطّلع على البيانات الشخصية للعضو.">
-            {personal.emergencyContacts.length === 0 ? (
-              <Empty>لا توجد جهة اتصال.</Empty>
-            ) : (
-              <ul className="space-y-3">
-                {personal.emergencyContacts.map((c) => (
-                  <Entry
-                    key={c.id}
-                    title={c.fullName}
-                    facts={contactFacts(c)}
-                    removed={c.removed}
-                    edit={
-                      can.editPersonal && (
-                        <ActionForm action={updateContactAction.bind(null, c.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                          <ContactFields c={c} />
-                        </ActionForm>
-                      )
-                    }
-                    remove={can.removeEntries && <RemoveForm kind="emergencyContact" id={c.id} memberId={m} />}
-                  />
-                ))}
-              </ul>
-            )}
-            {can.editPersonal && (
-              <div className="mt-4">
-                <Disclosure label="إضافة جهة اتصال">
-                  <ActionForm action={addContactAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت جهة الاتصال.">
-                    <ContactFields />
-                  </ActionForm>
-                </Disclosure>
-              </div>
-            )}
-            <CustomFieldsBlock memberId={m} sectionKey="emergency" fields={custom?.emergency.fields} />
-          </Section>
-        </>
-      )}
+      {inSectionOrder(form, PROFILE_SECTIONS).map((key) => blocks[key])}
     </div>
   );
 }

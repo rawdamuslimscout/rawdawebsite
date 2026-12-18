@@ -6,6 +6,8 @@ import { auditTx, idSchema, inTransaction, parseInput, read, requiredTextSchema,
 import { fail } from "./errors";
 import { applyProposal, changedQuestions, healthFields, HEALTH_FIELDS, mergeAnswers, proposalOf, proposedSchema, type HealthField } from "./health-rules";
 import { loadMember, memberTarget } from "./placement";
+import { loadConfig } from "./config";
+import { formView } from "./form-view";
 import { healthForChange, storeHealth } from "./profile";
 
 /**
@@ -291,6 +293,8 @@ export async function getHealthEditsScreen(actor: Actor) {
       closedBy: r.closedBy?.displayName ?? null,
     });
     return {
+      /** The health questions' names in the published form (13a). */
+      form: formView(await loadConfig(db, "published")),
       setting: { on: settings.unitSecretariesPropose, changedAt: by ? settings.updatedAt : null, changedBy: by?.displayName ?? null },
       waiting: waiting.map(line),
       closed: closed.map(line),

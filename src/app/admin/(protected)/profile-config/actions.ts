@@ -69,7 +69,8 @@ export async function createSectionAction(form: FormData): Promise<ActionResult>
   }, { revalidate: PATHS });
 }
 
-export async function updateSectionAction(sectionId: string, form: FormData): Promise<ActionResult> {
+/** An official section sends no "enabled": it is never disabled (13a). */
+export async function updateSectionAction(sectionId: string, core: boolean, form: FormData): Promise<ActionResult> {
   return registryAction(async (actor) => {
     await updateSection(actor, {
       sectionId,
@@ -77,7 +78,7 @@ export async function updateSectionAction(sectionId: string, form: FormData): Pr
       labelEn: orNull(form, "labelEn"),
       descriptionAr: text(form, "descriptionAr"),
       order: numberOrUndefined(form, "order"),
-      isEnabled: checked(form, "isEnabled"),
+      isEnabled: core ? undefined : checked(form, "isEnabled"),
     });
     return undefined;
   }, { revalidate: PATHS });
@@ -101,11 +102,14 @@ export async function createFieldAction(sectionId: string, form: FormData): Prom
   }, { revalidate: PATHS });
 }
 
-/** Core fields send only their rule; custom fields every property. */
-export async function updateFieldAction(fieldId: string, core: boolean, form: FormData): Promise<ActionResult> {
+/** Core fields send their name, order and rule (and whether they are asked, when they may be hidden: 13a); custom fields every property. */
+export async function updateFieldAction(fieldId: string, core: boolean, hideable: boolean, form: FormData): Promise<ActionResult> {
   return registryAction(async (actor) => {
     const rule = {
       fieldId,
+      labelAr: text(form, "labelAr"),
+      labelEn: orNull(form, "labelEn"),
+      order: numberOrUndefined(form, "order"),
       isRequired: checked(form, "isRequired"),
       allowUnknown: checked(form, "allowUnknown"),
       allowNotApplicable: checked(form, "allowNotApplicable"),
@@ -114,12 +118,9 @@ export async function updateFieldAction(fieldId: string, core: boolean, form: Fo
     await updateField(
       actor,
       core
-        ? rule
+        ? { ...rule, isEnabled: hideable ? checked(form, "isEnabled") : undefined }
         : {
             ...rule,
-            labelAr: text(form, "labelAr"),
-            labelEn: orNull(form, "labelEn"),
-            order: numberOrUndefined(form, "order"),
             isEnabled: checked(form, "isEnabled"),
             displayAs: (orNull(form, "displayAs") as "select" | null) ?? undefined,
             minNumber: form.has("minNumber") ? orNull(form, "minNumber") : undefined,

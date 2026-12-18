@@ -16,6 +16,7 @@ import {
   textSchema,
   type Tx,
 } from "./common";
+import { notAskedNow, requireAsked, withoutNotAsked } from "./config";
 import { fail } from "./errors";
 import { loadMember, memberTarget } from "./placement";
 import { courseTypeForSession, keepsCourses, STUDY_TRACKS, studyTypeForSession } from "./course-lists";
@@ -139,9 +140,10 @@ const DETAIL_KEYS = ["firstScoutingDate", "associationJoinDate", "previousTroopI
  * that option is chosen.
  */
 export async function updateScoutingDetails(actor: Actor, input: z.input<typeof detailsInput>) {
-  const data = parseInput(detailsInput, input);
+  const parsed = parseInput(detailsInput, input);
   return inTransaction(async (tx) => {
-    await canWrite(tx, actor, "members.write", data.memberId);
+    await canWrite(tx, actor, "members.write", parsed.memberId);
+    const data = withoutNotAsked(parsed, await notAskedNow(tx));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { firstScoutingDate: true, associationJoinDate: true, previousTroopId: true, previousTroopOther: true },
@@ -796,6 +798,7 @@ export async function setMemberLanguages(actor: Actor, input: z.input<typeof lan
   const data = parseInput(languagesInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "members.write", data.memberId);
+    await requireAsked(tx, "general.languages");
     const current = await tx.memberLanguage.findMany({ where: { memberId: data.memberId, removedAt: null } });
     const wanted = new Set(data.languageIds);
     for (const id of wanted) await checkRef(tx, "language", id, current.some((r) => r.languageId === id) ? id : null);
@@ -834,6 +837,7 @@ export async function setMemberHobbies(actor: Actor, input: z.input<typeof hobbi
   const data = parseInput(hobbiesInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "members.write", data.memberId);
+    await requireAsked(tx, "general.hobbies");
     const current = await tx.memberHobby.findMany({ where: { memberId: data.memberId, removedAt: null } });
     const listed = new Map<string, string>();
     for (const h of data.hobbies) if (!listed.has(h.hobbyId)) listed.set(h.hobbyId, h.notes ?? "");

@@ -6,6 +6,8 @@ import { fail } from "./errors";
 import { loadMemberRecord } from "./history";
 import { memberTarget } from "./placement";
 import { loadCustomBlocks } from "./custom-fields";
+import { loadConfig } from "./config";
+import { formView } from "./form-view";
 import { currentRecordDocuments, recordDocumentStates } from "./record-documents";
 
 /**
@@ -344,7 +346,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
       memberStudies: sections.studies.filter((s) => !s.removed).map((s) => ({ id: s.id, name: s.study.name, year: s.study.year })),
     };
 
-    const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"]);
+    const config = await loadConfig(db, "published");
+    const custom = await loadCustomBlocks(db, grants, id, ["scouting", "leadership", "general"], { config });
 
     // The state of each record's documents (increment 5c), for readers of their class: a record is class G, its documents P or above.
     const reads = { GENERAL: false, PERSONAL: readP, RESTRICTED: readR, HEALTH: readH } as const;
@@ -353,6 +356,8 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
 
     return {
       custom,
+      /** The official form's names, order and what it no longer asks (13a). */
+      form: formView(config),
       member: {
         id: record.member.id,
         memberCode: record.member.memberCode,

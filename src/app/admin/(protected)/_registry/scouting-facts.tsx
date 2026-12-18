@@ -5,6 +5,7 @@ import {
   STUDY_TRACK_LABELS,
   formatDay,
 } from "@/modules/registry/labels";
+import { formFacts, type FormView } from "@/modules/registry/form-view";
 
 /**
  * How the scouting sections (6–8) read, shared by the member's scouting page
@@ -34,17 +35,21 @@ export function previousTroopText(d: {
   return d.previousTroop.labelAr;
 }
 
-export function scoutingDetailsFacts(d: {
-  firstScoutingDate: Date | null;
-  associationJoinDate: Date | null;
-  previousTroop: { labelAr: string; isOther: boolean; isNone: boolean } | null;
-  previousTroopOther: string | null;
-}): Fact[] {
-  return [
-    { label: "تاريخ أول انتساب للحركة الكشفية", value: <Ltr>{formatDay(d.firstScoutingDate)}</Ltr> },
-    { label: "تاريخ الانتساب لجمعية الكشاف المسلم", value: <Ltr>{formatDay(d.associationJoinDate)}</Ltr> },
-    { label: "الفوج السابق / الأصلي", value: previousTroopText(d) },
-  ];
+/** The scouting dates and previous troop, named and ordered as the published form has them (13a). */
+export function scoutingDetailsFacts(
+  d: {
+    firstScoutingDate: Date | null;
+    associationJoinDate: Date | null;
+    previousTroop: { labelAr: string; isOther: boolean; isNone: boolean } | null;
+    previousTroopOther: string | null;
+  },
+  form: FormView,
+): Fact[] {
+  return formFacts<React.ReactNode>(form, [
+    { key: "member.firstScoutingDate", has: !!d.firstScoutingDate, value: <Ltr>{formatDay(d.firstScoutingDate)}</Ltr> },
+    { key: "member.associationJoinDate", has: !!d.associationJoinDate, value: <Ltr>{formatDay(d.associationJoinDate)}</Ltr> },
+    { key: "member.previousTroop", value: previousTroopText(d) },
+  ]);
 }
 
 export function rankFacts(r: { stage: { labelAr: string } | null; attainedOn: Date | null; certificationRef: string | null; notes: string }): Fact[] {

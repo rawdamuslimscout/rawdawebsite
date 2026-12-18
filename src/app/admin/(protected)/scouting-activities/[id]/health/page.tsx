@@ -3,6 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { getHealthSheet, type HealthAnswer, type HealthField, type HealthLine } from "@/modules/registry";
 import { formatDateTime } from "@/modules/registry/labels";
+import { fieldName, sectionName } from "@/modules/registry/form-view";
 import { load } from "../../../_registry/load";
 import { Text } from "../../../_registry/ltr-text";
 import { Badge, Empty, inputClass, PageHeader } from "../../../_registry/ui";
@@ -87,6 +88,8 @@ export default async function HealthSheetPage({ params, searchParams }: { params
   const sp = await searchParams;
   const sheet = await load(() => getHealthSheet(actor, id, typeof sp.day === "string" ? sp.day : undefined));
   const { activity: a, days, day, lines, others, apart } = sheet;
+  // The columns as the published form names them (13a): a health question by its field, the contacts by their section.
+  const items = ITEMS.map((it) => ({ ...it, label: it.field ? fieldName(sheet.form, `health.${it.field}`, it.label) : sectionName(sheet.form, "emergency", it.label) }));
   const withheld = lines.some((l) => l.contacts === null);
 
   return (
@@ -171,7 +174,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                     <Who line={l} />
                     {/* A section never filled: only its badge, what waits, and the contacts. */}
                     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
-                      {ITEMS.filter((it) => l.filled || !it.field || l.waiting.includes(it.field)).map((it) => (
+                      {items.filter((it) => l.filled || !it.field || l.waiting.includes(it.field)).map((it) => (
                         <div key={it.label} className="contents">
                           <dt className="pt-0.5 text-xs font-semibold text-brand-ink/55">{it.label}</dt>
                           <dd className="text-brand-ink">
@@ -191,7 +194,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                       <th scope="col" className="px-2 py-2 font-semibold">
                         العضو
                       </th>
-                      {ITEMS.map((it) => (
+                      {items.map((it) => (
                         <th key={it.label} scope="col" className="px-2 py-2 font-semibold">
                           {it.label}
                         </th>
@@ -204,7 +207,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                         <td className="px-2 py-2.5">
                           <Who line={l} />
                         </td>
-                        {ITEMS.map((it) => (
+                        {items.map((it) => (
                           <td key={it.label} className="px-2 py-2.5">
                             <Cell item={it} line={l} />
                           </td>
