@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { holdsAt, ORGANIZATION } from "@/modules/access";
 import { authorize, type Actor } from "./access";
 import { auditTx, blank, changedFields, idSchema, inTransaction, nullableDate, nullableId, nullableText, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
+import { notAskedNow, requireAsked, withoutNotAsked } from "./config";
 import { fail } from "./errors";
 import { healthFields, mergeAnswers, NO_ANSWERS, type HealthAnswers } from "./health-rules";
 import { PHONE_TYPED, toE164 } from "./phone";
@@ -78,9 +79,10 @@ const FAMILY_KEYS = ["motherMaidenName", "fatherPhone", "motherPhone"] as const;
 
 /** Section 1 personal data, the family details and «هل تعمل حاليًا؟» (all class P). */
 export async function updatePersonalDetails(actor: Actor, input: z.input<typeof personalInput>) {
-  const data = parseInput(personalInput, input);
+  const parsed = parseInput(personalInput, input);
   return inTransaction(async (tx) => {
-    await canWritePersonal(tx, actor, data.memberId);
+    await canWritePersonal(tx, actor, parsed.memberId);
+    const data = withoutNotAsked(parsed, await notAskedNow(tx));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { placeOfBirth: true, maritalStatus: true, personalPhone: true, personalPhoneSource: true, email: true, isEmployed: true },
@@ -139,10 +141,11 @@ const RESTRICTED_KEYS = ["nationalityId", "nationalityOther", "civilRegistryNumb
  * nationality, which is kept only while "other" is chosen.
  */
 export async function updateRestrictedDetails(actor: Actor, input: z.input<typeof restrictedInput>) {
-  const data = parseInput(restrictedInput, input);
+  const parsed = parseInput(restrictedInput, input);
   return inTransaction(async (tx) => {
-    await loadMember(tx, data.memberId);
-    await authorize(tx, actor, "members.restricted.write", memberTarget(data.memberId));
+    await loadMember(tx, parsed.memberId);
+    await authorize(tx, actor, "members.restricted.write", memberTarget(parsed.memberId));
+    const data = withoutNotAsked(parsed, await notAskedNow(tx));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { nationalityId: true, nationalityOther: true, civilRegistryNumber: true, civilRegistryPlace: true },
@@ -412,6 +415,7 @@ export async function addEmployment(actor: Actor, input: z.input<typeof addEmplo
   const data = parseInput(addEmploymentInput, input);
   return inTransaction(async (tx) => {
     await canWritePersonal(tx, actor, data.memberId);
+    await requireAsked(tx, "employment.currentJob");
     const other = await checkJobTitle(tx, data, null);
     const fields = employmentData(data);
     if (!other) fields.jobTitleOther = null;
@@ -428,6 +432,7 @@ export async function updateEmployment(actor: Actor, input: z.input<typeof updat
   const { employmentId, ...input2 } = parseInput(updateEmploymentInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "employment", employmentId);
+    await requireAsked(tx, "employment.currentJob");
     const before = await tx.memberEmployment.findUniqueOrThrow({ where: { id: head.id } });
     const fields = employmentData(input2);
     const titleId = input2.jobTitleId === undefined ? before.jobTitleId : blank(input2.jobTitleId);

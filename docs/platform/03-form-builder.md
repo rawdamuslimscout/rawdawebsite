@@ -3,7 +3,8 @@
 **Status: approved 2026-12-07; first version built in increment 4d** (migration
 `20261209120000_profile_configuration`, decisions D61–D68 in [06](06-decisions.md)). Built
 as below, except: core fields change only their required rule, accepted explicit answers
-and help (§1's relabel / reorder / hide come later); a field's section is fixed at
+and help (§1's relabel / reorder / hide: **increment 13a**, D125, [13](13-form-builder-2.md)
+§1, which renames and reorders them and hides 14 of them); a field's section is fixed at
 creation; the conversion wizard (§6) and exports wait for exports; English labels are
 stored, not yet shown. **File fields: increment 5b** (migrations
 `20261209210000_field_type_file` and `20261209210100_file_fields`, decisions D78–D83),

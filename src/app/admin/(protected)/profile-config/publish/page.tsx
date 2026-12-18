@@ -44,7 +44,7 @@ export default async function ProfileConfigPublishPage() {
             { label: "أعضاء تنقصهم حقول مطلوبة جديدة", value: String(newly) },
             { label: "أقسام موثّقة صار فيها نقص (تبقى موثّقة)", value: String(impact.verifiedNowIncomplete) },
             { label: "قيم محفوظة لن تظهر (حقل معطّل، خيار معطّل، أو شرط)", value: String(impact.hiddenValues) },
-            { label: "ملفّات موثّقة تعود إلى المراجعة (قسم جديد)", value: String(impact.filesBackToReview) },
+            { label: "ملفّات موثّقة تعود إلى المراجعة (قسم جديد، أو قسم عاد يُطلب فيه حقل)", value: String(impact.filesBackToReview) },
           ]}
         />
         {impact.newlyIncomplete.length > 0 && (
@@ -55,6 +55,18 @@ export default async function ProfileConfigPublishPage() {
               </li>
             ))}
           </ul>
+        )}
+        {impact.notAsked.length > 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-semibold text-brand-ink">حقول أساسية لن تُطلب بعد النشر (تبقى قيمها المحفوظة ظاهرة للاطّلاع فقط):</p>
+            <ul className="mt-1 space-y-1 text-sm">
+              {impact.notAsked.map((n) => (
+                <li key={n.key}>
+                  <Badge tone="gray">{n.field}</Badge> {n.members ? `قيم محفوظة لـ${n.members} عضوًا` : "لا قيم محفوظة"}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </Section>
 

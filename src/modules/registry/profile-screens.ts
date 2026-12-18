@@ -7,6 +7,8 @@ import { memberTarget } from "./placement";
 import { healthSeen } from "./profile";
 import { siblingsBlock } from "./siblings";
 import { loadCustomBlocks } from "./custom-fields";
+import { loadConfig } from "./config";
+import { formView } from "./form-view";
 
 /**
  * Read models of the profile pages (sections 1–5). Each class of data is read
@@ -207,11 +209,14 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string, wan
     };
 
     // The troop's own fields of these sections (increment 4d), each by its own access.
-    const custom = readP || readR ? await loadCustomBlocks(db, grants, id, ["personal", "education", "residence", "employment", "emergency"]) : null;
+    const config = await loadConfig(db, "published");
+    const custom = readP || readR ? await loadCustomBlocks(db, grants, id, ["personal", "education", "residence", "employment", "emergency"], { config }) : null;
     const siblings = readP ? await siblingsBlock(db, grants, id, { write: editP, search: wanted.siblingSearch?.slice(0, 80) ?? null }) : null;
 
     return {
       member: head,
+      /** The official form's names, order and what it no longer asks (13a). */
+      form: formView(config),
       personal,
       restricted,
       custom,
@@ -248,7 +253,8 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
       allowed(tx, grants, "members.restricted.read", target),
     ]);
     await auditTx(tx, actor, "member.health.read", { resource: "member", id });
-    const custom = await loadCustomBlocks(tx, grants, id, ["health"]);
+    const config = await loadConfig(tx, "published");
+    const custom = await loadCustomBlocks(tx, grants, id, ["health"], { config });
     const health = await tx.memberHealthProfile.findUnique({
       where: { memberId: id },
       select: {
@@ -272,6 +278,7 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
     const proposals = await loadHealthProposals(tx, actor, grants, id);
     return {
       member: head,
+      form: formView(config),
       health,
       /** Sent back with every change: refused when the answers are no longer the ones shown. */
       seen: healthSeen(health),

@@ -23,8 +23,9 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | **answered** 2026-12-14 by the user's delegation: each proposal stands (D111) |
 | [11-import.md](11-import.md) | Importing the existing members: sources, mapping, checks, duplicates, preview, commit and undo; permissions, privacy and audit; updates 02 §10 | **proposed** 2026-12-15, waiting for the troop's answers |
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
-| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, built (D124) |
+| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, live 2026-12-18 (D124) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
+| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); 13a built 2026-12-18, not yet on production; 13b–13d to build |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -482,7 +483,8 @@ troop's or a unit's level. Rules in D122, D123 and [12-offices.md](12-offices.md
 app and rehearsed on a local copy of production's data, rollback and re-apply included; how
 it was applied is in the runbook (§4).
 
-**Registry increment 12d, the stores (built, not yet on production):** migration
+**Registry increment 12d, the stores (live 2026-12-18: the migration at 14:23 UTC, the code
+at 14:39 UTC):** migration
 `20261219120000_equipment` (6 new tables, 5 enums, their guards; 3 permissions,
 `equipment.read`, `equipment.oversee` and `equipment.manage`, given to the leaders, the deputy
 and the equipment officers; nothing dropped). «التجهيزات»: each level's equipment officer keeps
@@ -494,13 +496,33 @@ on the keeper's home page. The month's report is a stocktake, recorded on its da
 changed, printed for the keeper's and the leader's signatures. Rules in D124 and
 [12-offices.md](12-offices.md) §23. Proven by `tests/equipment-rules.test.ts` and
 `tests/integration/equipment.int.ts`; checked on a local copy of the app and rehearsed on a
-local copy of production's data, rollback and re-apply included; how to apply it is in the
-runbook (§4).
+local copy of production's data, rollback and re-apply included; how it was applied is in
+the runbook (§4).
 
-**Not built yet**, in the order the user chose (2026-12-10, then 2026-12-15):
+**Registry increment 13a, the official form as the troop names it (built 2026-12-18, not yet
+on production):** migration `20261220120000_form_core_fields` (no table, no column, no data:
+two functions and a trigger added, two functions replaced; version 1 stays as published).
+Under «استمارة الملف», a draft renames and reorders the official fields and sections, and
+hides the 14 official fields nothing else reads (place of birth, marital status, the
+personal phone, the e-mail, the mother's maiden name, the nationality and civil registry,
+«هل يعمل حاليًا؟» with the current job, the two scouting dates, languages, hobbies); the
+review before publishing counts the members with a value in each. Once published, every
+page that names the member's data follows the names and the order: the member's profile,
+scouting and health pages, «معلومات إضافية», verification, حسابي, the health sheet, the
+proposed health changes, the member lists. A hidden field is no longer asked nor required;
+a value already stored stays, read only, marked «(لم يعد يُطلب)», and a value sent for it is
+ignored. A section left with nothing asked needs no review. The database refuses hiding any
+other official field, disabling an official section, and a verified file missing a section
+that asks a field. Rules in D125 and [13-form-builder-2.md](13-form-builder-2.md) §1.
+Proven by `tests/form-builder.test.ts` and `tests/integration/form-core.int.ts`; checked on a
+local copy of the app and rehearsed on a local copy of production's data, rollback and
+re-apply included; how to apply it is in the runbook (§4).
+
+**Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, then 2026-12-18):
+- the form builder's second part, 13b–13d ([13-form-builder-2.md](13-form-builder-2.md), D125):
+  default values, the troop's own fields on حسابي, sections and fields per member category,
+  live conditions, the type conversion wizard;
 - the import (6), last.
-
-Also the parts of the form builder named in D68.
 
 ## Decision log
 

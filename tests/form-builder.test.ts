@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ConfigField, ProfileConfig } from "../src/modules/registry/config";
+import { HIDEABLE_CORE_KEYS, notAskedCore, withoutNotAsked, type ConfigField, type ProfileConfig } from "../src/modules/registry/config";
+import { fieldName, formFacts, formView, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "../src/modules/registry/form-view";
 import { conditionCycles, validateConfig } from "../src/modules/registry/config-rules";
 import { conditionHolds, FieldValueError, parseFieldValue, shownFields } from "../src/modules/registry/field-values";
 import { sectionDocumentsState, type FieldDocument } from "../src/modules/registry/file-fields";
@@ -176,4 +177,77 @@ test("a section's documents: verified only once none is pending and every requir
   assert.equal(state([d(cert.id, "VERIFIED"), d("id_custom.elsewhere", "PENDING", "scouting")]).ready, true);
   // A required field hidden by its conditions isn't asked for.
   assert.equal(state([], new Set(["custom.extra"])).ready, true);
+});
+
+// Increment 13a (13-form-builder-2.md §1): the official form as the troop names it.
+
+test("13a: the form view names, orders and tells what the form no longer asks", () => {
+  const c = config([
+    field("member.placeOfBirth", { source: "CORE", sectionId: "s_personal", sectionKey: "personal", labelAr: "محلّ الولادة", order: 20, isEnabled: false }),
+    field("member.gender", { source: "CORE", sectionId: "s_personal", sectionKey: "personal", labelAr: "الجنس", order: 10 }),
+    field("general.hobbies", { source: "CORE", labelAr: "الهوايات", order: 10 }),
+  ]);
+  // loadConfig sorts by section, then order; the helpers keep that order.
+  c.fields.sort((a, b) => (a.sectionKey === b.sectionKey ? a.order - b.order : a.sectionKey === "personal" ? -1 : 1));
+  const view = formView(c);
+  assert.equal(fieldName(view, "member.placeOfBirth"), "محلّ الولادة");
+  assert.equal(fieldName(view, "custom.unknown", "اسم"), "اسم");
+  assert.equal(sectionName(view, "general"), "عامة");
+  assert.equal(isAsked(view, "member.placeOfBirth"), false);
+  assert.equal(isAsked(view, "member.gender"), true);
+  assert.equal(isAsked(view, "not.a.field"), true, "nothing hides a key the form doesn't know");
+  assert.deepEqual(
+    inFieldOrder(view, ["general.hobbies", "page.own", "member.placeOfBirth", "member.gender"], (k) => (k.startsWith("page.") ? null : k)),
+    ["member.gender", "member.placeOfBirth", "general.hobbies", "page.own"],
+  );
+  assert.deepEqual(inSectionOrder(view, ["general", "personal"]), ["personal", "general"]);
+
+  // A field no longer asked: shown only with a value, marked; asked fields always, empty or not.
+  const facts = formFacts(view, [
+    { key: "member.placeOfBirth", value: null as string | null },
+    { key: "member.gender", value: null },
+  ]);
+  assert.deepEqual(facts, [{ key: "member.gender", label: "الجنس", value: null }]);
+  const kept = formFacts(view, [{ key: "member.placeOfBirth", value: "بيروت" }]);
+  assert.deepEqual(kept, [{ key: "member.placeOfBirth", label: `محلّ الولادة (${NOT_ASKED})`, value: "بيروت" }]);
+  assert.equal(formFacts(view, [{ key: "member.placeOfBirth", value: "  " }]).length, 0, "a blank string is no value");
+  assert.equal(formFacts(view, [{ key: "member.placeOfBirth", has: true, value: "x" }]).length, 1);
+});
+
+test("13a: only the fields nothing else reads may be hidden; «هل يعمل حاليًا؟» and the current job only together", () => {
+  assert.equal(HIDEABLE_CORE_KEYS.size, 14);
+  for (const key of ["member.fullName", "member.gender", "member.dateOfBirth", "family.fatherPhone", "family.motherPhone", "member.previousTroop", "member.identityDocument"]) {
+    assert.equal(HIDEABLE_CORE_KEYS.has(key), false, key);
+  }
+  for (const key of ["education.entries", "residence.currentAddress", "emergency.contacts", "health.bloodType", "scouting.ranks", "leadership.studies"]) {
+    assert.equal(HIDEABLE_CORE_KEYS.has(key), false, key);
+  }
+  const core = (key: string, isEnabled: boolean, section = "personal") =>
+    field(key, { source: "CORE", sectionId: `s_${section}`, sectionKey: section, isEnabled, sensitivity: "PERSONAL", floor: "PERSONAL" });
+  assert.deepEqual(validateConfig(config([core("member.placeOfBirth", false)])), []);
+  const fixed = validateConfig(config([core("member.gender", false)]));
+  assert.equal(fixed.length, 1);
+  assert.match(fixed[0].message, /لا يُخفى/);
+  const apart = validateConfig(config([core("member.isEmployed", false), core("employment.currentJob", true)]));
+  assert.equal(apart.length, 1);
+  assert.match(apart[0].message, /معًا/);
+  assert.deepEqual(validateConfig(config([core("member.isEmployed", false), core("employment.currentJob", false)])), []);
+  assert.deepEqual(notAskedCore(config([core("member.isEmployed", false), core("member.email", true)])), new Set(["member.isEmployed"]));
+
+  // A condition on a field no longer asked blocks publishing (its source must be shown, D65).
+  const marital = field("member.maritalStatus", { source: "CORE", sectionId: "s_personal", sectionKey: "personal", dataType: "SINGLE_SELECT", isEnabled: false, sensitivity: "PERSONAL" });
+  const spouse = field("custom.spouse", { sectionId: "s_personal", sectionKey: "personal", sensitivity: "PERSONAL", conditions: [cond("member.maritalStatus", "EQUALS", ["MARRIED"])] });
+  assert.ok(validateConfig(config([marital, spouse])).some((p) => p.fieldKey === "custom.spouse"));
+});
+
+test("13a: a form's inputs of fields no longer asked are dropped, the others kept", () => {
+  const data = { memberId: "m", placeOfBirth: "", maritalStatus: null, personalPhone: "1", personalPhoneSource: "OWN", fatherPhone: "2", nationalityId: "n", nationalityOther: "x" };
+  assert.deepEqual(withoutNotAsked(data, new Set(["member.placeOfBirth", "member.personalPhone", "member.nationality"])), {
+    memberId: "m",
+    maritalStatus: null,
+    fatherPhone: "2",
+  });
+  assert.deepEqual(withoutNotAsked(data, new Set()), data);
+  // The parents' phones can't be hidden: nothing drops them.
+  assert.equal("fatherPhone" in withoutNotAsked(data, new Set(["family.fatherPhone"])), true);
 });

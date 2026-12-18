@@ -150,17 +150,22 @@ export default async function ProfileConfigPage() {
             description={`${section.isCore ? "قسم من الاستمارة الرسمية" : "قسم أضافه الفوج"} · ${section.key}${section.descriptionAr ? ` · ${section.descriptionAr}` : ""}`}
             actions={section.isEnabled ? null : <Badge tone="gray">معطّل</Badge>}
           >
-            {editing && !section.isCore && (
+            {editing && (
               <div className="mb-4">
                 <Disclosure label="تعديل القسم">
-                  <ActionForm action={updateSectionAction.bind(null, section.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                  <ActionForm action={updateSectionAction.bind(null, section.id, section.isCore)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    {section.isCore && (
+                      <p className="text-xs leading-5 text-brand-ink/60">
+                        قسم من الاستمارة الرسمية: يُغيَّر اسمه ووصفه، وترتيبه بين أقسام صفحته (الملف الشخصي أو الملف الكشفي)، ولا يُعطَّل.
+                      </p>
+                    )}
                     <FieldGrid>
                       <TextField name="labelAr" label="الاسم بالعربية" value={section.labelAr} required />
                       <TextField name="labelEn" label="الاسم بالإنكليزية" value={section.labelEn} ltr />
                       <TextField name="descriptionAr" label="الوصف" value={section.descriptionAr} max={500} />
                       <TextField name="order" label="الترتيب" type="number" value={String(section.order)} max={6} ltr />
                     </FieldGrid>
-                    <Check name="isEnabled" label="القسم مفعّل" checked={section.isEnabled} />
+                    {!section.isCore && <Check name="isEnabled" label="القسم مفعّل" checked={section.isEnabled} />}
                   </ActionForm>
                 </Disclosure>
               </div>
@@ -179,10 +184,10 @@ export default async function ProfileConfigPage() {
                       <Badge tone="gray">{FIELD_TYPE_LABELS[f.dataType]}</Badge>
                       {f.documentCategory && <Badge tone="gray">{DOCUMENT_CATEGORY_LABELS[f.documentCategory]}</Badge>}
                       <Badge tone={TONE[f.sensitivity]}>{SENSITIVITY_LABELS[f.sensitivity]}</Badge>
-                      {f.isRequired && <Badge tone="green">مطلوب</Badge>}
+                      {f.isRequired && f.isEnabled && <Badge tone="green">مطلوب</Badge>}
                       {f.allowUnknown && <Badge tone="gray">يقبل «غير معروف»</Badge>}
                       {f.allowNotApplicable && <Badge tone="gray">يقبل «لا ينطبق»</Badge>}
-                      {!f.isEnabled && <Badge tone="gray">معطّل</Badge>}
+                      {!f.isEnabled && <Badge tone="gray">{f.source === "CORE" ? "لا يُطلب" : "معطّل"}</Badge>}
                       {f.source === "CORE" && <Badge tone="purple">أساسي</Badge>}
                       {f.conditions.length > 0 && <Badge tone="amber">بشرط</Badge>}
                       {f.accessRules.length > 0 && <Badge tone="amber">وصول محدود</Badge>}
@@ -202,7 +207,7 @@ export default async function ProfileConfigPage() {
                     {editing && (
                       <div className="mt-2 flex flex-wrap items-start gap-2">
                         <Disclosure label="تعديل">
-                          <FieldForm field={f} canSensitive={can.sensitive} />
+                          <FieldForm field={f} canSensitive={can.sensitive} hideable={screen.hideable.includes(f.key)} />
                         </Disclosure>
                         {f.source === "CUSTOM" && (f.dataType === "SINGLE_SELECT" || f.dataType === "MULTI_SELECT") && (
                           <Disclosure label={`الخيارات (${f.options.length})`}>
@@ -326,16 +331,23 @@ export default async function ProfileConfigPage() {
   );
 }
 
-function FieldForm({ field: f, canSensitive }: { field: ConfigField; canSensitive: boolean }) {
+function FieldForm({ field: f, canSensitive, hideable }: { field: ConfigField; canSensitive: boolean; hideable: boolean }) {
   const core = f.source === "CORE";
   return (
-    <ActionForm action={updateFieldAction.bind(null, f.id, core)} submitLabel="حفظ" success="تمّ الحفظ في المسودّة." reset={false}>
-      {core && <p className="text-xs leading-5 text-brand-ink/60">حقل أساسي: يُغيَّر فيه الإلزام والإجابات الصريحة والشرح؛ اسمه ومكانه كما في صفحة العضو.</p>}
+    <ActionForm action={updateFieldAction.bind(null, f.id, core, hideable)} submitLabel="حفظ" success="تمّ الحفظ في المسودّة." reset={false}>
+      {core && (
+        <p className="text-xs leading-5 text-brand-ink/60">
+          حقل أساسي: يُغيَّر اسمه وشرحه وترتيبه في قسمه وإلزامه، ويظهر باسمه الجديد حيث يُذكر في النظام.{" "}
+          {hideable
+            ? "لا يقرؤه جزء آخر من النظام، فيمكن ألّا يُطلب: تبقى قيمه المحفوظة ظاهرة للاطّلاع فقط."
+            : "تقرؤه أجزاء أخرى من النظام، فيبقى مطلوبًا في الاستمارة."}
+        </p>
+      )}
       <FieldGrid>
-        {!core && <TextField name="labelAr" label="الاسم بالعربية" value={f.labelAr} required />}
-        {!core && <TextField name="labelEn" label="الاسم بالإنكليزية" value={f.labelEn} ltr />}
+        <TextField name="labelAr" label="الاسم بالعربية" value={f.labelAr} required />
+        <TextField name="labelEn" label="الاسم بالإنكليزية" value={f.labelEn} ltr />
         <TextField name="helpAr" label="الشرح" value={f.helpAr} max={500} />
-        {!core && <TextField name="order" label="الترتيب" type="number" value={String(f.order)} max={6} ltr />}
+        <TextField name="order" label="الترتيب" type="number" value={String(f.order)} max={6} ltr />
         {!core && (f.dataType === "INTEGER" || f.dataType === "DECIMAL") && (
           <>
             <TextField name="minNumber" label="أصغر قيمة" value={f.minNumber} ltr max={20} />
@@ -381,6 +393,13 @@ function FieldForm({ field: f, canSensitive }: { field: ConfigField; canSensitiv
           <Check name="allowNotApplicable" label={f.dataType === "RECORDS" ? "يقبل «لا يوجد»" : "يقبل «لا ينطبق»"} checked={f.allowNotApplicable} />
         )}
         {!core && <Check name="isEnabled" label="الحقل مفعّل" checked={f.isEnabled} />}
+        {core && hideable && (
+          <Check
+            name="isEnabled"
+            label={f.key === "member.isEmployed" || f.key === "employment.currentJob" ? "يُطلب في الاستمارة (مع «هل يعمل حاليًا؟» والعمل الحالي معًا)" : "يُطلب في الاستمارة"}
+            checked={f.isEnabled}
+          />
+        )}
         {!core && <Check name="isExportable" label="يُصدَّر" checked={f.isExportable} />}
       </div>
     </ActionForm>

@@ -28,6 +28,8 @@ import type { ActionResult } from "../../../_registry/types";
 
 const paths = (memberId: string) => [`/admin/members/${memberId}`, `/admin/members/${memberId}/profile`];
 const checked = (form: FormData, name: string) => form.get(name) === "on";
+/** An input the form may leave out (an official field no longer asked, 13a): absent, the stored value is kept. */
+const sent = <T>(form: FormData, name: string, value: (v: string) => T): T | undefined => (form.has(name) ? value(text(form, name)) : undefined);
 const strings = (form: FormData, name: string) => form.getAll(name).filter((v): v is string => typeof v === "string");
 
 type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
@@ -36,13 +38,13 @@ export async function updatePersonalAction(memberId: string, form: FormData): Pr
   return registryAction(async (actor) => {
     await updatePersonalDetails(actor, {
       memberId,
-      placeOfBirth: text(form, "placeOfBirth"),
-      maritalStatus: (text(form, "maritalStatus") || null) as "SINGLE" | null,
-      personalPhone: text(form, "personalPhone"),
-      personalPhoneSource: (text(form, "personalPhoneSource") || null) as "OWN" | null,
-      email: text(form, "email"),
-      isEmployed: text(form, "isEmployed") as "NOT_PROVIDED",
-      motherMaidenName: text(form, "motherMaidenName"),
+      placeOfBirth: sent(form, "placeOfBirth", (v) => v),
+      maritalStatus: sent(form, "maritalStatus", (v) => (v || null) as "SINGLE" | null),
+      personalPhone: sent(form, "personalPhone", (v) => v),
+      personalPhoneSource: sent(form, "personalPhoneSource", (v) => (v || null) as "OWN" | null),
+      email: sent(form, "email", (v) => v),
+      isEmployed: sent(form, "isEmployed", (v) => v as "NOT_PROVIDED"),
+      motherMaidenName: sent(form, "motherMaidenName", (v) => v),
       fatherPhone: text(form, "fatherPhone"),
       motherPhone: text(form, "motherPhone"),
     });
@@ -69,10 +71,10 @@ export async function updateRestrictedAction(memberId: string, form: FormData): 
   return registryAction(async (actor) => {
     await updateRestrictedDetails(actor, {
       memberId,
-      nationalityId: text(form, "nationalityId") || null,
-      nationalityOther: text(form, "nationalityOther"),
-      civilRegistryNumber: text(form, "civilRegistryNumber"),
-      civilRegistryPlace: text(form, "civilRegistryPlace"),
+      nationalityId: sent(form, "nationalityId", (v) => v || null),
+      nationalityOther: sent(form, "nationalityOther", (v) => v),
+      civilRegistryNumber: sent(form, "civilRegistryNumber", (v) => v),
+      civilRegistryPlace: sent(form, "civilRegistryPlace", (v) => v),
     });
     return undefined;
   }, { revalidate: paths(memberId) });

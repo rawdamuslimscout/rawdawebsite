@@ -1,6 +1,7 @@
 import { requireActor } from "@/lib/session";
 import Link from "next/link";
 import { getMyAccount, getMyAttendance, getMyBadges } from "@/modules/registry";
+import { fieldName, formFacts, inFieldOrder, inSectionOrder, sectionName } from "@/modules/registry/form-view";
 import {
   ACTIVITY_LEVEL_LABELS,
   ACTIVITY_STATUS_LABELS,
@@ -76,30 +77,41 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
           </Section>
 
           <Section title="معلوماتي الشخصية" description="للاطّلاع فقط، كما هي في السجلّ.">
-            <Facts items={personalFacts(record.profile.details, record.profile.family, { birthDate: false })} />
+            <Facts items={personalFacts(record.profile.details, record.profile.family, record.form, { birthDate: false })} />
           </Section>
 
-          <ProfileList
-            title="الوضع العلمي والأكاديمي"
-            rows={record.profile.education.map((e) => ({ id: e.id, title: e.institutionName, current: e.isCurrent, facts: educationFacts(e) }))}
-          />
-          <ProfileList
-            title="بيانات السكن"
-            rows={record.profile.addresses.map((a) => ({
-              id: a.id,
-              title: [a.governorate?.labelAr, a.district, a.neighborhood].filter(Boolean).join("، ") || "عنوان",
-              current: a.isCurrent,
-              facts: addressFacts(a),
-            }))}
-          />
-          <ProfileList
-            title="الوضع المهني"
-            rows={record.profile.employments.map((e) => ({ id: e.id, title: e.employerName, current: e.isCurrent, facts: employmentFacts(e) }))}
-          />
-          <ProfileList
-            title="جهات الاتصال في حالات الطوارئ"
-            rows={record.profile.emergencyContacts.map((c) => ({ id: c.id, title: c.fullName, current: false, facts: contactFacts(c) }))}
-          />
+          {inSectionOrder(record.form, ["education", "residence", "employment", "emergency"] as const).map((key) =>
+            key === "education" ? (
+              <ProfileList
+                key={key}
+                title={sectionName(record.form, key)}
+                rows={record.profile.education.map((e) => ({ id: e.id, title: e.institutionName, current: e.isCurrent, facts: educationFacts(e) }))}
+              />
+            ) : key === "residence" ? (
+              <ProfileList
+                key={key}
+                title={sectionName(record.form, key)}
+                rows={record.profile.addresses.map((a) => ({
+                  id: a.id,
+                  title: [a.governorate?.labelAr, a.district, a.neighborhood].filter(Boolean).join("، ") || "عنوان",
+                  current: a.isCurrent,
+                  facts: addressFacts(a),
+                }))}
+              />
+            ) : key === "employment" ? (
+              <ProfileList
+                key={key}
+                title={sectionName(record.form, key)}
+                rows={record.profile.employments.map((e) => ({ id: e.id, title: e.employerName, current: e.isCurrent, facts: employmentFacts(e) }))}
+              />
+            ) : (
+              <ProfileList
+                key={key}
+                title={sectionName(record.form, key)}
+                rows={record.profile.emergencyContacts.map((c) => ({ id: c.id, title: c.fullName, current: false, facts: contactFacts(c) }))}
+              />
+            ),
+          )}
 
           <Section title="مهامّي الحالية">
             {record.current.appointments.length === 0 ? (
@@ -156,30 +168,66 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
           <Section title="ملفّي الكشفي" description="للاطّلاع فقط، كما هو في السجلّ. تُعرض أدناه الأقسام التي فيها بيانات.">
             <Facts
               items={[
-                ...scoutingDetailsFacts(record.scouting.details),
-                { label: "اللغات", value: namesOf(record.scouting.languages) },
-                {
-                  label: "الهوايات",
-                  value: record.scouting.hobbies
-                    .map((h) => [h.hobby?.labelAr ?? h.customName, h.notes].filter(Boolean).join(" — "))
-                    .join("، "),
-                },
+                ...scoutingDetailsFacts(record.scouting.details, record.form),
+                ...formFacts(record.form, [
+                  { key: "general.languages", value: namesOf(record.scouting.languages) },
+                  {
+                    key: "general.hobbies",
+                    value: record.scouting.hobbies
+                      .map((h) => [h.hobby?.labelAr ?? h.customName, h.notes].filter(Boolean).join(" — "))
+                      .join("، "),
+                  },
+                ]),
               ]}
             />
           </Section>
-          <ScoutingList
-            title="رتبي (الأحدث أولًا)"
-            rows={record.scouting.ranks.map((r) => ({ id: r.id, title: r.rank.labelAr, current: r.id === record.scouting.latestRankId, facts: rankFacts(r) }))}
-          />
-          <ScoutingList title="الدرجات الكشفية" rows={record.scouting.degrees.map((d) => ({ id: d.id, title: d.degreeType.labelAr, current: false, facts: degreeFacts(d) }))} />
-          <ScoutingList title="الدورات" rows={record.scouting.courses.map((p) => ({ id: p.id, title: `${p.course.name} (${p.course.year})`, current: false, facts: courseFacts(p) }))} />
+          {inFieldOrder(
+            record.form,
+            [
+              {
+                key: "scouting.ranks",
+                title: `${fieldName(record.form, "scouting.ranks")} (الأحدث أولًا)`,
+                rows: record.scouting.ranks.map((r) => ({ id: r.id, title: r.rank.labelAr, current: r.id === record.scouting.latestRankId, facts: rankFacts(r) })),
+              },
+              {
+                key: "scouting.degrees",
+                title: fieldName(record.form, "scouting.degrees"),
+                rows: record.scouting.degrees.map((d) => ({ id: d.id, title: d.degreeType.labelAr, current: false, facts: degreeFacts(d) })),
+              },
+              {
+                key: "scouting.courses",
+                title: fieldName(record.form, "scouting.courses"),
+                rows: record.scouting.courses.map((p) => ({ id: p.id, title: `${p.course.name} (${p.course.year})`, current: false, facts: courseFacts(p) })),
+              },
+            ],
+            (l) => l.key,
+          ).map((l) => (
+            <ScoutingList key={l.key} title={l.title} rows={l.rows} />
+          ))}
           <ScoutingList title="المهام التي كُلّفت بها" rows={record.scouting.tasks.map((t) => ({ id: t.id, title: t.title, current: false, facts: taskFacts(t) }))} />
-          <ScoutingList
-            title="العضوية في الهيئات القيادية"
-            rows={record.scouting.leadershipMemberships.map((l) => ({ id: l.id, title: l.body.labelAr, current: l.isCurrent, facts: leadershipFacts(l) }))}
-          />
-          <ScoutingList title="الدراسات القيادية" rows={record.scouting.studies.map((p) => ({ id: p.id, title: `${p.study.name} (${p.study.year})`, current: false, facts: studyFacts(p) }))} />
-          <ScoutingList title="الشارات الخشبية" rows={record.scouting.woodBadges.map((w) => ({ id: w.id, title: w.level.labelAr, current: false, facts: woodBadgeFacts(w) }))} />
+          {inFieldOrder(
+            record.form,
+            [
+              {
+                key: "leadership.bodies",
+                title: fieldName(record.form, "leadership.bodies"),
+                rows: record.scouting.leadershipMemberships.map((l) => ({ id: l.id, title: l.body.labelAr, current: l.isCurrent, facts: leadershipFacts(l) })),
+              },
+              {
+                key: "leadership.studies",
+                title: fieldName(record.form, "leadership.studies"),
+                rows: record.scouting.studies.map((p) => ({ id: p.id, title: `${p.study.name} (${p.study.year})`, current: false, facts: studyFacts(p) })),
+              },
+              {
+                key: "leadership.woodBadges",
+                title: fieldName(record.form, "leadership.woodBadges"),
+                rows: record.scouting.woodBadges.map((w) => ({ id: w.id, title: w.level.labelAr, current: false, facts: woodBadgeFacts(w) })),
+              },
+            ],
+            (l) => l.key,
+          ).map((l) => (
+            <ScoutingList key={l.key} title={l.title} rows={l.rows} />
+          ))}
           <ScoutingList
             title="المناصب في المفوضية وخارج الفوج"
             rows={record.scouting.externalPositions.map((e) => ({ id: e.id, title: e.title, current: e.isCurrent, facts: externalPositionFacts(e) }))}

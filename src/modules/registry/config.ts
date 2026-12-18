@@ -74,6 +74,75 @@ export function sectionFloor(sectionKey: string): Sensitivity {
   return "GENERAL";
 }
 
+/**
+ * The official fields a draft may hide (increment 13a, 13 §1.3): those no
+ * other part of the system reads. The database holds the same list
+ * (rf_core_field_hideable); a test compares them.
+ */
+export const HIDEABLE_CORE_KEYS: ReadonlySet<string> = new Set([
+  "member.placeOfBirth",
+  "member.maritalStatus",
+  "member.personalPhone",
+  "member.email",
+  "family.motherMaidenName",
+  "member.nationality",
+  "member.civilRegistryNumber",
+  "member.civilRegistryPlace",
+  "member.isEmployed",
+  "employment.currentJob",
+  "member.firstScoutingDate",
+  "member.associationJoinDate",
+  "general.languages",
+  "general.hobbies",
+]);
+
+/** Official fields asked or hidden only together: «هل يعمل حاليًا؟» and the current job its "yes" asks for. */
+export const HIDDEN_TOGETHER: readonly (readonly string[])[] = [["member.isEmployed", "employment.currentJob"]];
+
+/** The official fields the configuration doesn't ask (hidden, 13a): their stored values are kept and shown read only. */
+export const notAskedCore = (config: ProfileConfig): Set<string> => {
+  const live = new Set(liveFields(config).map((f) => f.key));
+  return new Set(config.fields.filter((f) => f.source === "CORE" && !live.has(f.key)).map((f) => f.key));
+};
+
+/** The official fields the published configuration doesn't ask, for a service saving a form (13a). */
+export async function notAskedNow(db: Tx): Promise<Set<string>> {
+  return notAskedCore(await loadConfig(db, "published"));
+}
+
+/** The official field each input of the dedicated forms belongs to, for the fields that may be hidden. */
+const INPUT_FIELDS: Record<string, string> = {
+  placeOfBirth: "member.placeOfBirth",
+  maritalStatus: "member.maritalStatus",
+  personalPhone: "member.personalPhone",
+  personalPhoneSource: "member.personalPhone",
+  email: "member.email",
+  isEmployed: "member.isEmployed",
+  motherMaidenName: "family.motherMaidenName",
+  nationalityId: "member.nationality",
+  nationalityOther: "member.nationality",
+  civilRegistryNumber: "member.civilRegistryNumber",
+  civilRegistryPlace: "member.civilRegistryPlace",
+  firstScoutingDate: "member.firstScoutingDate",
+  associationJoinDate: "member.associationJoinDate",
+};
+
+/**
+ * A form's inputs without those of official fields no longer asked (13a):
+ * sent anyway, they are ignored and the stored values kept, as for a field
+ * a condition hides (D65).
+ */
+export function withoutNotAsked<T extends object>(data: T, notAsked: ReadonlySet<string>): T {
+  const out = { ...data } as Record<string, unknown>;
+  for (const k of Object.keys(out)) if (INPUT_FIELDS[k] && notAsked.has(INPUT_FIELDS[k])) delete out[k];
+  return out as T;
+}
+
+/** A list field no longer asked (13a) keeps its entries, read only: nothing is added to them or changed in them. */
+export async function requireAsked(db: Tx, key: string): Promise<void> {
+  if ((await notAskedNow(db)).has(key)) fail("FIELD_NOT_ASKED");
+}
+
 /** Core fields that custom fields may depend on: their values are the enum values. */
 export const CORE_CONDITION_SOURCES: Record<string, string[]> = {
   "member.gender": ["MALE", "FEMALE"],
@@ -192,6 +261,17 @@ export const enabledSections = (config: ProfileConfig) => config.sections.filter
 export const liveFields = (config: ProfileConfig) => {
   const on = new Set(enabledSections(config).map((s) => s.id));
   return config.fields.filter((f) => f.isEnabled && on.has(f.sectionId));
+};
+
+/**
+ * The sections a file's verification covers (13a): enabled, and asking at
+ * least one field. A section whose fields are all hidden or disabled has
+ * nothing to review; the database applies the same rule before a file
+ * becomes VERIFIED (rf_member_verified_guard), and publishedSectionKeys too.
+ */
+export const reviewedSections = (config: ProfileConfig) => {
+  const asked = new Set(liveFields(config).map((f) => f.sectionId));
+  return enabledSections(config).filter((s) => asked.has(s.id));
 };
 
 export const fieldByKey = (config: ProfileConfig, key: string) => config.fields.find((f) => f.key === key) ?? null;

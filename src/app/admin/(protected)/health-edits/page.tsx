@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getHealthEditsScreen } from "@/modules/registry";
 import { HEALTH_CHANGE_STATUS_LABELS, HEALTH_FIELD_LABELS, formatDateTime } from "@/modules/registry/labels";
+import { fieldName } from "@/modules/registry/form-view";
 import { load } from "../_registry/load";
 import { ActionForm } from "../_registry/forms";
 import { Badge, Empty, PageHeader, Section } from "../_registry/ui";
@@ -13,7 +14,7 @@ type Screen = Awaited<ReturnType<typeof getHealthEditsScreen>>;
 type Line = Screen["waiting"][number];
 
 /** A proposal: whose, about which questions, by whom. Its answers are on the member's health page only, whose opening is logged. */
-function Proposal({ line, action }: { line: Line; action: string }) {
+function Proposal({ line, action, name }: { line: Line; action: string; name: (field: Line["fields"][number]) => string }) {
   return (
     <li className="rounded-xl border border-brand-purple/10 p-3 text-sm leading-6">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -24,7 +25,7 @@ function Proposal({ line, action }: { line: Line; action: string }) {
         {line.member.unit && <span className="text-brand-ink/65">{line.member.unit}</span>}
         {line.status !== "WAITING" && <Badge tone={line.status === "APPROVED" ? "green" : "red"}>{HEALTH_CHANGE_STATUS_LABELS[line.status]}</Badge>}
       </div>
-      <p className="mt-1 text-brand-ink">{line.fields.map((f) => HEALTH_FIELD_LABELS[f]).join("، ")}</p>
+      <p className="mt-1 text-brand-ink">{line.fields.map(name).join("، ")}</p>
       <p className="mt-1 text-xs leading-5 text-brand-ink/60">
         اقترحه {line.mine ? "حسابك" : `حساب «${line.by}»`} في {formatDateTime(line.proposedAt)}
         {line.closedAt && `، و${line.status === "APPROVED" ? "وافق عليه" : "رفضه"} حساب «${line.closedBy}» في ${formatDateTime(line.closedAt)}`}.
@@ -43,7 +44,8 @@ function Proposal({ line, action }: { line: Line; action: string }) {
  */
 export default async function HealthEditsPage() {
   const actor = await requireActor();
-  const { setting, waiting, closed, can } = await load(() => getHealthEditsScreen(actor));
+  const { form, setting, waiting, closed, can } = await load(() => getHealthEditsScreen(actor));
+  const name = (field: Line["fields"][number]) => fieldName(form, `health.${field}`, HEALTH_FIELD_LABELS[field]);
 
   return (
     <div>
@@ -85,7 +87,7 @@ export default async function HealthEditsPage() {
         ) : (
           <ul className="space-y-3">
             {waiting.map((w) => (
-              <Proposal key={w.id} line={w} action={can.decide && !w.mine ? "فتح الملفّ الصحي للموافقة أو الرفض" : "فتح الملفّ الصحي"} />
+              <Proposal key={w.id} line={w} name={name} action={can.decide && !w.mine ? "فتح الملفّ الصحي للموافقة أو الرفض" : "فتح الملفّ الصحي"} />
             ))}
           </ul>
         )}
@@ -95,7 +97,7 @@ export default async function HealthEditsPage() {
         <Section title="آخر ما وُوفق عليه أو رُفض" description="سبب الرفض في الملفّ الصحي للعضو.">
           <ul className="space-y-3">
             {closed.map((c) => (
-              <Proposal key={c.id} line={c} action="فتح الملفّ الصحي" />
+              <Proposal key={c.id} line={c} name={name} action="فتح الملفّ الصحي" />
             ))}
           </ul>
         </Section>

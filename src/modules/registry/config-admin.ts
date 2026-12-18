@@ -4,7 +4,18 @@ import { holdsAt, ORGANIZATION, type Grants, type Permission } from "@/modules/a
 import { actorGrants, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
 import { loadCompletion } from "./completion";
-import { CORE_CONDITION_SOURCES, enabledSections, liveFields, loadConfig, sectionFloor, SENSITIVITY_RANK, type ProfileConfig } from "./config";
+import {
+  CORE_CONDITION_SOURCES,
+  enabledSections,
+  HIDDEN_TOGETHER,
+  HIDEABLE_CORE_KEYS,
+  liveFields,
+  loadConfig,
+  reviewedSections,
+  sectionFloor,
+  SENSITIVITY_RANK,
+  type ProfileConfig,
+} from "./config";
 import { conditionProblems, validateConfig, type ConfigProblem } from "./config-rules";
 import { loadAnswers } from "./custom-fields";
 import { CATEGORY_FLOOR, FILE_FIELD_CATEGORIES, IDENTITY_FIELD_KEY } from "./document-rules";
@@ -19,8 +30,10 @@ import { loadSectionViews, refreshRecordStatus } from "./sections";
  * the configuration in force. Editing needs profile-config.edit, publishing
  * profile-config.publish, both for the whole troop; the sensitivity and access
  * rules of restricted or health fields also need roles.manage (03 §7).
- * Core fields only change their rule (required, explicit answers) and help;
- * the database keeps every protection of §1 whatever the application does.
+ * Core fields change their name, help, order and rule (required, explicit
+ * answers), and those nothing else reads may be hidden (increment 13a, 13
+ * §1); the official sections their name, description and order. The
+ * database keeps every protection of §1 whatever the application does.
  * A file field (increment 5b) has a document category, fixed at creation:
  * its documents are uploaded on the documents page.
  */
@@ -184,14 +197,18 @@ const updateSectionInput = z.object({
   isEnabled: z.boolean().optional(),
 });
 
-/** The troop's own sections only: the official ones stay as the pages show them. */
+/**
+ * A section in the draft. An official one (13a) changes its name,
+ * description and order among its page's sections; it is never disabled
+ * (the database too).
+ */
 export async function updateSection(actor: Actor, input: z.input<typeof updateSectionInput>) {
   const { sectionId, ...data } = parseInput(updateSectionInput, input);
   return inTransaction(async (tx) => {
     const { draft } = await editing(tx, actor);
     const section = await tx.profileSection.findUnique({ where: { id: sectionId } });
     if (!section) fail("NOT_FOUND");
-    if (section.isCore) fail("CORE_SECTION_FIXED");
+    if (section.isCore && data.isEnabled === false) fail("CORE_SECTION_FIXED");
     await tx.sectionVersion.update({
       where: { schemaVersionId_sectionId: { schemaVersionId: draft, sectionId } },
       data: { ...data, ...(data.labelEn !== undefined ? { labelEn: data.labelEn || null } : {}) },
@@ -229,8 +246,8 @@ const createFieldInput = z.object({
   labelAr: label,
 });
 const updateFieldInput = z.object({ fieldId: idSchema, ...fieldProps });
-/** What a core field may change in this version of the builder. */
-const CORE_EDITABLE = new Set(["fieldId", "isRequired", "allowUnknown", "allowNotApplicable", "helpAr"]);
+/** What a core field may change (13a: its name and order too, and hidden when nothing else reads it). */
+const CORE_EDITABLE = new Set(["fieldId", "labelAr", "labelEn", "order", "isEnabled", "isRequired", "allowUnknown", "allowNotApplicable", "helpAr"]);
 
 /**
  * A custom field in a section, with a stable key (custom.<name>, generated
@@ -294,10 +311,11 @@ function versionData(props: Partial<z.output<typeof updateFieldInput>>): Prisma.
 }
 
 /**
- * Changes a field in the draft. Core fields: only whether they are required
- * (never for a field the domain requires), the explicit answers they accept,
- * and their help text. Custom fields: everything but their key, type, section
- * and sensitivity floor.
+ * Changes a field in the draft. Core fields: their name, help and order,
+ * whether they are required (never for a field the domain requires) and the
+ * explicit answers they accept; hidden only when nothing else reads them
+ * (13 §1.3), «هل يعمل حاليًا؟» and the current job together. Custom fields:
+ * everything but their key, type, section and sensitivity floor.
  */
 export async function updateField(actor: Actor, input: z.input<typeof updateFieldInput>) {
   const data = parseInput(updateFieldInput, input);
@@ -310,6 +328,7 @@ export async function updateField(actor: Actor, input: z.input<typeof updateFiel
     const given = Object.entries(data).filter(([, v]) => v !== undefined).map(([k]) => k);
     if (field.source === "CORE" && given.some((k) => !CORE_EDITABLE.has(k))) fail("CORE_FIELD_FIXED");
     if (field.lockedRequired && (data.isRequired === false || data.isEnabled === false)) fail("FIELD_LOCKED_REQUIRED");
+    if (field.source === "CORE" && data.isEnabled === false && !HIDEABLE_CORE_KEYS.has(field.key)) fail("CORE_FIELD_NOT_HIDEABLE");
     if (field.dataType === "FILE" && (data.allowUnknown || data.allowNotApplicable)) fail("FILE_FIELD_NO_EXPLICIT_ANSWER");
     if (data.sensitivity && data.sensitivity !== current.sensitivity) {
       if (SENSITIVITY_RANK[data.sensitivity] < SENSITIVITY_RANK[field.sensitivityFloor]) fail("SENSITIVITY_BELOW_FLOOR");
@@ -317,7 +336,16 @@ export async function updateField(actor: Actor, input: z.input<typeof updateFiel
       requireSensitiveRight(grants, data.sensitivity, current.sensitivity);
     }
     await tx.fieldVersion.update({ where: { id: current.id }, data: versionData(data) });
-    await auditConfig(tx, actor, "config.field.update", draft, { field: field.key, fields: given.filter((k) => k !== "fieldId").join(",") });
+    // Asked or hidden together: the other one follows.
+    const partners = data.isEnabled === undefined ? [] : (HIDDEN_TOGETHER.find((keys) => keys.includes(field.key)) ?? []).filter((k) => k !== field.key);
+    for (const key of partners) {
+      await tx.fieldVersion.updateMany({ where: { schemaVersionId: draft, field: { key } }, data: { isEnabled: data.isEnabled } });
+    }
+    await auditConfig(tx, actor, "config.field.update", draft, {
+      field: field.key,
+      fields: given.filter((k) => k !== "fieldId").join(","),
+      ...(partners.length ? { with: partners.join(",") } : {}),
+    });
   });
 }
 
@@ -452,7 +480,47 @@ export type ConfigImpact = {
   hiddenValues: number;
   /** Sent files that return to review because a section is added (they can't be verified without it). */
   filesBackToReview: number;
+  /** Official fields no longer asked (13a), with the members who have a value for them: kept, shown read only. */
+  notAsked: { key: string; field: string; members: number }[];
 };
+
+/** How many members hold a value for a hideable official field (13a): what hiding it keeps, read only. */
+async function coreValueCount(db: Tx, key: string): Promise<number> {
+  const set = { not: null };
+  const kept = { where: { removedAt: null }, distinct: ["memberId" as const], select: { memberId: true } };
+  switch (key) {
+    case "member.placeOfBirth":
+      return db.member.count({ where: { placeOfBirth: set } });
+    case "member.maritalStatus":
+      return db.member.count({ where: { maritalStatus: set } });
+    case "member.personalPhone":
+      return db.member.count({ where: { OR: [{ personalPhone: set }, { personalPhoneSource: set }] } });
+    case "member.email":
+      return db.member.count({ where: { email: set } });
+    case "family.motherMaidenName":
+      return db.memberFamily.count({ where: { motherMaidenName: set } });
+    case "member.nationality":
+      return db.member.count({ where: { nationalityId: set } });
+    case "member.civilRegistryNumber":
+      return db.member.count({ where: { civilRegistryNumber: set } });
+    case "member.civilRegistryPlace":
+      return db.member.count({ where: { civilRegistryPlace: set } });
+    case "member.isEmployed":
+      return db.member.count({ where: { isEmployed: { not: "NOT_PROVIDED" } } });
+    case "member.firstScoutingDate":
+      return db.member.count({ where: { firstScoutingDate: set } });
+    case "member.associationJoinDate":
+      return db.member.count({ where: { associationJoinDate: set } });
+    case "employment.currentJob":
+      return (await db.memberEmployment.findMany(kept)).length;
+    case "general.languages":
+      return (await db.memberLanguage.findMany(kept)).length;
+    case "general.hobbies":
+      return (await db.memberHobby.findMany(kept)).length;
+    default:
+      return 0;
+  }
+}
 
 /**
  * What publishing `next` instead of `current` changes for the members (03 §4):
@@ -466,8 +534,9 @@ export async function computeImpact(db: Tx, current: ProfileConfig, next: Profil
   let verifiedNowIncomplete = 0;
   let hiddenValues = 0;
   let filesBackToReview = 0;
-  const nextSections = new Set(enabledSections(next).map((s) => s.key));
-  const addedSections = [...nextSections].filter((k) => !enabledSections(current).some((s) => s.key === k));
+  // A section to review that wasn't one (added, or asking a field again) sends verified files back to review.
+  const nextSections = new Set(reviewedSections(next).map((s) => s.key));
+  const addedSections = [...nextSections].filter((k) => !reviewedSections(current).some((s) => s.key === k));
   const nowLive = (config: ProfileConfig) => new Set(liveFields(config).map((f) => f.key));
   const liveNow = nowLive(current);
   const liveNext = nowLive(next);
@@ -494,12 +563,17 @@ export async function computeImpact(db: Tx, current: ProfileConfig, next: Profil
     if (addedSections.length && m.registryStatus === "VERIFIED") filesBackToReview++;
   }
   const label = (key: string) => next.sections.find((s) => s.key === key)?.labelAr ?? key;
+  const notAsked: ConfigImpact["notAsked"] = [];
+  for (const f of next.fields.filter((x) => x.source === "CORE" && liveNow.has(x.key) && !liveNext.has(x.key))) {
+    notAsked.push({ key: f.key, field: f.labelAr, members: await coreValueCount(db, f.key) });
+  }
   return {
     members: members.length,
     newlyIncomplete: [...bySection].map(([section, count]) => ({ section: label(section), members: count })),
     verifiedNowIncomplete,
     hiddenValues,
     filesBackToReview,
+    notAsked,
   };
 }
 
@@ -563,6 +637,7 @@ export async function publishDraft(actor: Actor, input: z.input<typeof publishIn
       verifiedNowIncomplete: impact.verifiedNowIncomplete,
       hiddenValues: impact.hiddenValues,
       filesBackToReview: impact.filesBackToReview,
+      notAsked: impact.notAsked.map((n) => n.key).join(",") || undefined,
     });
     return { number: draft.number, impact };
   });
@@ -608,6 +683,8 @@ export async function getProfileConfigScreen(actor: Actor) {
       })),
       roles,
       coreSources: Object.keys(CORE_CONDITION_SOURCES),
+      /** The official fields a draft may hide (13a). */
+      hideable: [...HIDEABLE_CORE_KEYS],
       can: { edit, publish, sensitive: holdsAt(grants, "roles.manage", ORGANIZATION) },
     };
   });

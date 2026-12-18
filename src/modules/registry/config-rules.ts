@@ -1,5 +1,5 @@
 import type { ConditionOperator, FieldDataType } from "@prisma/client";
-import { CORE_CONDITION_SOURCES, liveFields, SENSITIVITY_RANK, type ConfigField, type ProfileConfig } from "./config";
+import { CORE_CONDITION_SOURCES, HIDDEN_TOGETHER, HIDEABLE_CORE_KEYS, liveFields, SENSITIVITY_RANK, type ConfigField, type ProfileConfig } from "./config";
 
 /**
  * Validation of a configuration before it is published (03 §4). Pure: the
@@ -81,6 +81,20 @@ export function validateConfig(config: ProfileConfig): ConfigProblem[] {
     }
     if (f.lockedRequired && !f.isRequired) problems.push({ fieldKey: f.key, message: `«${f.labelAr}»: حقل مطلوب دائمًا.` });
     problems.push(...conditionProblems(config, f, f.conditions));
+  }
+  // Official fields (13a): hidden only when nothing else reads them; some only together.
+  const live = new Set(liveFields(config).map((f) => f.key));
+  for (const f of config.fields) {
+    if (f.source === "CORE" && !live.has(f.key) && !HIDEABLE_CORE_KEYS.has(f.key)) {
+      problems.push({ fieldKey: f.key, message: `«${f.labelAr}»: حقل أساسي تقرؤه أجزاء أخرى من النظام، فلا يُخفى.` });
+    }
+  }
+  for (const keys of HIDDEN_TOGETHER) {
+    const fields = keys.map((k) => config.fields.find((f) => f.key === k)).filter((f): f is ConfigField => !!f);
+    const asked = fields.filter((f) => live.has(f.key));
+    if (asked.length && asked.length !== fields.length) {
+      problems.push({ fieldKey: fields[0].key, message: `${fields.map((f) => `«${f.labelAr}»`).join(" و")}: يُطلبان معًا أو يُخفيان معًا.` });
+    }
   }
   const cycles = conditionCycles(config);
   if (cycles.length) {

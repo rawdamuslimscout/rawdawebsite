@@ -2802,6 +2802,112 @@ Checked before merging, 2026-12-17:
   store only, the borrower without a link to their file; a treasurer with no store. The pages
   at a computer's and a phone's width.
 
+**Done on production, 2026-12-18**, with the user's approval ("go ahead, apply the migration
+20261219120000_equipment, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-18-before-equipment-apply` (read-only, 126 tables, 3330 rows
+  with the migrations' own: the same counts as the rehearsal's snapshot, so nothing had changed
+  since; with the rollback, the checks and the compare); precheck all as expected (one equipment
+  officer's grant, the troop's, given by hand; no current equipment officer's appointment);
+  applied at 14:23 UTC; verify all OK (44 applied, 216 role permissions with 13 of equipment,
+  logged in 7 rows, the 6 tables empty, 132 tables with RLS, 163 `rf_*` triggers), no drift;
+  compared with the backup: `AuditLog` +7, `Role` 6 descriptions, `RolePermission` +13, the
+  migration's own entry, every other table identical;
+- then merged to `main` (`c56381d`, which also carried 12c2's record), pushed at 14:25 UTC.
+  **Vercel's deployment of it failed** about three minutes later; its log couldn't be read from
+  here, a clean clone of that commit installed and built without error, and Vercel's status
+  page was green. The old release ran on the new schema meanwhile. An empty commit
+  (`3a2c5a6`), pushed with the user's approval at 14:34 UTC, was deployed at 14:39 UTC;
+- signed out, `mis…/admin/equipment`, `mis…/admin/equipment/troop` and its stocktakes go to the
+  sign-in page, `www…/admin/equipment` goes to `mis…`, the home page answers.
+The first lines are the equipment officers' to record; a leader's appointment of one waits for
+the system administrator's confirmation.
+
+### Applying increment 13a: the official form as the troop names it
+
+One migration, `20261220120000_form_core_fields` (06 D125, 13 §1). No table, no column, no
+row: it adds
+- `rf_core_field_hideable(key)`, the 14 official fields that may be hidden (the code's list;
+  a test compares them);
+- a guard on `SectionVersion`, `rf_section_version_guard`: an official section's version stays
+  enabled;
+
+and replaces two functions:
+- `rf_field_version_guard()`: an official field's version may be disabled when its key is one
+  of the 14 (before: never);
+- `rf_member_verified_guard()`: a file becomes VERIFIED when every section the published
+  version asks a field in is verified (before: every enabled section).
+
+Nothing that exists changes. Version 1, the one published, asks a field in each of its 9
+sections and hides none, so both rules read it as before. Apply the migration first, then
+merge: the running release never disables an official field or section (its service refuses
+it), and counts the same 9 sections. No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-form-core-apply`,
+   with `rollback-form-core.sql`, `checks-13a.cjs` and `compare-13a.cjs`.
+2. Read-only precheck (`checks-13a.cjs precheck`, counts and keys only). Expect: 44 applied,
+   the last one `20261219120000_equipment`, none unfinished; one version, PUBLISHED; 39
+   official fields, the 14 among them; none hidden and no official section disabled in any
+   version; 13a's functions and trigger not there; the verified-file guard 4d's; every `rf_*`
+   function naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-13a.cjs verify`): no drift; 45 applied; 13a's functions and trigger there;
+   the database lets hide 14 official fields; the field versions' guard keeps 5b's rules; the
+   verified-file guard counts the sections with an asked field; every `rf_*` function naming
+   its schema. `compare-13a.cjs`: every table identical to the snapshot but
+   `_prisma_migrations` (+1); 132 tables, all with RLS; 164 `rf_*` triggers.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/profile-config` goes to the sign-in page. Signed in as
+   the system administrator: «استمارة الملف» lists the official fields; each «تعديل» holds the
+   name, the English name, the help and the order, and for the 14 «يُطلب في الاستمارة». No
+   draft is started: the troop's names and choices are the troop's to make, and nothing on
+   the members' pages changes until a draft is published.
+
+Rollback (rehearsed), in one transaction: `rollback-form-core.sql`, kept with the snapshot.
+While no configuration (draft or published) hides an official field, it gives back both
+guards as they were, drops the sections' guard and the list, and removes the migration's
+entry; names and orders need nothing (the columns were always there). Once a configuration
+hides one, it refuses and changes nothing: fix forward instead. Then promote the previous
+deployment on Vercel at once, to keep the code and the database in step (the 13a code
+without the migration couldn't hide a field: the old guard refuses it).
+
+**Rehearsal, 2026-12-18.** On local copies: production's 44 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-18-before-form-core`, 3307
+rows in 131 tables):
+- the precheck and the verify scripts passed; no drift; 9 lines of the schema differ (the
+  two new functions, the trigger on insert and on update, the two replaced functions, the
+  migration's entry); no table's rows changed;
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  row; re-applied without error;
+- through the new code, with production's two members: no draft at first; gender refused, an
+  official section's disabling refused; a draft renaming place of birth and the education
+  section, moving them, and hiding place of birth, languages and «هل يعمل حاليًا؟» (the
+  current job with it): no problem, the 4 fields listed as no longer asked, none with a
+  value; version 2 published; on each member's pages the new name, order and section, place
+  of birth no longer required, a value sent for it ignored. Then hobbies hidden too
+  (version 3): «general» left each member's verification (6 sections listed for the system
+  administrator, who reads no health: employment was empty too), the files' statuses
+  unchanged (one sent, one draft); asked again (version 4): back. The members' rows
+  unchanged; 12 configuration entries logged, keys only;
+- on that used copy, the rollback refused («An official field is hidden in a configuration»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-18:
+- 268 unit tests (3 new) and 336 integration tests (5 new). An earlier test changed with it:
+  what an official field may change (`config.int.ts`: gender can't be hidden, in the service
+  and in the database; the e-mail's sensitivity stays; the full name stays asked). Typecheck,
+  lint, the production build.
+- The built app ran locally on made-up data, in a browser, as three people (24 checks): a
+  published version renaming place of birth (moved before the date of birth), the chronic
+  diseases question (moved between the regular medicines and the drug allergies), the
+  degrees (after the courses), the education section (after employment) and the general
+  section («اهتمامات»), with the e-mail and languages hidden. The profile with «محلّ الولادة»
+  first and the e-mail «(لم يعد يُطلب)» with its value and no input; the scouting page with
+  «درجات كشفية» after the courses and the general part with hobbies only; verification
+  without the e-mail; the health form (the troop secretary) with the renamed question in its
+  place; حسابي (a member) with the same names; the builder's forms (a hidden field badged
+  «لا يُطلب», without «مطلوب») and the review of a draft hiding marital status. The pages at a
+  computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

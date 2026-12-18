@@ -16,6 +16,7 @@ import { Badge, Empty, Facts, Field, MemberTabs, PageHeader, Section, inputClass
 import { CustomFieldsBlock } from "../../../_registry/custom-fields-block";
 import { approveHealthAction, proposeHealthAction, refuseHealthAction, updateHealthAction, withdrawHealthAction } from "./actions";
 import { HealthForm } from "./health-form";
+import { fieldName, inFieldOrder, sectionName } from "@/modules/registry/form-view";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,21 @@ function AnswerText({ answers, field }: { answers: HealthAnswers; field: HealthF
  * secretary (increment 12a2): shown to every reader of this page, so nobody
  * relies on an answer about to change; decided, or taken back, from here.
  */
-function WaitingChange({ memberId, now, seen, waiting, can }: { memberId: string; now: HealthAnswers; seen: string; waiting: NonNullable<Screen["waiting"]>; can: Screen["can"] }) {
+function WaitingChange({
+  memberId,
+  now,
+  seen,
+  waiting,
+  can,
+  name,
+}: {
+  memberId: string;
+  now: HealthAnswers;
+  seen: string;
+  waiting: NonNullable<Screen["waiting"]>;
+  can: Screen["can"];
+  name: (field: HealthField) => string;
+}) {
   const next = applyProposal(now, waiting.proposed);
   return (
     <section className="mb-6 rounded-2xl border border-amber-300 bg-amber-50/60 p-5 shadow-sm">
@@ -55,7 +70,7 @@ function WaitingChange({ memberId, now, seen, waiting, can }: { memberId: string
       <ul className="mt-4 space-y-2">
         {waiting.fields.map((f) => (
           <li key={f} className="rounded-xl border border-amber-200 bg-white p-3 text-sm leading-6">
-            <span className="block font-semibold text-brand-ink">{HEALTH_FIELD_LABELS[f]}</span>
+            <span className="block font-semibold text-brand-ink">{name(f)}</span>
             <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt className="text-brand-ink/55">الحالي</dt>
               <dd className="text-brand-ink/80">
@@ -115,7 +130,14 @@ function WaitingChange({ memberId, now, seen, waiting, can }: { memberId: string
 export default async function MemberHealthPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, health, seen, custom, waiting, past, can } = await load(() => getMemberHealthScreen(actor, id));
+  const { member, form, health, seen, custom, waiting, past, can } = await load(() => getMemberHealthScreen(actor, id));
+  // The questions as the published form names and orders them (13a).
+  const name = (key: HealthField) => fieldName(form, `health.${key}`, HEALTH_FIELD_LABELS[key]);
+  const names = {
+    bloodType: name("bloodType"),
+    vaccines: inFieldOrder(form, VACCINES, (v) => `health.${v.key}`).map((v) => ({ key: v.key, label: name(v.key) })),
+    questions: inFieldOrder(form, HEALTH_QUESTIONS, (q) => `health.${q.key}`).map((q) => ({ key: q.key, label: name(q.key) })),
+  };
   const h = health ?? { ...NO_ANSWERS, updatedAt: null };
   // Remounted when the answers or the waiting change move, so a form never sends back older answers than the page shows.
   const formKey = `${seen}/${waiting?.id ?? ""}`;
@@ -138,20 +160,20 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
         بيانات صحية محميّة: لا تُنسخ ولا تُرسل خارج البوابة. كلّ فتح لهذه الصفحة يُسجَّل في سجلّ العمليات باسمك.
       </p>
 
-      {waiting && <WaitingChange memberId={member.id} now={h} seen={seen} waiting={waiting} can={can} />}
+      {waiting && <WaitingChange memberId={member.id} now={h} seen={seen} waiting={waiting} can={can} name={name} />}
 
-      <Section title="الوضع الصحي" description={h.updatedAt ? `آخر تعديل: ${formatDateTime(h.updatedAt)}` : undefined}>
+      <Section title={sectionName(form, "health")} description={h.updatedAt ? `آخر تعديل: ${formatDateTime(h.updatedAt)}` : undefined}>
         {!health && <Empty>لم تُسجَّل بيانات صحية بعد.</Empty>}
         {health && (
           <>
             <Facts
               items={[
-                { label: "فئة الدم", value: h.bloodType ? <span dir="ltr">{BLOOD_TYPE_LABELS[h.bloodType]}</span> : null },
-                ...VACCINES.map((v) => ({ label: v.label, value: ANSWER_LABELS[h[v.key]] })),
+                { label: names.bloodType, value: h.bloodType ? <span dir="ltr">{BLOOD_TYPE_LABELS[h.bloodType]}</span> : null },
+                ...names.vaccines.map((v) => ({ label: v.label, value: ANSWER_LABELS[h[v.key]] })),
               ]}
             />
             <ul className="mt-5 space-y-3">
-              {HEALTH_QUESTIONS.map((q) => (
+              {names.questions.map((q) => (
                 <li key={q.key} className="rounded-xl border border-brand-purple/10 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-brand-ink">{q.label}</span>
@@ -172,6 +194,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
                 key={formKey}
                 action={updateHealthAction.bind(null, member.id, seen)}
                 answers={h}
+                names={names}
                 submitLabel="حفظ"
                 success="تمّ الحفظ."
               />
@@ -189,6 +212,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
                 key={formKey}
                 action={proposeHealthAction.bind(null, member.id, seen, waiting?.id ?? null)}
                 answers={waiting ? applyProposal(h, waiting.proposed) : h}
+                names={names}
                 submitLabel="إرسال للموافقة"
                 success="أُرسل التعديل إلى أمين سرّ الفوج."
               />
@@ -205,7 +229,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
               <li key={p.id} className="rounded-xl border border-brand-purple/10 p-3 text-sm leading-6">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={p.approved ? "green" : "red"}>{HEALTH_CHANGE_STATUS_LABELS[p.approved ? "APPROVED" : "REFUSED"]}</Badge>
-                  <span className="font-semibold text-brand-ink">{p.fields.map((f) => HEALTH_FIELD_LABELS[f]).join("، ")}</span>
+                  <span className="font-semibold text-brand-ink">{p.fields.map(name).join("، ")}</span>
                 </div>
                 <p className="mt-1 text-brand-ink/65">
                   اقترحه حساب «{p.by}» في <When at={p.proposedAt} />

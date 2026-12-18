@@ -1,14 +1,9 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { requireActor } from "@/lib/session";
 import { getMemberScoutingScreen } from "@/modules/registry";
-import {
-  ACTIVITY_STATUS_LABELS,
-  COMPLETION_LABELS,
-  COURSE_LEVEL_LABELS,
-  ORG_LEVEL_LABELS,
-  STUDY_TRACK_LABELS,
-  formatDay,
-} from "@/modules/registry/labels";
+import { fieldName, formFacts, inFieldOrder, inSectionOrder, isAsked, sectionName } from "@/modules/registry/form-view";
+import { ACTIVITY_STATUS_LABELS, COMPLETION_LABELS, COURSE_LEVEL_LABELS, ORG_LEVEL_LABELS, STUDY_TRACK_LABELS, formatDay } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { Check, DateInput, Entry, EnumSelect, NotesInput, OptionSelect, TextField, type Option } from "../../../_registry/profile-fields";
@@ -137,10 +132,12 @@ const courseLevel = (level: string | null) =>
  * its documents to readers of their class (increment 5c), with the way to
  * them on the documents page.
  */
+const SCOUTING_SECTIONS = ["scouting", "leadership", "general"] as const;
+
 export default async function MemberScoutingPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor();
   const { id } = await params;
-  const { member, placement, sections: s, options, can, custom, documents } = await load(() => getMemberScoutingScreen(actor, id));
+  const { member, form, placement, sections: s, options, can, custom, documents } = await load(() => getMemberScoutingScreen(actor, id));
   const m = member.id;
   /** A record's documents, for readers of their class; a removed record takes no new one. */
   const docs: DocsOf = (kind, r) =>
@@ -154,66 +151,53 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
   const customLanguages = s.languages.filter((l) => !l.languageId).map((l) => l.customName ?? "");
   const hobbyById = new Map(s.hobbies.filter((h) => h.hobbyId).map((h) => [h.hobbyId!, h]));
   const customHobbies = s.hobbies.filter((h) => !h.hobbyId);
-  const appointmentText = (list: typeof placement.appointments) =>
-    list.map((a) => (a.groupName ? `${a.title} (${a.groupName})` : a.title)).join("، ");
+  const appointmentText = (list: typeof placement.appointments) => list.map((a) => (a.groupName ? `${a.title} (${a.groupName})` : a.title)).join("، ");
 
-  return (
-    <div>
-      <PageHeader
-        title={member.fullName}
-        back={{ href: "/admin/members", label: "الأعضاء" }}
-        subtitle={
-          <Badge>
-            <span dir="ltr">{member.memberCode}</span>
-          </Badge>
-        }
-      />
-      <MemberTabs memberId={m} current="scouting" show={{ profile: can.viewProfile, health: can.viewHealth }} />
+  const asked = (key: string) => isAsked(form, key);
+  const name = (key: string) => fieldName(form, key);
+  const title = (key: string) => sectionName(form, key);
+  const detailsInputs = inFieldOrder(
+    form,
+    [
+      {
+        key: "member.firstScoutingDate",
+        node: <DateInput name="firstScoutingDate" label={name("member.firstScoutingDate")} value={s.details.firstScoutingDate} />,
+      },
+      {
+        key: "member.associationJoinDate",
+        node: <DateInput name="associationJoinDate" label={name("member.associationJoinDate")} value={s.details.associationJoinDate} />,
+      },
+      {
+        key: "member.previousTroop",
+        node: (
+          <>
+            <Field label={name("member.previousTroop")}>
+              <OptionSelect name="previousTroopId" options={options.troops} value={s.details.previousTroopId} />
+            </Field>
+            <TextField name="previousTroopOther" label="اسم الفوج (عند اختيار فوج غير مذكور)" value={s.details.previousTroopOther} />
+          </>
+        ),
+      },
+    ],
+    (i) => i.key,
+  )
+    .filter((i) => asked(i.key))
+    .map((i) => <Fragment key={i.key}>{i.node}</Fragment>);
+  const languagesAsked = asked("general.languages");
+  const hobbiesAsked = asked("general.hobbies");
+  const generalNames = inFieldOrder(form, ["general.languages", "general.hobbies"], (k) => k)
+    .filter((k) => asked(k) || (k === "general.languages" ? s.languages.length : s.hobbies.length) > 0)
+    .map(name);
+  const generalTitle = generalNames.length === 2 ? `${generalNames[0]} و${generalNames[1]}` : (generalNames[0] ?? title("general"));
+  // A section the form no longer asks anything of shows only what is stored (13 §1.3).
+  const generalShown = languagesAsked || hobbiesAsked || s.languages.length > 0 || s.hobbies.length > 0 || custom.general.fields.length > 0;
 
-      <Part title="المعلومات الكشفية" />
-
-      <Section title="الانتساب" description="التاريخان منفصلان كما في الاستمارة. الفوج السابق مرجع تاريخي فقط، ولا ينقل العضو إلى أيّ وحدة.">
-        <Facts items={scoutingDetailsFacts(s.details)} />
-        <CustomFieldsBlock memberId={m} sectionKey="scouting" fields={custom.scouting.fields} />
-        {can.editDetails && (
-          <Add label="تعديل">
-            <ActionForm action={updateScoutingDetailsAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-              <FieldGrid>
-                <DateInput name="firstScoutingDate" label="تاريخ أول انتساب للحركة الكشفية" value={s.details.firstScoutingDate} />
-                <DateInput name="associationJoinDate" label="تاريخ الانتساب لجمعية الكشاف المسلم" value={s.details.associationJoinDate} />
-                <Field label="الفوج السابق / الأصلي">
-                  <OptionSelect name="previousTroopId" options={options.troops} value={s.details.previousTroopId} />
-                </Field>
-                <TextField name="previousTroopOther" label="اسم الفوج (عند اختيار فوج غير مذكور)" value={s.details.previousTroopOther} />
-              </FieldGrid>
-            </ActionForm>
-          </Add>
-        )}
-      </Section>
-
+  // A record's block in its section, in the form's order (13a); the page's own blocks keep their place around them.
+  const scoutingRecords: Record<string, React.ReactNode> = {
+    "scouting.ranks": (
       <Section
-        title="الوحدة والمرحلة والمهام الحالية"
-        description="المرحلة مأخوذة من الوحدة. الانتساب إلى الوحدات والمجموعات والتكليف بالمهام يُدار من صفحة السجلّ."
-        actions={
-          <Link href={`/admin/members/${m}`} className="text-sm font-semibold text-brand-turquoise-dark hover:underline">
-            صفحة السجلّ
-          </Link>
-        }
-      >
-        <Facts
-          items={[
-            { label: "الوحدة الحالية", value: placement.unit?.title },
-            { label: "المرحلة الكشفية", value: placement.unit?.stage },
-            { label: "المجموعات", value: placement.groups.map((g) => g.name).join("، ") },
-            { label: "المهمة الكشفية القيادية الحالية", value: appointmentText(leadershipAppointments) },
-            { label: "المهمة الإدارية", value: appointmentText(adminAppointments) },
-            { label: "النشاط الكشفي", value: member.activityStatus ? ACTIVITY_STATUS_LABELS[member.activityStatus] : null },
-          ]}
-        />
-      </Section>
-
-      <Section
-        title="الرتب المكرّس بها رسميًا"
+        key="ranks"
+        title={name("scouting.ranks")}
         description="سجلّ الرتب: الرتبة المكرّس بها رسميًا، وليست المهمة المكلّف بها. لكلّ رتبة مرحلتها. كلّ رتبة بند جديد بتاريخها ولا تُكتب فوق السابقة؛ الأحدث تاريخًا هي الرتبة الأخيرة."
       >
         <List empty="لا توجد رتبة مسجّلة.">
@@ -247,8 +231,9 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Add>
         )}
       </Section>
-
-      <Section title="الدرجات الكشفية" description="مع المرحلة وتاريخ نيل البراءة. الدرجات غير الرتب.">
+    ),
+    "scouting.degrees": (
+      <Section key="degrees" title={name("scouting.degrees")} description="مع المرحلة وتاريخ نيل البراءة. الدرجات غير الرتب.">
         <List empty="لا توجد درجة مسجّلة.">
           {s.degrees.map((d) => (
             <Entry
@@ -276,9 +261,11 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Add>
         )}
       </Section>
-
+    ),
+    "scouting.courses": (
       <Section
-        title="الدورات"
+        key="courses"
+        title={name("scouting.courses")}
         description="على صعيد فوج أو مفوضية أو مفوضية عامة. كلّ دورة من قائمة الدورات وتنعقد كلّ سنة؛ الدورة المنعقدة مشتركة بين كلّ المشاركين فيها."
         actions={<ListLink href="/admin/courses" label="قائمة الدورات" />}
       >
@@ -327,45 +314,11 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Add>
         )}
       </Section>
-
-      <Section title="المهام التي كُلّف بها" description="كلّ مهمة بند جديد، ولا يُكتب فوق المهام السابقة.">
-        <List empty="لا توجد مهمة مسجّلة.">
-          {s.tasks.map((t) => (
-            <Entry
-              key={t.id}
-              title={t.title}
-              facts={taskFacts(t)}
-              removed={t.removed}
-              documents={docs("TASK", t)}
-              edit={
-                can.editRecords && (
-                  <ActionForm action={updateTaskAction.bind(null, t.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                    <TaskFields t={t} />
-                  </ActionForm>
-                )
-              }
-              remove={can.removeEntries && <RemoveForm kind="task" id={t.id} memberId={m} />}
-            />
-          ))}
-        </List>
-        {can.editRecords && (
-          <Add label="إضافة مهمة">
-            <ActionForm action={addTaskAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت المهمة.">
-              <TaskFields />
-            </ActionForm>
-          </Add>
-        )}
-      </Section>
-
-      <Part title="معلومات قيادية" />
-
-      {custom.leadership.fields.length > 0 && (
-        <Section title="معلومات قيادية إضافية">
-          <CustomFieldsBlock memberId={m} sectionKey="leadership" fields={custom.leadership.fields} />
-        </Section>
-      )}
-
-      <Section title="العضوية في الهيئات القيادية" description="العضوية الحالية والسابقة. «لا يوجد» يعني ألّا يُسجَّل شيء.">
+    ),
+  };
+  const leadershipRecords: Record<string, React.ReactNode> = {
+    "leadership.bodies": (
+      <Section key="bodies" title={name("leadership.bodies")} description="العضوية الحالية والسابقة. «لا يوجد» يعني ألّا يُسجَّل شيء.">
         <List empty="لا توجد عضوية مسجّلة.">
           {s.leadershipMemberships.map((l) => (
             <Entry
@@ -394,31 +347,35 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Add>
         )}
       </Section>
-
-      <StudySection
-        title="الدراسات القيادية (مفوضية / مفوضية عامة)"
-        description="منفصلة عن الدورات. الدراسة مشتركة بين كلّ المشاركين فيها."
-        federation={false}
-        rows={commissionStudies}
-        studies={options.studies.filter((x) => x.track !== "FEDERATION")}
-        types={options.studyTypes.filter((x) => x.track !== "FEDERATION")}
-        memberId={m}
-        can={can}
-        docs={docs}
-      />
-      <StudySection
-        title="دراسات اتحاد كشاف لبنان"
-        description="تُتابَع منفصلة عن دراسات المفوضية."
-        federation
-        rows={federationStudies}
-        studies={options.studies.filter((x) => x.track === "FEDERATION")}
-        types={options.studyTypes.filter((x) => x.track === "FEDERATION")}
-        memberId={m}
-        can={can}
-        docs={docs}
-      />
-
-      <Section title="الشارات الخشبية" description="بند لكلّ شارة يحملها العضو. «لا أملك» يعني ألّا يُسجَّل شيء.">
+    ),
+    "leadership.studies": (
+      <Fragment key="studies">
+        <StudySection
+          title={`${name("leadership.studies")} (مفوضية / مفوضية عامة)`}
+          description="منفصلة عن الدورات. الدراسة مشتركة بين كلّ المشاركين فيها."
+          federation={false}
+          rows={commissionStudies}
+          studies={options.studies.filter((x) => x.track !== "FEDERATION")}
+          types={options.studyTypes.filter((x) => x.track !== "FEDERATION")}
+          memberId={m}
+          can={can}
+          docs={docs}
+        />
+        <StudySection
+          title="دراسات اتحاد كشاف لبنان"
+          description="تُتابَع منفصلة عن دراسات المفوضية."
+          federation
+          rows={federationStudies}
+          studies={options.studies.filter((x) => x.track === "FEDERATION")}
+          types={options.studyTypes.filter((x) => x.track === "FEDERATION")}
+          memberId={m}
+          can={can}
+          docs={docs}
+        />
+      </Fragment>
+    ),
+    "leadership.woodBadges": (
+      <Section key="wood" title={name("leadership.woodBadges")} description="بند لكلّ شارة يحملها العضو. «لا أملك» يعني ألّا يُسجَّل شيء.">
         <List empty="لا توجد شارة مسجّلة.">
           {s.woodBadges.map((w) => (
             <Entry
@@ -446,122 +403,237 @@ export default async function MemberScoutingPage({ params }: { params: Promise<{
           </Add>
         )}
       </Section>
-
-      <Section
-        title="المناصب في المفوضية وخارج الفوج"
-        description="المناصب السابقة في المفوضية، والمهام الإدارية على صعيد المفوضية. مهامّ الفوج نفسه تكليفات تُدار من صفحة السجلّ."
-      >
-        <List empty="لا يوجد منصب مسجّل.">
-          {s.externalPositions.map((e) => (
-            <Entry
-              key={e.id}
-              title={e.title}
-              badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
-              facts={externalPositionFacts(e)}
-              removed={e.removed}
-              documents={docs("EXTERNAL_POSITION", e)}
-              edit={
-                can.editRecords && (
-                  <ActionForm action={updateExternalPositionAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                    <ExternalFields e={e} />
-                  </ActionForm>
-                )
-              }
-              remove={can.removeEntries && <RemoveForm kind="externalPosition" id={e.id} memberId={m} />}
-            />
-          ))}
-        </List>
-        {can.editRecords && (
-          <Add label="إضافة منصب">
-            <ActionForm action={addExternalPositionAction.bind(null, m)} submitLabel="إضافة" success="أُضيف المنصب.">
-              <ExternalFields />
-            </ActionForm>
-          </Add>
+    ),
+  };
+  const ordered = (records: Record<string, React.ReactNode>) => inFieldOrder(form, Object.keys(records), (k) => k).map((k) => records[k]);
+  const parts: Record<(typeof SCOUTING_SECTIONS)[number], React.ReactNode> = {
+    scouting: (
+      <Fragment key="scouting">
+        <Part title={title("scouting")} />
+        <Section key="details" title="الانتساب" description="التاريخان منفصلان كما في الاستمارة. الفوج السابق مرجع تاريخي فقط، ولا ينقل العضو إلى أيّ وحدة.">
+          <Facts items={scoutingDetailsFacts(s.details, form)} />
+          <CustomFieldsBlock memberId={m} sectionKey="scouting" fields={custom.scouting.fields} />
+          {can.editDetails && (
+            <Add label="تعديل">
+              <ActionForm action={updateScoutingDetailsAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                <FieldGrid>{detailsInputs}</FieldGrid>
+              </ActionForm>
+            </Add>
+          )}
+        </Section>
+        <Section
+          key="placement"
+          title="الوحدة والمرحلة والمهام الحالية"
+          description="المرحلة مأخوذة من الوحدة. الانتساب إلى الوحدات والمجموعات والتكليف بالمهام يُدار من صفحة السجلّ."
+          actions={
+            <Link href={`/admin/members/${m}`} className="text-sm font-semibold text-brand-turquoise-dark hover:underline">
+              صفحة السجلّ
+            </Link>
+          }
+        >
+          <Facts
+            items={[
+              { label: "الوحدة الحالية", value: placement.unit?.title },
+              { label: "المرحلة الكشفية", value: placement.unit?.stage },
+              { label: "المجموعات", value: placement.groups.map((g) => g.name).join("، ") },
+              { label: "المهمة الكشفية القيادية الحالية", value: appointmentText(leadershipAppointments) },
+              { label: "المهمة الإدارية", value: appointmentText(adminAppointments) },
+              { label: "النشاط الكشفي", value: member.activityStatus ? ACTIVITY_STATUS_LABELS[member.activityStatus] : null },
+            ]}
+          />
+        </Section>
+        {ordered(scoutingRecords)}
+        <Section key="tasks" title="المهام التي كُلّف بها" description="كلّ مهمة بند جديد، ولا يُكتب فوق المهام السابقة.">
+          <List empty="لا توجد مهمة مسجّلة.">
+            {s.tasks.map((t) => (
+              <Entry
+                key={t.id}
+                title={t.title}
+                facts={taskFacts(t)}
+                removed={t.removed}
+                documents={docs("TASK", t)}
+                edit={
+                  can.editRecords && (
+                    <ActionForm action={updateTaskAction.bind(null, t.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <TaskFields t={t} />
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="task" id={t.id} memberId={m} />}
+              />
+            ))}
+          </List>
+          {can.editRecords && (
+            <Add label="إضافة مهمة">
+              <ActionForm action={addTaskAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت المهمة.">
+                <TaskFields />
+              </ActionForm>
+            </Add>
+          )}
+        </Section>
+      </Fragment>
+    ),
+    leadership: (
+      <Fragment key="leadership">
+        <Part title={title("leadership")} />
+        {custom.leadership.fields.length > 0 && (
+          <Section key="extra" title="معلومات قيادية إضافية">
+            <CustomFieldsBlock memberId={m} sectionKey="leadership" fields={custom.leadership.fields} />
+          </Section>
         )}
-      </Section>
-
-      <Part title="معلومات عامة" />
-
-      <Section title="اللغات والهوايات">
-        <Facts
-          items={[
-            { label: "اللغات", value: namesOf(s.languages) },
-            {
-              label: "الهوايات",
-              value: s.hobbies.length ? (
-                <ul className="space-y-0.5">
-                  {s.hobbies.map((h) => (
-                    <li key={h.id}>
-                      {h.hobby?.labelAr ?? h.customName}
-                      {h.notes && <span className="text-brand-ink/60"> — {h.notes}</span>}
-                    </li>
-                  ))}
-                </ul>
-              ) : null,
-            },
-          ]}
-        />
-        {can.editDetails && (
-          <div className="mt-4 flex flex-wrap items-start gap-3">
-            <Disclosure label="تعديل اللغات">
-              <ActionForm action={setLanguagesAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                <div className="flex flex-wrap gap-4">
-                  {options.languages.map((l) => (
-                    <Check
-                      key={l.id}
-                      name="languageId"
-                      value={l.id}
-                      label={l.isActive ? l.labelAr : `${l.labelAr} (لم يعد معتمدًا)`}
-                      checked={s.languages.some((x) => x.languageId === l.id)}
+        {ordered(leadershipRecords)}
+        <Section
+          key="external"
+          title="المناصب في المفوضية وخارج الفوج"
+          description="المناصب السابقة في المفوضية، والمهام الإدارية على صعيد المفوضية. مهامّ الفوج نفسه تكليفات تُدار من صفحة السجلّ."
+        >
+          <List empty="لا يوجد منصب مسجّل.">
+            {s.externalPositions.map((e) => (
+              <Entry
+                key={e.id}
+                title={e.title}
+                badge={e.isCurrent ? <Badge tone="green">حالي</Badge> : <Badge tone="gray">سابق</Badge>}
+                facts={externalPositionFacts(e)}
+                removed={e.removed}
+                documents={docs("EXTERNAL_POSITION", e)}
+                edit={
+                  can.editRecords && (
+                    <ActionForm action={updateExternalPositionAction.bind(null, e.id, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                      <ExternalFields e={e} />
+                    </ActionForm>
+                  )
+                }
+                remove={can.removeEntries && <RemoveForm kind="externalPosition" id={e.id} memberId={m} />}
+              />
+            ))}
+          </List>
+          {can.editRecords && (
+            <Add label="إضافة منصب">
+              <ActionForm action={addExternalPositionAction.bind(null, m)} submitLabel="إضافة" success="أُضيف المنصب.">
+                <ExternalFields />
+              </ActionForm>
+            </Add>
+          )}
+        </Section>
+      </Fragment>
+    ),
+    general: generalShown && (
+      <Fragment key="general">
+        <Part title={title("general")} />
+        <Section key="general" title={generalTitle}>
+          <Facts
+            items={formFacts<React.ReactNode>(form, [
+              { key: "general.languages", value: namesOf(s.languages) },
+              {
+                key: "general.hobbies",
+                has: s.hobbies.length > 0,
+                value: s.hobbies.length ? (
+                  <ul className="space-y-0.5">
+                    {s.hobbies.map((h) => (
+                      <li key={h.id}>
+                        {h.hobby?.labelAr ?? h.customName}
+                        {h.notes && <span className="text-brand-ink/60"> — {h.notes}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null,
+              },
+            ])}
+          />
+          {can.editDetails && (languagesAsked || hobbiesAsked) && (
+            <div className="mt-4 flex flex-wrap items-start gap-3">
+              {languagesAsked && (
+                <Disclosure label={`تعديل ${name("general.languages")}`}>
+                  <ActionForm action={setLanguagesAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    <div className="flex flex-wrap gap-4">
+                      {options.languages.map((l) => (
+                        <Check
+                          key={l.id}
+                          name="languageId"
+                          value={l.id}
+                          label={l.isActive ? l.labelAr : `${l.labelAr} (لم يعد معتمدًا)`}
+                          checked={s.languages.some((x) => x.languageId === l.id)}
+                        />
+                      ))}
+                    </div>
+                    <TextField
+                      name="otherLanguages"
+                      label="لغات أخرى"
+                      value={customLanguages.join("، ")}
+                      max={600}
+                      hint="افصل بين اللغات بفاصلة. امسح الاسم لإزالة اللغة."
                     />
-                  ))}
-                </div>
-                <TextField
-                  name="otherLanguages"
-                  label="لغات أخرى"
-                  value={customLanguages.join("، ")}
-                  max={600}
-                  hint="افصل بين اللغات بفاصلة. امسح الاسم لإزالة اللغة."
-                />
-              </ActionForm>
-            </Disclosure>
-            <Disclosure label="تعديل الهوايات">
-              <ActionForm action={setHobbiesAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
-                <div className="space-y-2">
-                  {options.hobbies.map((h) => (
-                    <div key={h.id} className="grid items-center gap-2 sm:grid-cols-[12rem_1fr]">
-                      <Check
-                        name="hobbyId"
-                        value={h.id}
-                        label={h.isActive ? h.labelAr : `${h.labelAr} (لم يعد معتمدًا)`}
-                        checked={hobbyById.has(h.id)}
-                      />
-                      <input
-                        name={`hobbyNote.${h.id}`}
-                        defaultValue={hobbyById.get(h.id)?.notes ?? ""}
-                        maxLength={200}
-                        placeholder="ملاحظة (اختيارية)"
-                        aria-label={`ملاحظة عن ${h.labelAr}`}
-                        className={inputClass}
-                      />
+                  </ActionForm>
+                </Disclosure>
+              )}
+              {hobbiesAsked && (
+                <Disclosure label={`تعديل ${name("general.hobbies")}`}>
+                  <ActionForm action={setHobbiesAction.bind(null, m)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+                    <div className="space-y-2">
+                      {options.hobbies.map((h) => (
+                        <div key={h.id} className="grid items-center gap-2 sm:grid-cols-[12rem_1fr]">
+                          <Check name="hobbyId" value={h.id} label={h.isActive ? h.labelAr : `${h.labelAr} (لم يعد معتمدًا)`} checked={hobbyById.has(h.id)} />
+                          <input
+                            name={`hobbyNote.${h.id}`}
+                            defaultValue={hobbyById.get(h.id)?.notes ?? ""}
+                            maxLength={200}
+                            placeholder="ملاحظة (اختيارية)"
+                            aria-label={`ملاحظة عن ${h.labelAr}`}
+                            className={inputClass}
+                          />
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <fieldset className="space-y-2">
-                  <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">هوايات أخرى (امسح الاسم لإزالة الهواية)</legend>
-                  {[...customHobbies.map((h) => ({ name: h.customName ?? "", notes: h.notes })), { name: "", notes: "" }, { name: "", notes: "" }].map((h, i) => (
-                    <div key={i} className="grid gap-2 sm:grid-cols-[12rem_1fr]">
-                      <input name="otherHobbyName" defaultValue={h.name} maxLength={60} placeholder="اسم الهواية" aria-label="اسم الهواية" className={inputClass} />
-                      <input name="otherHobbyNote" defaultValue={h.notes} maxLength={200} placeholder="ملاحظة (اختيارية)" aria-label="ملاحظة" className={inputClass} />
-                    </div>
-                  ))}
-                </fieldset>
-              </ActionForm>
-            </Disclosure>
-          </div>
-        )}
-        <CustomFieldsBlock memberId={m} sectionKey="general" fields={custom.general.fields} />
-      </Section>
+                    <fieldset className="space-y-2">
+                      <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">هوايات أخرى (امسح الاسم لإزالة الهواية)</legend>
+                      {[...customHobbies.map((h) => ({ name: h.customName ?? "", notes: h.notes })), { name: "", notes: "" }, { name: "", notes: "" }].map(
+                        (h, i) => (
+                          <div key={i} className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+                            <input
+                              name="otherHobbyName"
+                              defaultValue={h.name}
+                              maxLength={60}
+                              placeholder="اسم الهواية"
+                              aria-label="اسم الهواية"
+                              className={inputClass}
+                            />
+                            <input
+                              name="otherHobbyNote"
+                              defaultValue={h.notes}
+                              maxLength={200}
+                              placeholder="ملاحظة (اختيارية)"
+                              aria-label="ملاحظة"
+                              className={inputClass}
+                            />
+                          </div>
+                        ),
+                      )}
+                    </fieldset>
+                  </ActionForm>
+                </Disclosure>
+              )}
+            </div>
+          )}
+          <CustomFieldsBlock memberId={m} sectionKey="general" fields={custom.general.fields} />
+        </Section>
+      </Fragment>
+    ),
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={member.fullName}
+        back={{ href: "/admin/members", label: "الأعضاء" }}
+        subtitle={
+          <Badge>
+            <span dir="ltr">{member.memberCode}</span>
+          </Badge>
+        }
+      />
+      <MemberTabs memberId={m} current="scouting" show={{ profile: can.viewProfile, health: can.viewHealth }} />
+
+      {inSectionOrder(form, SCOUTING_SECTIONS).map((key) => parts[key])}
     </div>
   );
 }
@@ -591,9 +663,7 @@ function RankFields({
   options: Options;
 }) {
   const active = options.ranks.filter((o) => o.isActive);
-  const groups = options.stages
-    .map((stage) => ({ stage, ranks: active.filter((o) => o.stageId === stage.id) }))
-    .filter((g) => g.ranks.length > 0);
+  const groups = options.stages.map((stage) => ({ stage, ranks: active.filter((o) => o.stageId === stage.id) })).filter((g) => g.ranks.length > 0);
   const unstaged = active.filter((o) => !o.stageId);
   return (
     <FieldGrid>
@@ -804,7 +874,9 @@ function StudyFields({
       )}
       <YearInput name={`${prefix}year`} value={st?.year} />
       <TextField name={`${prefix}leaderName`} label="قائد الدراسة" value={st?.leaderName} />
-      {federation && <TextField name={`${prefix}trainerQualification`} label="المؤهّل التدريبي" value={st?.trainerQualification} hint="مثلًا: قائد وحدة (حطبتين)." />}
+      {federation && (
+        <TextField name={`${prefix}trainerQualification`} label="المؤهّل التدريبي" value={st?.trainerQualification} hint="مثلًا: قائد وحدة (حطبتين)." />
+      )}
       <TextField name={`${prefix}location`} label="المكان" value={st?.location} />
       <DateInput name={`${prefix}startDate`} label="تاريخ البدء" value={st?.startDate} />
       <DateInput name={`${prefix}endDate`} label="تاريخ الانتهاء" value={st?.endDate} />
@@ -873,7 +945,10 @@ function StudySection({
       {can.editCourses && (
         <Add label="إضافة دراسة">
           <ActionForm action={addStudyAction.bind(null, m)} submitLabel="إضافة" success="أُضيفت الدراسة.">
-            <Field label="دراسة منعقدة مسجّلة" hint="إن كانت الدراسة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دراسة منعقدة جديدة» واملأ بياناتها أدناه.">
+            <Field
+              label="دراسة منعقدة مسجّلة"
+              hint="إن كانت الدراسة في تلك السنة مسجّلة لمشارك آخر، اخترها. وإلّا اترك «دراسة منعقدة جديدة» واملأ بياناتها أدناه."
+            >
               <select name="studyId" defaultValue="" className={inputClass}>
                 <option value="">دراسة منعقدة جديدة</option>
                 <SessionOptions sessions={studies} level={(x) => (federation ? null : STUDY_TRACK_LABELS[x.track])} />
@@ -930,7 +1005,15 @@ function LeadershipFields({
   l,
   bodies,
 }: {
-  l?: { bodyId: string; scopeName: string | null; isCurrent: boolean; startDate: Date | null; endDate: Date | null; appointingAuthority: string | null; notes: string };
+  l?: {
+    bodyId: string;
+    scopeName: string | null;
+    isCurrent: boolean;
+    startDate: Date | null;
+    endDate: Date | null;
+    appointingAuthority: string | null;
+    notes: string;
+  };
   bodies: Option[];
 }) {
   return (

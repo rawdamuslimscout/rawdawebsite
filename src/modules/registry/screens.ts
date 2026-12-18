@@ -31,6 +31,8 @@ import { groupOfficeAllowed, managesOffices, officeAccessOf, waitingOfficeAccess
 import { memberTarget } from "./placement";
 import { loadPersonalSections } from "./profile-screens";
 import { loadScoutingSections } from "./scouting-screens";
+import { loadConfig } from "./config";
+import { formView } from "./form-view";
 import { changeableRecords, currentRecordDocuments, loadMemberRecords, recordDocumentStates } from "./record-documents";
 import { loadUnit, positionTitle, TITLE_UNIT_SELECT, titleUnit, unitTerm } from "./structure";
 
@@ -161,6 +163,8 @@ export async function getMyAccount(actor: Actor) {
       const full = await loadMemberRecord(db, user.memberId, true);
       record = {
         member: full.member,
+        /** The official form's names and order (13a): of what this page shows, never a restricted or health field. */
+        form: formView(await loadConfig(db, "published"), (f) => (f.sensitivity === "GENERAL" || f.sensitivity === "PERSONAL") && f.sectionKey !== "health"),
         profile: await loadPersonalSections(db, user.memberId, false),
         scouting: await loadScoutingSections(db, user.memberId, false),
         current: {

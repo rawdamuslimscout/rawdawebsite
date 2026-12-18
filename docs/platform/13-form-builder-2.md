@@ -1,0 +1,257 @@
+# 13 — The form builder, second part: design
+
+**Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
+13a built 2026-12-18** (migration `20261220120000_form_core_fields`, rehearsed on a copy
+of production; §1.6), **not yet on production.**
+Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
+(forms and default values), **13c** (sections and fields per member category), **13d**
+(the type conversion wizard and "what changed"). Each part has its own migration where it
+needs one, its tests, a rehearsal on a copy of production and the user's approval naming
+that migration.
+
+The first part ([03](03-form-builder.md), increment 4d, D61–D68) left these out. The
+user chose, on 2026-12-18:
+
+| Left out by D62, D65, D66, D68 | Answer (D125) | Part |
+|---|---|---|
+| Renaming the official fields and sections | **Rename** | 13a |
+| Reordering them | **Reorder** | 13a |
+| Hiding official fields | **Hide those nothing else reads** | 13a |
+| Live conditions within a form | (the server rule stays; the browser follows it) | 13b |
+| Default values | **Prefilled, saved on save** | 13b |
+| The troop's own fields on حسابي | **Yes, read only** | 13b |
+| Sections per member category (spec §1: which categories?) | **Leaders, and the stage of the member's unit** | 13c |
+| The type conversion wizard (03 §6) | as 03 §6 | 13d |
+| English labels on the pages | stored, not shown (a reading, §6) | — |
+| Exports | done by increment 10 (the "exportable" flag) | — |
+
+The rules of 03 stay: nothing is deleted, nothing is silently reinterpreted, health stays
+pinned, every change is a draft that is previewed, checked, its impact shown and then
+published by someone holding `profile-config.publish`. No new permission.
+
+## 1. 13a: the official form as the troop names it
+
+### 1.1 Rename
+
+A form editor may change, in a draft, the Arabic name (and the stored English name) of
+**every official field and every official section**, and the description of a section.
+The new names are shown **wherever the system names them**:
+
+* the member's pages (profile, scouting, health, «معلومات إضافية»): section headings,
+  the facts and the edit forms;
+* حسابي (the member's own page);
+* the verification page, the completion lists («ناقص») and the members' screen;
+* the member lists and their downloads (column headings and their groups);
+* the health sheet (10c) and the list of proposed health changes (12a2).
+
+Not renamed: the public join form (its own text, 09), the letters' and the reports'
+fixed wording, the forms' error messages (one list for every form of the system), and the
+choices of the official select fields (gender, marital status, blood type…: built-in
+lists, not the builder's options).
+
+A list field of the official form («مؤسسة تعليمية واحدة على الأقل», «الرتب»…) is a
+block on its page. Where the block is the field's own (ranks, degrees, courses, the
+leadership records, languages, hobbies) its heading is the field's name; where the block
+is the section's (education, residence, employment, emergency contacts) the heading is
+the section's name and the field's name is what the completion list says. The member
+lists keep their own headings for six official fields, where a column shows less than
+the form asks (10b: «التعليم», «يعمل حاليًا», «الرتبة الأخيرة»…).
+
+### 1.2 Reorder
+
+* **Sections** are ordered among the sections of the **same page** (profile: personal,
+  education, residence, employment, emergency contacts; scouting: scouting, leadership,
+  general). A section never moves to another page, and the pages' tabs keep their order.
+  The verification page, the completion lists and the member lists follow the same order.
+* **Fields** are ordered within their section: in the facts, in the edit form, and in
+  the lists. The restricted fields (nationality, civil registry) stay in their own block,
+  which their permission needs, ordered among themselves.
+* A **list field** (education, addresses, ranks…) is a block: the blocks of a section
+  follow the order too. The page's own blocks that are not fields of the form (the
+  siblings, the current unit and positions, the tasks, the external positions, the
+  extra leadership information) keep a fixed place at the start or the end of their
+  section.
+
+### 1.3 Hide
+
+A form editor may hide an official field **that no other part of the system reads**.
+Hidden, a field:
+
+* is not asked: it leaves the edit forms, and the server ignores a value sent for it
+  (the stored one is kept, as for a field a condition hides, D65);
+* doesn't count for completion or verification;
+* keeps every stored value: a value already entered is still **shown, read only**, with
+  «(لم يعد يُطلب)»; a list field keeps its entries, shown without "add";
+* leaves the member lists' choice of columns, like a disabled custom field;
+* comes back, with its values, when a later version shows it again.
+
+| May be hidden (14) | Why the others may not |
+|---|---|
+| place of birth, marital status, personal phone, e-mail, mother's maiden name | — |
+| nationality, civil registry number, civil registry place | — |
+| «هل يعمل حاليًا؟» and the current job: **together** | — |
+| first scouting date, date of joining the association | — |
+| languages, hobbies | — |
+| | full name (locked), gender (the units' genders, the join form), date of birth (ages, stages, siblings' order) |
+| | the parents' phones and the previous troop (the join applications, 09) |
+| | the identity document (the documents, 5b), education and residence (filled by an accepted application) |
+| | every health field and the emergency contacts (the health sheet; health is pinned) |
+| | ranks, degrees, courses and the leadership records (badges, course lists, record documents) |
+
+Marital status can't be hidden while a custom field shown in the same version depends on
+it (D65: a condition's source must be shown). An **official section is never hidden**;
+when all its fields are hidden and it has no custom field, its block shows only the
+values already stored, and it leaves the verification list (nothing to review): a file
+is verified without it, and the database holds the same rule. Two official sections can
+be emptied so: employment (both its fields) and the general section (languages and
+hobbies). Asked again, the section sends verified files back to review, as a new section
+does (03 §4's impact: «ملفّات موثّقة تعود إلى المراجعة (قسم جديد، أو قسم عاد يُطلب فيه
+حقل)»). The same holds for a section
+the troop added whose fields are all disabled.
+
+### 1.4 What the builder may change, now
+
+| | Official field | Official section | Custom field / own section |
+|---|---|---|---|
+| Name (Arabic, English), help / description | yes | yes | yes |
+| Order | within its section | among its page's sections | as before |
+| Required, explicit answers | as before (never the full name) | — | as before |
+| Hidden / disabled | the 14 of §1.3 | never | as before |
+| Section, type, sensitivity, key | never | never | as before |
+
+### 1.5 Database (migration `20261220120000_form_core_fields`)
+
+No new table and no data change: version 1 stays as it is.
+
+* `rf_core_field_hideable(key)`: the 14 keys of §1.3 (a list in the database, the same
+  as the code's; a test compares them).
+* `rf_field_version_guard()`: an official field's version may be disabled only when the
+  key is hideable (otherwise `RF_CORE_FIELD_FIXED`, as now).
+* A new guard on `SectionVersion`: an official section's version stays enabled
+  (`RF_CORE_SECTION_FIXED`); the service refused it already.
+* `rf_member_verified_guard()`: a file becomes VERIFIED when every section that the
+  published version **asks a field in** is verified (4d: every enabled section).
+  Version 1 asks a field in each of its 9 sections, so nothing changes on production
+  until a version empties a section.
+
+The pairing of «هل يعمل حاليًا؟» and the current job, and the condition sources, are
+checked by the draft's validation before publishing.
+
+### 1.6 As built (2026-12-18)
+
+* **The builder.** Every field's form has its name, English name, help and order; an
+  official field also its required rule and explicit answers, and, for the 14, the check
+  «يُطلب في الاستمارة» (the employment pair says it goes with its partner, and the
+  service sets both). An official section's form has its name, English name,
+  description and order, never "enabled". A hidden official field is badged
+  «لا يُطلب» (a custom one «معطّل»), without «مطلوب».
+* **Review before publishing** lists the official fields no longer asked with how many
+  members have a value for each («حقول أساسية لن تُطلب بعد النشر»), and the publication's
+  audit entry records their keys. Hiding is refused by the service
+  (`CORE_FIELD_NOT_HIDEABLE`) and by the database; a split pair or a hidden condition
+  source is a problem that blocks publishing.
+* **The pages** (the member's profile, scouting, health, «معلومات إضافية», verification,
+  حسابي, the health sheet, the proposed health changes, the member lists) take the
+  names and order from the published version, through one helper (`form-view.ts`). The
+  pages' own blocks keep their place: on the scouting page the details and the placement
+  first, the tasks last; in the leadership section the extra information first and the
+  external positions last. A section's configured description follows the page's own
+  sentence.
+* **Hidden values**: a stored value shows as «name (لم يعد يُطلب)», read only; a list
+  keeps its entries without "add", "edit" or "remove"; an empty hidden field is not
+  shown at all. The server drops a value sent for a hidden field (the other fields of
+  the form still save) and refuses an entry added to a hidden list (`FIELD_NOT_ASKED`).
+* **Not renamed**, as §1.1 says: the forms' error messages (one shared list), the join
+  form, the letters and reports' wording, the official select fields' choices.
+
+## 2. 13b: forms and default values
+
+### 2.1 Conditions in the browser
+
+A form shows and hides the custom fields its own answers open, **while it is being
+filled**, with the published conditions (D65). The browser only follows the rule: the
+server evaluates the same conditions when saving, ignores a value sent for a hidden
+field and keeps the stored one. A condition whose source is an official field (gender,
+marital status, «هل يعمل حاليًا؟») uses the stored value, which another form changes.
+
+### 2.2 Default values
+
+A custom field may have a **default value**, of its type: text, number, date, yes / no,
+one or several choices (not a file).
+
+* When the member has **no value and no explicit answer** for the field, its input
+  starts with the default.
+* The default is **stored only when the form is saved**, like a typed value (audited as
+  a change of the field); a form not saved stores nothing.
+* Publishing never writes a default into any member's file, and a default never counts
+  for completion until saved.
+* Checked before publishing like the field's other rules: its type, its limits, an
+  active option.
+
+Database (13b's migration): `FieldVersion.defaultValue` (text, the value in a fixed
+format per type), refused for official fields, files and lists.
+
+### 2.3 حسابي shows the troop's own fields
+
+The member's own page shows, **read only**, the custom fields of the official sections
+and of the troop's own sections that a member may see of themselves: general or personal
+ones (as حسابي shows the personal data), **without access rules** (a field limited to
+some roles is not the member's to read), shown by their conditions and their category
+(§3). Restricted and health fields stay off حسابي, as today.
+
+## 3. 13c: sections and fields per member category
+
+A **troop's own section**, a **custom field**, and the official sections **employment,
+leadership and general** may be limited to member categories:
+
+* **the stage** of the member's current unit (the four stages, D110); a member without a
+  current unit has no stage;
+* **leaders**: a member holding, today, a leadership position at the troop or unit
+  level, **except** the senior patrol leader (عريف أول, and the cubs' «كا»); the patrol
+  leader (عريف) is not a leader here, and offices don't count **(to confirm)**.
+
+Several categories combine with **or**; no category means everyone. Outside its
+categories, a section or field is **not asked**: it leaves the forms, its required
+fields don't count, and its stored values are kept and **shown read only**, as for a
+hidden field (§1.3). A member who changes unit or position simply sees the form of their
+new category; nothing is written or removed.
+
+The other official sections (personal, education, residence, health, emergency contacts,
+scouting) are not limited: the rest of the system reads them for every member.
+
+Database (13c's migration): a table of the categories of a section or a field **in one
+version** (a stage, or leaders), copied into each draft and frozen when published, like
+the conditions.
+
+## 4. 13d: the conversion wizard and "what changed"
+
+* **The type conversion** (03 §6), for a custom field with values: a new field of the
+  new type, each value converted with a preview, unconvertible values listed for a
+  person to handle, the old field disabled with every original value kept. Nothing is
+  reinterpreted in place.
+* **What changed**: each version of «سجلّ النسخ» shows what changed since the one before
+  (names, order, hidden fields, required rules, options, conditions, access, categories,
+  defaults). No migration.
+
+Production has no custom field yet, so 13d comes last.
+
+## 5. Order of the work
+
+1. 13a, migration `20261220120000_form_core_fields`, then the pages.
+2. 13b, with its migration (the default value).
+3. 13c, with its migration (the categories).
+4. 13d, no migration expected.
+
+Each is applied on production only with the user's approval naming its migration.
+
+## 6. Readings
+
+* **English labels**: stored and edited, not shown; the brief asks for English "if
+  needed in the future".
+* **No address type**: the residence section is the address (03 §1); a custom address
+  is a long text field.
+* **Still out of scope** (03 §9): repeating groups of custom fields, calculated fields,
+  per-unit form variants, public forms made with the builder.
+* **To confirm**: who counts as a leader (§3); that hidden values are shown read only
+  (§1.3); that a renamed field keeps its old name in past audit entries (they record
+  keys, never names); that a section with nothing asked needs no review (§1.3).

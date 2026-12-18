@@ -40,6 +40,8 @@ const paths = (memberId: string) => [`/admin/members/${memberId}`, `/admin/membe
 const checked = (form: FormData, name: string) => form.get(name) === "on";
 const strings = (form: FormData, name: string) => form.getAll(name).filter((v): v is string => typeof v === "string");
 const orNull = (form: FormData, name: string) => text(form, name) || null;
+/** An input the form may leave out (an official field no longer asked, 13a): absent, the stored value is kept. */
+const sent = (form: FormData, name: string) => (form.has(name) ? text(form, name) : undefined);
 
 type OrgLevel = "TROOP";
 type Completion = "UNKNOWN";
@@ -49,8 +51,8 @@ export async function updateScoutingDetailsAction(memberId: string, form: FormDa
   return registryAction(async (actor) => {
     await updateScoutingDetails(actor, {
       memberId,
-      firstScoutingDate: text(form, "firstScoutingDate"),
-      associationJoinDate: text(form, "associationJoinDate"),
+      firstScoutingDate: sent(form, "firstScoutingDate"),
+      associationJoinDate: sent(form, "associationJoinDate"),
       previousTroopId: orNull(form, "previousTroopId"),
       previousTroopOther: text(form, "previousTroopOther"),
     });

@@ -138,14 +138,15 @@ test("drafts: one at a time, a copy of the published version, which stays frozen
   await updateField(editor, { fieldId: await fieldId("member.identityDocument"), isRequired: false });
 });
 
-test("core fields: only their rule changes; a field the domain requires stays required", async () => {
+test("core fields: their rule changes (13a: their name and order too, form-core.int.ts); a field the domain requires stays required", async () => {
   await updateField(editor, { fieldId: await fieldId("member.placeOfBirth"), isRequired: false });
   await updateField(editor, { fieldId: await fieldId("education.entries"), isRequired: true, allowNotApplicable: true });
-  await rejectsWith(updateField(editor, { fieldId: await fieldId("member.email"), labelAr: "بريد" }), "CORE_FIELD_FIXED");
   await rejectsWith(updateField(editor, { fieldId: await fieldId("member.email"), sensitivity: "RESTRICTED" }), "CORE_FIELD_FIXED");
   await rejectsWith(updateField(editor, { fieldId: await fieldId("member.fullName"), isRequired: false }), "FIELD_LOCKED_REQUIRED");
+  await rejectsWith(updateField(editor, { fieldId: await fieldId("member.fullName"), isEnabled: false }), "FIELD_LOCKED_REQUIRED");
   const draft = await prisma.profileSchemaVersion.findFirstOrThrow({ where: { status: "DRAFT" } });
-  await sqlRejects(`UPDATE "FieldVersion" SET "isEnabled" = false WHERE "schemaVersionId" = $1 AND "fieldId" = $2`, /RF_CORE_FIELD_FIXED/, draft.id, await fieldId("member.email"));
+  await sqlRejects(`UPDATE "FieldVersion" SET "isEnabled" = false WHERE "schemaVersionId" = $1 AND "fieldId" = $2`, /RF_CORE_FIELD_FIXED/, draft.id, await fieldId("member.gender"));
+  await sqlRejects(`UPDATE "FieldVersion" SET "sensitivity" = 'RESTRICTED' WHERE "schemaVersionId" = $1 AND "fieldId" = $2`, /RF_CORE_FIELD_FIXED/, draft.id, await fieldId("member.email"));
   await sqlRejects(`UPDATE "FieldVersion" SET "isRequired" = false WHERE "schemaVersionId" = $1 AND "fieldId" = $2`, /RF_FIELD_LOCKED_REQUIRED/, draft.id, await fieldId("member.fullName"));
 });
 

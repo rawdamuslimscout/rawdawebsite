@@ -158,10 +158,18 @@ export type SectionView = {
   latest: { decision: ReviewDecision; note: string; reviewerId: string; reviewedAt: Date } | null;
 };
 
-/** The keys of the enabled sections of the published configuration, in order. */
+/**
+ * The keys of the sections a verification covers in the published
+ * configuration, in order: enabled and asking at least one field
+ * (reviewedSections, the database's rule for a VERIFIED file).
+ */
 export async function publishedSectionKeys(db: Tx): Promise<string[]> {
   const rows = await db.sectionVersion.findMany({
-    where: { isEnabled: true, schemaVersion: { status: "PUBLISHED" } },
+    where: {
+      isEnabled: true,
+      schemaVersion: { status: "PUBLISHED" },
+      section: { fields: { some: { versions: { some: { isEnabled: true, schemaVersion: { status: "PUBLISHED" } } } } } },
+    },
     select: { order: true, section: { select: { key: true } } },
     orderBy: [{ order: "asc" }],
   });

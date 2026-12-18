@@ -10,6 +10,7 @@ import { fail } from "./errors";
 import { waitingQuestions } from "./health-edits";
 import type { HealthField } from "./health-rules";
 import { BLOOD_TYPE_LABELS } from "./labels";
+import { formView } from "./form-view";
 
 /**
  * An activity's health sheet (increment 10c; 10 §2 F1; D111 question 7 (أ);
@@ -146,7 +147,8 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
       cancelled: activity.cancelledAt !== null,
     };
     const base = { activity: head, openedBy: user?.displayName ?? "", openedAt: new Date() };
-    if (activity.cancelledAt) return { ...base, days: [] as string[], day: null, lines: [] as HealthLine[], others: 0, apart: 0 };
+    const config = await loadConfig(tx, "published");
+    if (activity.cancelledAt) return { ...base, form: formView(config), days: [] as string[], day: null, lines: [] as HealthLine[], others: 0, apart: 0 };
 
     const days = activityDays(activity.startDate, activity.endDate);
     const dayKey = sheetDay(days, isoDay(beirutToday()), dayParam);
@@ -161,7 +163,6 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
     const ids = [...new Set([...expected, ...rowOf.keys()])];
     const members = await resolvedMembers(tx, ids);
 
-    const config = await loadConfig(tx, "published");
     const contactsField = liveFields(config).find((f) => f.key === "emergency.contacts") ?? null;
     const shown: string[] = [];
     let others = 0;
@@ -250,6 +251,6 @@ export async function getHealthSheet(actor: Actor, activityId: string, dayParam?
     for (const line of lines) {
       await auditTx(tx, actor, "member.health.read", { resource: "member", id: line.memberId }, { via: "health_sheet", activity: id, day: dayKey });
     }
-    return { ...base, days, day: dayKey, lines, others, apart };
+    return { ...base, form: formView(config), days, day: dayKey, lines, others, apart };
   });
 }
