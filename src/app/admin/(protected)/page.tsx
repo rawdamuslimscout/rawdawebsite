@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Users, Wallet, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countFunds, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countEquipment, countFunds, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings, funds] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings, funds, equipment] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
@@ -61,6 +61,7 @@ export default async function AdminHome() {
     load(() => countLetters(actor)),
     load(() => countMeetings(actor)),
     load(() => countFunds(actor)),
+    load(() => countEquipment(actor)),
   ]);
   const badgesToFollow = badgeFollowUp ? badgeFollowUp.overdue + badgeFollowUp.late : 0;
   const can = workspace.sections;
@@ -135,6 +136,15 @@ export default async function AdminHome() {
       count: funds.toReceive,
     },
     can.funds && { href: "/admin/funds", icon: Wallet, title: "الصناديق", description: "سجلّ الصندوق بالدولار والليرة، الفواتير، تقرير الشهر والبيان السنوي" },
+    // Loans past their day in the stores this quartermaster keeps (increment 12d).
+    !!equipment?.overdue && {
+      href: "/admin/equipment",
+      icon: Tent,
+      title: "إعارات متأخرة",
+      description: "تجاوزت موعد إرجاعها ولم يرجع كلّ ما فيها",
+      count: equipment.overdue,
+    },
+    can.equipment && { href: "/admin/equipment", icon: Tent, title: "التجهيزات", description: "المخزن وأصنافه وحالاتها، الإعارة، والجرد الشهري" },
     can.activities && { href: "/admin/scouting-activities", icon: CalendarCheck, title: "الأنشطة والحضور", description: "الأنشطة، وتسجيل الحضور يومًا بيوم" },
     can.activities &&
       !!repeatedAbsences && {

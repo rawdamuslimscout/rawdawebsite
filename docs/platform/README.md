@@ -23,7 +23,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-reports-ar.md](questions-reports-ar.md) | The troop's rules for reports and exports (Arabic, 12 questions, 5 essential) | **answered** 2026-12-14 by the user's delegation: each proposal stands (D111) |
 | [11-import.md](11-import.md) | Importing the existing members: sources, mapping, checks, duplicates, preview, commit and undo; permissions, privacy and audit; updates 02 §10 | **proposed** 2026-12-15, waiting for the troop's answers |
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
-| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, built (D122) |
+| [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, built (D124) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
@@ -466,7 +466,8 @@ audited is locked. Rules in D121 and [12-offices.md](12-offices.md) §21. Proven
 app and rehearsed on a local copy of production's data, rollback and re-apply included; how
 it was applied is in the runbook (§4).
 
-**Registry increment 12c2, the dues (built, not yet on production):** migration
+**Registry increment 12c2, the dues (live 2026-12-17: the migration at 18:50 UTC, the code
+at 18:54 UTC):** migration
 `20261218120000_dues` (8 new tables, 2 enums, their guards; no permission added; nothing
 dropped). «الاشتراكات»: a fund's treasurer keeps dues plans, each with its rates (weekly,
 monthly or yearly, in dollars or pounds), whom it concerns and who collects (the fund itself,
@@ -478,12 +479,25 @@ members their own amounts and exempt the later siblings; siblings are linked onc
 members' files («الإخوة في الفوج»), and council members are those holding a position at the
 troop's or a unit's level. Rules in D122, D123 and [12-offices.md](12-offices.md) §22. Proven by
 `tests/dues-rules.test.ts` and `tests/integration/dues.int.ts`; checked on a local copy of the
-app and rehearsed on a local copy of production's data, rollback and re-apply included; how to
-apply it is in the runbook (§4).
+app and rehearsed on a local copy of production's data, rollback and re-apply included; how
+it was applied is in the runbook (§4).
+
+**Registry increment 12d, the stores (built, not yet on production):** migration
+`20261219120000_equipment` (6 new tables, 5 enums, their guards; 3 permissions,
+`equipment.read`, `equipment.oversee` and `equipment.manage`, given to the leaders, the deputy
+and the equipment officers; nothing dropped). «التجهيزات»: each level's equipment officer keeps
+its store, سجلّ الممتلكات: a line per thing and condition, with its serial, quantity, value and
+source; what leaves a line (lost, damaged, given), moves to another level's store or changes
+condition is a movement, and a new line where it lands. سجلّ الإعارة: loans to a member, another
+level or someone outside, each line returned once, what didn't come back lost, the overdue ones
+on the keeper's home page. The month's report is a stocktake, recorded on its day, never
+changed, printed for the keeper's and the leader's signatures. Rules in D124 and
+[12-offices.md](12-offices.md) §23. Proven by `tests/equipment-rules.test.ts` and
+`tests/integration/equipment.int.ts`; checked on a local copy of the app and rehearsed on a
+local copy of production's data, rollback and re-apply included; how to apply it is in the
+runbook (§4).
 
 **Not built yet**, in the order the user chose (2026-12-10, then 2026-12-15):
-- the troop's offices' other records, increment 12d (equipment) (design
-  in [12-offices.md](12-offices.md), answered 2026-12-15, D115);
 - the import (6), last.
 
 Also the parts of the form builder named in D68.

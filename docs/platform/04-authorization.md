@@ -42,6 +42,7 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
 | Funds (increment 12c1) | `funds.read` (the fund of exactly the level it is given at), `funds.oversee` (that one and every level's below), `funds.manage` (keeping the cash book of exactly that level), `funds.audit` (the troop treasurer's audit of the units' and groups' funds) (12 §21, 06 D121); since 12c2 the same four govern the dues and the handovers, with nothing added (12 §22, 06 D122) |
+| Equipment (increment 12d) | `equipment.read` (the store of exactly the level it is given at), `equipment.oversee` (that one and every level's below), `equipment.manage` (keeping the store of exactly that level: its lines, what leaves them, its loans and its stocktakes) (12 §23, 06 D124) |
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
 | Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level; the closing makes them final, and nobody approves them since 12b3, 06 D120) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
@@ -157,7 +158,7 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | أمين سرّ الفوج (troop secretary) | ORGANIZATION | registry officer's permissions + **health read 🔒 and emergency contacts** for the troop, former members, `members.former.manage`, `activities.manage` (since 7a), `badges.manage` (since 8b, 06 D108), `applications.read` and `applications.process` (since 9a, 06 D109): with the registry officer's `members.create`, `members.personal.write` and `placement.manage`, the one who accepts a join application into the registry (9b, 06 D110); `reports.export` (since 10a, 06 D111): downloads the statistics and reports, as the troop leader does |
 | أمين سرّ الوحدة (unit secretary), since 7a | UNIT | `activities.manage`, `attendance.record` for the unit and its groups; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the unit, emergency contacts included; since 12a2 `members.health.propose` 🔒 for the unit; no writing to member files |
 | أمين سرّ المجموعة (group secretary), since 7a | GROUP | `activities.manage`, `attendance.record` for the group; since 2026-12-11 (06 D104) members G/P read and **health read 🔒** for the group, emergency contacts included; no writing to member files |
-| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108), `applications.process` (since 9a, 06 D109: the troop leader reads the join applications); former members, `members.former.manage` |
+| عميد الفوج (troop leader) | ORGANIZATION | everything except 🔒 unless granted and except the secretariat's `records.write` (06 D45), `activities.manage` and `attendance.record` (06 D100), `badges.manage` (06 D108), `applications.process` (since 9a, 06 D109: the troop leader reads the join applications), and keeping a fund or a store (`funds.manage`, `funds.audit`, `equipment.manage`: the offices', 06 D121, D124); former members, `members.former.manage` |
 | مسؤول صحي (health officer), **retired** since 12a (06 D115): not granted any more | ORGANIZATION or UNIT | optional: members G read, health read+write 🔒, medical documents |
 | محرّر الموقع (site editor) | ORGANIZATION | `site.content` only |
 | مُطّلع (viewer) | any | `dashboard.view`, `members.read`, `reports.view` |
@@ -165,7 +166,7 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 | قائد تدريب الفوج (training leader), since 12a | ORGANIZATION | members G read, `courses.write`; then the troop leader's options |
 | مساعدو قائد الوحدة (معاون، مساعد، عريف أوّل), since 12a | UNIT | members G/P read for the unit; then the unit leader's options |
 | أمين صندوق of the troop, a unit or a group (three roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1), `meetings.read` (since 12b2); since 12c1 (06 D121) `funds.read` and `funds.manage`, and for the troop's `funds.oversee` and `funds.audit`; then their leader's options |
-| أمين تجهيزات of the troop, a unit or a group (three roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1) and `meetings.read` (since 12b2), until their registers (12d); then their leader's options |
+| أمين تجهيزات of the troop, a unit or a group (three roles), since 12a | their level | `dashboard.view`, `letters.read` (since 12b1), `meetings.read` (since 12b2); since 12d (06 D124) `equipment.read` and `equipment.manage`, and for the troop's `equipment.oversee`; then their leader's options |
 | عضو مجلس الفوج، عضو مجلس الوحدة, since 12a | ORGANIZATION, UNIT | `dashboard.view`, and since 12b2 `meetings.read` for their council; no options |
 | صاحب مهمّة (office holder), since 12a | any | `dashboard.view`: the role of every position the troop or a unit adds; then its leader's options |
 
@@ -258,6 +259,16 @@ the dues' siblings' amounts read (06 D123), are linked and taken out by whoever 
 (`members.personal.read`); a sibling the reader doesn't read (`members.read`) is only
 counted.
 
+The **stores** (increment 12d, migration `20261219120000_equipment`, 06 D124) follow the funds'
+rule of level, and are not an office's option. As shipped, `equipment.read` is held by each
+level's leader and equipment officer and by the deputy; `equipment.oversee` by the troop
+leader, the deputy and the troop's equipment officer; `equipment.manage` by the three
+equipment officers. Nobody else reads a store: not the secretaries, the treasurers or the
+council members, and a unit's leader not its groups'. Since no leader keeps a store, an
+equipment officer appointed by a leader gets the office's access once someone who holds all of
+it confirms it (the system administrator), as a treasurer does. A borrower is shown by name and
+membership code to the store's readers, never with a link to the member's file (12 §23).
+
 A document uploaded for a **file field** of the form (increment 5b, 06 D81) is also
 governed by that field's access rules, as the field's value would be: VIEW to see, open
 or review it, EDIT to upload, replace or withdraw it, on top of the permissions above
@@ -321,6 +332,8 @@ and who decides), since 12b1 `tests/letter-rules.test.ts` and
 and `tests/integration/meetings.int.ts` (who reads, writes and closes the minutes), since 12c1
 `tests/fund-rules.test.ts` and `tests/integration/funds.int.ts` (who reads, keeps and audits
 each fund, and its invoices), since 12c2 `tests/dues-rules.test.ts` and
-`tests/integration/dues.int.ts` (who keeps, collects and reads the dues, and hands over), plus
+`tests/integration/dues.int.ts` (who keeps, collects and reads the dues, and hands over), since
+12d `tests/equipment-rules.test.ts` and `tests/integration/equipment.int.ts` (who reads and
+keeps each store, its loans and its stocktakes), plus
 `tests/integration/auth.int.ts` for sign-in.
 Health-read auditing is tested with the health section (increment 4).

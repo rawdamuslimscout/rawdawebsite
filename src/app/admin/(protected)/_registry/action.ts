@@ -226,6 +226,20 @@ const FIELD_LABELS: Record<string, string> = {
   siblingsFreeFrom: "يُعفى من الأخ",
   councilSiblingsFreeFrom: "يُعفى من الأخ إن كانوا من المجالس",
   siblingId: "الأخ أو الأخت",
+  // The stores (increment 12d)
+  quantity: "الكمّية",
+  condition: "الحالة",
+  unitValue: "قيمة القطعة",
+  source: "المصدر",
+  sourceNote: "من أين أو ممّن",
+  borrowerKind: "المستعير",
+  memberId: "العضو",
+  borrowerPlace: "المستوى المستعير",
+  borrowerName: "اسم المستعير",
+  lentOn: "يوم الإعارة",
+  dueOn: "موعد الإرجاع",
+  returnedOn: "يوم الرجوع",
+  lines: "الأصناف",
 };
 
 function invalidMessage(fields: string[]): string {

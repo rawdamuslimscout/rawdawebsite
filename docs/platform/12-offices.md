@@ -5,7 +5,7 @@ increments (§14). 12a, structure and access, is live (2026-12-16, D116, §16); 
 secretaries' health edits, is live too (2026-12-16, D117, §17). 12b1, the letters, is live
 (2026-12-16, D118, §18), and 12b2, the minutes (2026-12-16, D119, §19). 12b3, the
 councils' details, is live too (2026-12-17, D120, §20). 12c1, the funds, is live
-too (2026-12-17, D121, §21). 12c2, the dues, is built (D122 and D123, §22).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
+too (2026-12-17, D121, §21). 12c2, the dues, is live too (2026-12-17, D122 and D123, §22). 12d, the stores, is built (D124, §23).** The questions are in [questions-offices-ar.md](questions-offices-ar.md). The
 user asked for this part on 2026-12-15, after postponing the import (11) to the very end.
 
 Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-troops-structure) ·
@@ -21,7 +21,8 @@ Contents: [1 The request](#1-the-request) · [2 The troop's structure](#2-the-tr
 [19 As built: 12b2](#19-as-built-12b2-the-minutes) ·
 [20 As built: 12b3](#20-as-built-12b3-the-councils-details) ·
 [21 As built: 12c1](#21-as-built-12c1-the-funds) ·
-[22 As built: 12c2](#22-as-built-12c2-the-dues)
+[22 As built: 12c2](#22-as-built-12c2-the-dues) ·
+[23 As built: 12d](#23-as-built-12d-the-stores)
 
 ---
 
@@ -310,7 +311,7 @@ New permissions, each granted at a scope like the others (04 §3):
 | `letters.read`, `letters.oversee`, `letters.manage` (12b1) | letters: reading one's own level's; reading that one's and every level's below; recording, files, decisions and cancelling in one's own level's (§18) |
 | `meetings.read`, `meetings.oversee`, `meetings.manage` (12b2) | minutes: reading one's own level's; reading that one's and every level's below; planning, writing or uploading, closing (which makes them final) and following up in one's own level (§19, §20). 12b2's `meetings.approve`, the leader's approval, was taken away in 12b3 (D120) |
 | `funds.read`, `funds.manage`, `funds.audit` (12c) | the fund: reading; entries and dues; the troop treasurer's audit |
-| `equipment.read`, `equipment.manage` (12d) | the store and its loans |
+| `equipment.read`, `equipment.oversee`, `equipment.manage` (12d) | the stores: reading one's own level's; reading that one's and every level's below; keeping one's own level's, its lines, what leaves them, its loans and its stocktakes (§23, D124) |
 
 The options a leader may turn on or off (§4):
 
@@ -328,7 +329,7 @@ Roles, one per office (names by stage on screen):
 | نائب عميد الفوج، قائد التدريب | troop | the defaults of §4, then the troop leader's options |
 | أمين سرّ الفوج | troop | as today, plus letters and minutes of the troop, reading every level's, health writing and its setting (§4) |
 | أمين صندوق الفوج | troop | `funds.manage` for the troop, `funds.read` and `funds.audit` for every level |
-| أمين تجهيزات الفوج | troop | `equipment.manage` for the troop, `equipment.read` for every level |
+| أمين تجهيزات الفوج | troop | `equipment.manage` for the troop, reading every level's store (`equipment.oversee`) |
 | قائد الوحدة | unit | as today, plus every `*.read` and `offices.manage` for the unit; reading its groups' letters and minutes (D120) |
 | معاون، مساعد، عريف أوّل | unit | the defaults of §4, then the unit leader's options |
 | أمين سرّ / صندوق / تجهيزات الوحدة | unit | the office's `*.manage` for the unit; the secretary as today (D104), plus health edits to approve when the setting is on (§4) |
@@ -361,7 +362,8 @@ health reading or writing without a holder of `roles.grant.health`.
   member's dues and exemption are visible only to the readers of the funds concerned (the
   plan's and the collector's); an exemption's note only to the plan's fund's readers and the
   collector's treasurer (D122). A member's siblings are read with their personal data, and
-  a sibling the reader doesn't read is only counted (D123).
+  a sibling the reader doesn't read is only counted (D123). A borrower is shown to the store's
+  readers by name and membership code, never with a link to the member's file (D124).
 - **Health** never appears in these registers. The health sheet stays the only health
   report (10c).
 - **Files** as member documents (§5). A letter or an invoice may hold personal data, so
@@ -384,7 +386,7 @@ amounts as `numeric(14,2)` with a currency:
 | Letters (12b1) | `Letter` (level, direction, serial, year and number, subject, the other side, the level it is sent to, the letter it was sent as, reply, decision, cancellation), `RegisterFile`, `RegisterUpload` |
 | Minutes (12b2) | `Meeting` (level, state, date, year and number, the two signatures), `MeetingAttendance`, `MeetingLetter`, `MeetingItem` (topic, decision, task, planned activity; follow-up); `RegisterFile` and `RegisterUpload` belong to a letter or to a meeting. No `Council`: the body is the level itself |
 | Treasury (12c) | `FundEntry`, `FundAudit` (12c1; no `Fund`: a fund is its level); `DuesPlan`, `DuesRate` (with the siblings' and councils' options), `DuesPlanPlace`, `DuesExemption`, `DuesPayment` (with the standing it was paid at), `FundTransfer`, and the members' `SiblingGroup` and `SiblingLink` (12c2) |
-| Equipment (12d) | `InventoryItem`, `InventoryMovement`, `Loan`, `Stocktake`, `StocktakeLine` |
+| Equipment (12d) | `EquipmentItem` (a line: its store's serial, what it came with, the line it was made from), `EquipmentMovement` (out, moved or a change of condition; the line it made; the stocktake's line that found it), `EquipmentLoan`, `EquipmentLoanItem` (with its return), `EquipmentStocktake`, `EquipmentStocktakeLine`; no `Store`: a store is its level |
 
 The level of a row reuses `PositionLevel` (TROOP, UNIT, GROUP) with the unit and group
 under composite keys, as `ScoutingActivity` does.
@@ -404,8 +406,9 @@ approved before the next, in this order (question 20):
    what a unit reads in its groups (live 2026-12-17, §20).
 3. **12c: the treasury**, in two parts: **12c1**, the funds, the cash book with invoices,
    the month's report, the year's statement, the audit (live 2026-12-17, §21); **12c2**, the
-   dues plans and handing money between funds (§22).
-4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report.
+   dues plans and handing money between funds (live 2026-12-17, §22).
+4. **12d: equipment.** Stores, movements, loans, the stocktake and the month's report (built,
+   §23).
 
 12e, an activity's budget and report, isn't built (§9).
 
@@ -466,9 +469,9 @@ studies). Two guards follow from that:
   they don't read by way of an office holder's account.
 
 Fixed, with no options: the leader and the secretary of each level, and the council
-members. Council members read their council's minutes since 12b2 (§19); treasurers and
-equipment officers wait for their registers (12c, 12d), beyond letters, minutes and what
-their leader turns on.
+members. Council members read their council's minutes since 12b2 (§19); treasurers keep
+their fund since 12c1 (§21) and equipment officers their store since 12d (§23), beyond
+letters, minutes and what their leader turns on.
 
 **Health data** is written by the troop secretary, who can therefore also add medical
 documents (04 §6). The units' secretaries' edits came with 12a2 (§17).
@@ -805,3 +808,72 @@ again), `fund.transfer.send`, `.receive`, `.cancel` (the two funds, the currency
 the day, the entries), `member.siblings.link` (the sibling, the group, how many a merge
 moved), `.unlink` (the sibling, the group); never a name, a note or a reason. `dues.rate.add`
 and `dues.plan.create` carry the rate's options when it has them.
+
+## 23. As built: 12d, the stores
+
+Migration `20261219120000_equipment`; code in `src/modules/registry/equipment-rules.ts`
+(conditions, sources, reasons, quantities, a loan's state), `equipment.ts` (who may, and every
+change), `equipment-screens.ts`; the pages «التجهيزات» (`/admin/equipment`). The rules chosen
+while building are in D124.
+
+**The pages**
+
+| Page | Who | What |
+|---|---|---|
+| «التجهيزات» | whoever reads a store | the stores they read, by level, each with its lines and pieces, what is lent and its last stocktake; with one store, it opens at once |
+| a store | its readers | what it holds (lines, pieces, lent, the value recorded, the last stocktake), then its lines with their condition and what each holds; «كلّ الأسطر» adds those emptied or cancelled. For the keeper «صنف جديد», «إعارة» and «الجرد»; the overdue loans flagged |
+| «صنف جديد» | the keeper | the name and kind, the quantity and condition, the day it came in, the source and from whom or where, the value of one and its currency, notes; for the store's first line, its serial |
+| a line | its readers | its details and the line it came from; what it holds now, in the store and lent; what left it, its loans and the stocktakes that counted it. For the keeper «تعديل البيانات», «إلغاء الصنف», «خروج أو نقل أو تغيّر حالة» and «إلغاء الحركة» |
+| «الإعارات» | its readers | the loans out, the overdue ones marked; every loan with «كلّ الإعارات» |
+| «إعارة» | the keeper | the borrower (a member of the level, searched by name or code; another level; someone outside), the days lent and due, how many from each line in the store, notes |
+| a loan | its readers | the borrower by name and membership code, the days, each line lent and what came back. For the keeper «تسجيل الرجوع» (each line once: how many, their condition, a note), «تمديد أو ملاحظة» and «إلغاء الإعارة» |
+| «الجرد» | the keeper | today's stocktake: each line held, what should be in the store and what is lent; how many were found and their condition, a note |
+| «تقارير الجرد», a report | its readers | تقرير الجرد, with the troop's heading: the totals (lines, expected, found, missing, lent, conditions changed, the value recorded), the lines, then since the previous stocktake what came in, what left, moved or changed, the loans made, what came back, what is out on loan, and two signature lines; printed |
+
+The home page shows «التجهيزات» to whoever reads a store, and to a keeper «إعارات متأخرة»
+with the count of their overdue loans.
+
+**Who does what**
+
+| Office | Reads | Keeps |
+|---|---|---|
+| عميد الفوج، نائب العميد | every store | none |
+| أمين تجهيزات الفوج | every store | the troop's |
+| قائد الوحدة | the unit's | none |
+| أمين تجهيزات الوحدة | the unit's | the unit's |
+| قائد المجموعة، أمين تجهيزاتها | the group's | its equipment officer: the group's |
+
+Nobody else reads a store. An equipment officer's appointment by a leader now waits for the
+system administrator's confirmation (§16), as a treasurer's does: no leader keeps a store.
+
+**Held by the database, whatever the code does:**
+- each store's lines and loans numbered one after the other under a lock per store; only a
+  store's first line names its own number, and corrects it while it is the only one;
+- what a line holds is computed (what it came with, less what left it, what a loan didn't bring
+  back and what a stocktake didn't find); nothing leaves it or is lent from it beyond what is in
+  the store;
+- a line's day, quantity and condition never change; a line made by a move or a change of
+  condition has the original's name, kind, value and source, the movement's quantity and day,
+  and stands or is cancelled with its movement;
+- nothing is deleted; a line, a movement or a loan is cancelled with a reason, once, while
+  nothing depends on it and no stocktake saw it; a cancelled one changes in nothing;
+- a value above nothing, the pounds whole; «أخرى» says what; no day ahead of Beirut's today or
+  before the store's last stocktake, nor before the line's own day;
+- a borrower is a member, another level (not the store's own) or a name; the day due not
+  before the day lent; a loan's lines are of its store and lent in their condition; each comes
+  back once, not before it was lent, with between none and all of it, and a condition if any;
+- a stocktake is on its day, one a day per store, never changed; its lines are written with it
+  and only then, each against what the database counts that moment; it counts every line the
+  store holds; what it found in another condition is a line of its own, from a movement that
+  can't be cancelled;
+- nothing new in an archived group's store.
+
+**What the log says**: `equipment.item.create` (the store, the serial, the quantity, the
+condition, the day, the source's key), `.update` (the names of the fields changed; a serial
+from and to), `.cancel`, `equipment.movement.create` (the line and its serial, the kind, the
+quantity, the day, the reason's key or the new condition, the store moved to, the line made),
+`.cancel`, `equipment.loan.create` (the store, the serial, the borrower's kind and a member's
+id, the days, the count of lines and of pieces), `.update`, `.cancel`, `.return` (the day, the
+count of lines, how many were lost, how many came back in another condition),
+`equipment.stocktake` (the store, the day, the count of lines, how many were missing, the
+conditions changed); never a name, a note or a reason.

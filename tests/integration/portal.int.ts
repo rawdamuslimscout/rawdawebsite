@@ -297,6 +297,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     letters: true,
     meetings: true,
     funds: true,
+    equipment: true,
     // Health edits are the troop secretary's and the units' secretaries' (12a2): the system administrator holds no health permission.
     healthEdits: false,
     reports: true,
@@ -317,6 +318,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     letters: true, // their group's (12b1)
     meetings: true, // and its meetings' minutes (12b2)
     funds: true, // and its fund (12c1)
+    equipment: true, // and its store (12d)
     // Join applications are read for the whole troop only (9a).
     applications: false,
     healthEdits: false,

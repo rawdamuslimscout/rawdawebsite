@@ -61,6 +61,11 @@ export const PERMISSIONS = [
   "funds.oversee", // the funds of every level below too: the troop's leader and treasurer
   "funds.manage", // the treasurer: the cash book's entries, their invoices, cancelling
   "funds.audit", // the troop's treasurer: auditing the units' and the groups' funds, which locks what was audited
+  // The quartermasters' stores (increment 12d, D124), as the funds: read and manage apply to the store of the grant's
+  // own level only (registry/equipment.ts).
+  "equipment.read",
+  "equipment.oversee", // the stores of every level below too: the troop's leader and quartermaster
+  "equipment.manage", // the quartermaster: the store's items, their movements, loans and stocktakes
   // Members' badges (increment 8b): choosing, requirements passed, earning, presenting, removing
   "badges.manage",
   // Configuration

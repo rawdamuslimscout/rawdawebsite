@@ -534,8 +534,21 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
   // processing join applications (9a, D109: the troop leader keeps reading them), keeping the letters (12b1, D118: the
   // troop leader reads every register) and writing the minutes (12b2, D119; nobody approves them, D120); and the training leader's: courses.write (D115);
-  // and the treasurers': keeping a fund's book and the audit (12c1, D121: the troop leader reads every fund).
-  const secretariat = new Set(["records.write", "courses.write", "activities.manage", "attendance.record", "badges.manage", "applications.process", "letters.manage", "meetings.manage", "funds.manage", "funds.audit"]);
+  // and the treasurers': keeping a fund's book and the audit (12c1, D121: the troop leader reads every fund); and the
+  // quartermasters': keeping a store (12d, D124: the troop leader reads every store).
+  const secretariat = new Set([
+    "records.write",
+    "courses.write",
+    "activities.manage",
+    "attendance.record",
+    "badges.manage",
+    "applications.process",
+    "letters.manage",
+    "meetings.manage",
+    "funds.manage",
+    "funds.audit",
+    "equipment.manage",
+  ]);
   assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by those of a unit or group.
   assert.deepEqual(
@@ -578,11 +591,26 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
   assert.deepEqual(holding("funds.audit"), ["troop_treasurer"]);
   assert.deepEqual(holding("funds.oversee"), ["deputy_troop_leader", "troop_leader", "troop_treasurer"]);
   assert.deepEqual(holding("funds.read"), ["deputy_troop_leader", "group_leader", "group_treasurer", "troop_leader", "troop_treasurer", "unit_leader", "unit_treasurer"]);
+  // The stores (12d, D115 question 18, D124), as the funds: each level's quartermaster keeps its store; its leader and
+  // quartermaster read it; the troop leader, the deputy and the troop's quartermaster read every level's. No other office.
+  assert.deepEqual(holding("equipment.manage"), ["group_quartermaster", "troop_quartermaster", "unit_quartermaster"]);
+  assert.deepEqual(holding("equipment.oversee"), ["deputy_troop_leader", "troop_leader", "troop_quartermaster"]);
+  assert.deepEqual(holding("equipment.read"), [
+    "deputy_troop_leader",
+    "group_leader",
+    "group_quartermaster",
+    "troop_leader",
+    "troop_quartermaster",
+    "unit_leader",
+    "unit_quartermaster",
+  ]);
   // The new offices start with what 12-offices.md §10 says, and nothing more.
   const starts: Record<string, string[]> = {
     deputy_troop_leader: [
       "applications.read",
       "dashboard.view",
+      "equipment.oversee",
+      "equipment.read",
       "funds.oversee",
       "funds.read",
       "letters.oversee",
@@ -599,7 +627,10 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     unit_assistant: ["dashboard.view", "meetings.read", "members.personal.read", "members.read"],
     office_holder: ["dashboard.view"],
     ...Object.fromEntries(["troop_council_member", "unit_council_member"].map((key) => [key, ["dashboard.view", "meetings.read"]])),
-    ...Object.fromEntries(["troop_quartermaster", "unit_quartermaster", "group_quartermaster"].map((key) => [key, ["dashboard.view", "letters.read", "meetings.read"]])),
+    ...Object.fromEntries(
+      ["unit_quartermaster", "group_quartermaster"].map((key) => [key, ["dashboard.view", "equipment.manage", "equipment.read", "letters.read", "meetings.read"]]),
+    ),
+    troop_quartermaster: ["dashboard.view", "equipment.manage", "equipment.oversee", "equipment.read", "letters.read", "meetings.read"],
     ...Object.fromEntries(
       ["unit_treasurer", "group_treasurer"].map((key) => [key, ["dashboard.view", "funds.manage", "funds.read", "letters.read", "meetings.read"]]),
     ),
