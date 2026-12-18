@@ -25,7 +25,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
 | [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, live 2026-12-18 (D124) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
-| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); 13a live 2026-12-18; 13b live 2026-12-18; 13c–13d to build |
+| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); 13a live 2026-12-18; 13b live 2026-12-18; 13c built 2026-12-18, to apply; 13d to build |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -535,9 +535,25 @@ fields: 4c's key check refused the keys the builder makes. Rules in D125 and
 on a local copy of production's data, rollback and re-apply included; how it was applied is
 in the runbook (§4).
 
+**Registry increment 13c, sections and fields per member category (built 2026-12-18, to
+apply with the user's approval):** migration `20261222120000_form_categories` (one enum, one
+empty table, five functions, one function replaced; no data). Under «استمارة الملف», a section
+of the troop's own, the employment, leadership and general sections, and a custom field may be
+limited to member categories, «من يُطلب منه»: the stage of the member's current unit, and the
+leaders (a leadership position of the troop or of a unit held today, the senior patrol leader
+excepted). Several combine with "or"; none asks everyone. Outside them a section or field isn't
+asked of the member: not in their forms, its required fields not counted, nothing to review;
+what they stored stays, shown read only, and their lists of jobs, leadership records and
+languages keep their entries, read only. A member who changes unit or position has the form of
+their new category; nothing is written or removed. The database reads the categories the same
+way before a file becomes verified. Rules in D125 and [13-form-builder-2.md](13-form-builder-2.md)
+§3. Proven by `tests/form-builder.test.ts` and `tests/integration/form-categories.int.ts`;
+checked on a local copy of the app and rehearsed on a local copy of production's data, rollback
+and re-apply included; how to apply it is in the runbook (§4).
+
 **Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, then 2026-12-18):
-- the form builder's second part, 13c–13d ([13-form-builder-2.md](13-form-builder-2.md), D125):
-  sections and fields per member category, the type conversion wizard and "what changed";
+- the form builder's second part, 13d ([13-form-builder-2.md](13-form-builder-2.md), D125):
+  the type conversion wizard and "what changed";
 - the import (6), last.
 
 ## Decision log

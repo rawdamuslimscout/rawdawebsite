@@ -3012,6 +3012,90 @@ Checked before merging, 2026-12-18:
   page, `www…/admin/me` goes to `mis…`, the home page answers.
 No draft was started: which field has a default is the troop's to choose.
 
+### Applying increment 13c: sections and fields per member category
+
+One migration, `20261222120000_form_categories` (06 D125, 13 §3). No row: it adds
+- the enum `FormCategoryKind` (STAGE, LEADERS) and the table `FormCategory`, empty: the
+  categories a section or a field is asked of, in one configuration version; its checks (one
+  section or one field, a stage exactly for a stage's, once each), its foreign keys (the
+  version's cascade, the others restrict), row level security;
+- `rf_form_category_guard()` (only the troop's own sections, employment, leadership and general,
+  and custom fields, of that version) and `rf_config_row_guard` on the table (frozen once
+  published);
+- `rf_section_limitable(key)`, `rf_member_stage(member)`, `rf_member_is_leader(member)` (a
+  leadership position of the troop or of a unit held today, Beirut's day, the senior patrol
+  leader's excepted) and `rf_form_category_holds(…)`;
+
+and replaces one function:
+- `rf_member_verified_guard()`: a file becomes VERIFIED when every section asked of its member
+  is (in their categories, and asking them at least one field in theirs).
+
+Nothing that exists changes. No version limits anything, so every section and field is asked of
+every member as before, and the replaced guard counts the same sections as 13a's. Apply the
+migration first, then merge: the running release (13b) never writes the new table (its drafts
+copy the tables it knows; the new one stays empty); the 13c code reads it. No setting, variable
+or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-form-categories-apply`,
+   with `rollback-form-categories.sql`, `checks-13c.cjs` and `compare-13c.cjs`.
+2. Read-only precheck (`checks-13c.cjs precheck`, counts and keys only). Expect: 46 applied,
+   the last one `20261221120000_field_defaults`, none unfinished; one version, PUBLISHED; the
+   files by status; the members by their current unit's stage, none in two units; the leaders
+   today and the senior patrol leader's position there; the table and its functions not
+   there; the verified guard 13a's; every `rf_*` function naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-13c.cjs verify`): no drift; 47 applied; the table there with no row, RLS on,
+   its two triggers; its five functions; the verified guard counting the sections asked of
+   the member; `rf_member_stage` and `rf_member_is_leader` agreeing with the plain counts of the
+   precheck; the official sections that may be limited: employment, general, leadership.
+   `compare-13c.cjs`: every table identical to the snapshot but `_prisma_migrations` (+1);
+   133 tables, all with RLS; 166 `rf_*` triggers.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/profile-config`, its preview and `mis…/admin/me` go to
+   the sign-in page. No draft is started: which section or field is limited is the troop's to
+   choose.
+
+Rollback (rehearsed), in one transaction: `rollback-form-categories.sql`, kept with the
+snapshot. While no configuration (draft or published) limits a section or a field, it gives
+back the verified guard as 13a left it, drops the functions, the table and the enum, and
+removes the migration's entry. Otherwise it refuses and changes nothing: fix forward instead.
+Members' data are never touched: categories only decide what a form asks. Then promote the
+previous deployment (13b) on Vercel at once: the 13c code reads the table.
+
+**Rehearsal, 2026-12-18.** On local copies: production's 46 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-18-before-form-categories`,
+3307 rows in 131 tables):
+- the precheck and the verify scripts passed; no drift; 31 lines of the schema differ (the
+  enum, the table with its checks, index, keys, triggers and RLS, the five functions, the guard
+  before and after, the migration's entry); no table's rows changed;
+- the rollback, on a second copy, gave back the schema and the migrations identical, and every
+  row; re-applied without error;
+- through the new code, with production's two members (one in a unit of the advanced stage,
+  one without a unit; no leader today): the code and the database read every member's
+  categories the same; no draft at first; a draft with a section of the troop's own limited to
+  the rovers and the leadership section to leaders; the personal section refused; no problem;
+  published with its categories; the values, explicit answers, members, wood badges, positions
+  outside the troop and languages unchanged (0, 0, 2, 0, 0, 0), and the files' statuses (one
+  draft, one pending); every member's sections to review following their categories; the
+  section not on the page of a member outside the rovers; nothing written in any file;
+- on that used copy, the rollback refused («A configuration limits a section or a field to
+  categories»).
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-18:
+- 272 unit tests (2 new) and 343 integration tests (4 new). Typecheck, lint, the production
+  build.
+- The built app ran locally on made-up data, in a browser, as two people (18 checks): the
+  section «النادي» limited to the cubs, its «عدد الإخوة» and the leadership section to leaders.
+  The builder: the badges «يُطلب من: …», «من يُطلب منه» on «النادي», employment, general and
+  leadership only (not on personal or health), the editor with the cubs ticked among the four
+  stages, a stage added and saved; the preview naming the categories. A cub who doesn't lead:
+  «عدد الإخوة» shown read only, marked «(لم يعد يُطلب)», and not in the form. A scout holding an
+  office: «النادي» explained as not asked of him, his values shown, no form; no leadership part
+  on his scouting page, nor on the cubs' «كا»'s; the scouts' unit leader has it, with its
+  forms; neither «النادي» nor leadership on the scout's verification page, leadership on the
+  leader's; his حسابي without «النادي». The pages at a computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

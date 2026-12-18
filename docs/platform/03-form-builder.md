@@ -5,7 +5,8 @@
 as below, except: core fields change only their required rule, accepted explicit answers
 and help (§1's relabel / reorder / hide: **increment 13a**, D125, [13](13-form-builder-2.md)
 §1, which renames and reorders them and hides 14 of them; default values and live
-conditions: **increment 13b**, 13 §2); a field's section is fixed at
+conditions: **increment 13b**, 13 §2; sections and fields per member category: **increment
+13c**, 13 §3); a field's section is fixed at
 creation; the conversion wizard (§6) and exports wait for exports; English labels are
 stored, not yet shown. **File fields: increment 5b** (migrations
 `20261209210000_field_type_file` and `20261209210100_file_fields`, decisions D78–D83),
