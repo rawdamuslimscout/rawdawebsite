@@ -25,7 +25,7 @@ reports). One troop, one deployment, same codebase, same design.
 | [questions-import-ar.md](questions-import-ar.md) | The troop's rules for the import (Arabic, 14 questions, 5 essential) | to send |
 | [12-offices.md](12-offices.md) | The troop's offices (الأمانات) at troop, unit and group level: the structure, access following the appointment, the secretariat's letters and minutes, the treasury, equipment, an activity's budget and report (not built) | **answered** 2026-12-15 (D115); 12a, structure and access, live 2026-12-16 (D116); 12a2, the units' secretaries' health edits, live 2026-12-16 (D117); 12b1, the letters, live 2026-12-16 (D118); 12b2, the minutes, live 2026-12-16 (D119); 12b3, the councils' details, live 2026-12-17 (D120); 12c1, the funds, live 2026-12-17 (D121); 12c2, the dues, live 2026-12-17 (D122, D123); 12d, the stores, live 2026-12-18 (D124) |
 | [questions-offices-ar.md](questions-offices-ar.md) | The troop's rules for the offices (Arabic, 20 questions, 6 essential) | **answered** 2026-12-15 (D115) |
-| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); 13a live 2026-12-18; 13b live 2026-12-18; 13c live 2026-12-19; 13d built 2026-12-19, to apply |
+| [13-form-builder-2.md](13-form-builder-2.md) | The form builder, second part: the official fields and sections renamed, reordered and hidden; default values; the troop's own fields on حسابي; sections and fields per member category; live conditions; the type conversion wizard | **chosen** 2026-12-18 (D125); 13a live 2026-12-18; 13b live 2026-12-18; 13c live 2026-12-19; 13d live 2026-12-19: complete |
 | [badges/](badges/) | The badge catalogue from the four guides: 271 badges, 1,778 requirements, pictures, one review page per guide (Arabic), the guides' discrepancies | for the troop to review |
 | [proposed-schema.prisma](proposed-schema.prisma) | Proposed registry schema (62 tables); increment 1 now lives in `prisma/schema.prisma` | validated |
 | [proposed-integrity.sql](proposed-integrity.sql) | Partial unique indexes, CHECKs, history triggers | validated |
@@ -551,8 +551,8 @@ way before a file becomes verified. Rules in D125 and [13-form-builder-2.md](13-
 checked on a local copy of the app and rehearsed on a local copy of production's data, rollback
 and re-apply included; how it was applied is in the runbook (§4).
 
-**Registry increment 13d, changing a field's type, and what changed (built 2026-12-19, not
-yet on production):** migration `20261223120000_field_conversion` (one nullable column and its
+**Registry increment 13d, changing a field's type, and what changed (live 2026-12-19: the
+migration at 19:55 UTC, the code at 20:00 UTC):** migration `20261223120000_field_conversion` (one nullable column and its
 index and key, one function replaced; no data). Under «استمارة الملف», a field of the troop's
 own changes type only through a new field that replaces it:
 - **in a draft, «تغيير النوع».** The new field takes the old one's place and rules. Before
@@ -568,7 +568,7 @@ version of the form shows what changed since the one before, and the publish pag
 draft's changes. Rules in D125 and [13-form-builder-2.md](13-form-builder-2.md) §4.1. Proven
 by `tests/field-conversion.test.ts` and `tests/integration/form-conversion.int.ts`; checked on
 a local copy of the app and rehearsed on a local copy of production's data, rollback and
-re-apply included; how to apply it is in the runbook (§4).
+re-apply included; how it was applied is in the runbook (§4).
 
 **Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, then 2026-12-18):
 - the import (6), last.

@@ -3204,6 +3204,27 @@ Checked before merging, 2026-12-19:
   - someone without the form's rights refused on the three new pages, with nothing shown;
   - the pages at a computer's and a phone's width.
 
+**Done on production, 2026-12-19**, with the user's approval ("yes go ahead", to backing up
+production, applying the migration 20261223120000_field_conversion, then merging and pushing),
+the migration first:
+- backup `../rawda-backups/2026-12-19-before-field-conversion-apply` (read-only, 133 tables, 3364
+  rows with the migrations' own; since the rehearsal's snapshot only audit entries and rate
+  limits had changed; with the rollback, the checks and the compare);
+- precheck all as expected (47 applied; one version, published; 39 official fields, none of the
+  troop's own; no custom value nor explicit answer);
+- applied at 19:55 UTC; verify all OK (48 applied; the column there, nullable, with its index
+  and foreign key; the field guard fixing the link and holding its rules; no field replacing
+  another); no drift;
+- compared with the backup: only the migration's own entry, every other table identical; 133
+  tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`7674264`, which also carried 13c's record), pushed at 19:57 UTC,
+  deployed by Vercel at 20:00 UTC;
+- signed out, `mis…/admin/profile-config`, the three new pages (a type change, a transfer, a
+  version's changes) and `mis…/admin/me` go to the sign-in page; `www…/admin/me` goes to
+  `mis…`; the home page answers.
+
+No draft was started: production has no field of the troop's own to convert.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
