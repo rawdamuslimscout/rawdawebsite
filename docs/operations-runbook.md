@@ -3096,6 +3096,23 @@ Checked before merging, 2026-12-18:
   forms; neither «النادي» nor leadership on the scout's verification page, leadership on the
   leader's; his حسابي without «النادي». The pages at a computer's and a phone's width.
 
+**Done on production, 2026-12-19**, with the user's approval ("yes go ahead", to applying
+the migration 20261222120000_form_categories, then merging and pushing), the migration first:
+- backup `../rawda-backups/2026-12-19-before-form-categories-apply` (read-only, 132 tables, 3353
+  rows with the migrations' own: the rehearsal snapshot's, so nothing had changed since; with
+  the rollback, the checks and the compare); precheck all as expected (46 applied; one draft
+  file and one pending; one member in a unit of the advanced stage, one without a unit; no
+  leader today); applied at 10:13 UTC; verify all OK (47 applied, the table there with no row,
+  RLS on, its two triggers and five functions, the verified guard counting the sections asked
+  of the member, the database's reading of the categories matching the plain counts), no
+  drift; compared with the backup: only the migration's own entry, every other table
+  identical; 133 tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`9957f79`, which also carried 13b's record), pushed at 10:15 UTC,
+  deployed by Vercel at 10:18 UTC;
+- signed out, `mis…/admin/profile-config`, its preview and `mis…/admin/me` go to the sign-in
+  page, `www…/admin/me` goes to `mis…`, the home page answers.
+No draft was started: which section or field is limited is the troop's to choose.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
