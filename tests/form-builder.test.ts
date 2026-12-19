@@ -34,6 +34,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     floor: "GENERAL",
     lockedRequired: false,
     documentCategory: null,
+    convertedFromKey: null,
     labelAr: key,
     labelEn: null,
     helpAr: "",

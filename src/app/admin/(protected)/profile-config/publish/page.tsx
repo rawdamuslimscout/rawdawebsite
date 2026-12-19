@@ -5,13 +5,15 @@ import { ActionForm } from "../../_registry/forms";
 import { TextField } from "../../_registry/profile-fields";
 import { Badge, Empty, Facts, PageHeader, Section } from "../../_registry/ui";
 import { publishDraftAction } from "../actions";
+import { ChangesList } from "../changes";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Review before publishing (03 §4): the draft's problems (publishing is
  * refused while there are any) and its impact on the members, computed on the
- * real data without changing anything. Publishing needs profile-config.publish.
+ * real data without changing anything, and (13d) what it changes in the form.
+ * Publishing needs profile-config.publish.
  */
 export default async function ProfileConfigPublishPage() {
   const actor = await requireActor();
@@ -36,6 +38,10 @@ export default async function ProfileConfigPublishPage() {
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title="ما الذي يتغيّر" description={`في الاستمارة، مقارنة بالنسخة المنشورة رقم ${review.published.number}.`}>
+        <ChangesList sections={review.changes} empty="لا تغيير في الاستمارة بعد." />
       </Section>
 
       <Section title="الأثر على الأعضاء" description={`محسوب على بيانات ${impact.members} عضوًا الآن، دون أيّ تعديل.`}>

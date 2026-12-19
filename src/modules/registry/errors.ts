@@ -166,6 +166,14 @@ const MESSAGES = {
   SENSITIVE_CONFIG_NEEDS_ROLES_MANAGE: "تغيير الوصول إلى الحقول المقيّدة أو الصحية أو حساسيّتها يقوم به من يدير الأدوار (مدير النظام).",
   OPTION_KEY_TAKEN: "يوجد خيار بهذا المعرّف في هذا الحقل.",
   CONDITION_INVALID: "شرط الإظهار غير صالح.",
+  // Changing a field's type (increment 13d)
+  FIELD_CONVERSION_NOT_ALLOWED:
+    "يُغيَّر نوع الحقول المضافة فقط، إلى نوع آخر غير الملف، وخارج قسم الوضع الصحي: لا يُغيَّر نوع الحقول الأساسية ولا حقول الملفات ولا الحقول الصحية.",
+  FIELD_ALREADY_CONVERTED: "لهذا الحقل في المسودّة حقل جديد يحلّ محلّه: عدّل ذلك الحقل، أو ألغِ المسودّة للعدول عن التغيير.",
+  CONVERSION_TOO_MANY_OPTIONS: "القيم المحفوظة في هذا الحقل مختلفة وكثيرة (أكثر من 100)، فلا تصلح خيارات: أنشئ الحقل الجديد بلا خيارات وأضفها بنفسك.",
+  CONVERSION_NOT_READY: "تُنقل القيم بعد نشر الاستمارة التي يُطلب فيها الحقل الجديد ولا يُطلب القديم.",
+  CONVERSION_LESS_PROTECTED:
+    "الحقل الجديد أقلّ حماية من القديم (حساسيته، أو الأدوار التي تطّلع عليه أو تعدّله): اجعل حمايته مثل القديم على الأقل في مسودّة وانشرها، ثم انقل القيم.",
 
   // Documents (increment 5a)
   DOCUMENT_NOT_FOUND: "الوثيقة غير موجودة.",
@@ -516,6 +524,7 @@ const DB_CODES: Record<string, RegistryErrorCode> = {
   RF_FIELD_DEFAULT_NOT_ALLOWED: "FIELD_DEFAULT_NOT_ALLOWED",
   RF_FIELD_DEFAULT_INVALID: "FIELD_DEFAULT_INVALID",
   RF_CATEGORY_NOT_ALLOWED: "CATEGORY_NOT_ALLOWED",
+  RF_FIELD_CONVERSION_NOT_ALLOWED: "FIELD_CONVERSION_NOT_ALLOWED",
   RF_FIELD_LIMIT_NOT_ALLOWED: "INVALID_INPUT",
   RF_CUSTOM_VALUE_TYPE: "FIELD_VALUE_INVALID",
   RF_DOCUMENT_KEPT: "HISTORY_IMMUTABLE",
