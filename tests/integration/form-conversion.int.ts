@@ -241,7 +241,7 @@ test("13d: the preview shows what each value becomes, only to readers; the new f
   assert.deepEqual(review.problems, []);
   const lines = review.changes.flatMap((s) => s.changes);
   assert.ok(lines.some((l) => l.includes("بدل «عدد المخيّمات» (نص قصير)")));
-  assert.ok(lines.includes("«عدد المخيّمات»: عُطّل (تبقى قيمه المحفوظة)."));
+  assert.ok(lines.includes("«عدد المخيّمات»: عُطّل، وحلّ محلّه حقل جديد من نوع «عدد صحيح» (تبقى قيمه المحفوظة)."));
 });
 
 test("13d: values move only once published, per member the reader may read and write, never over a value, and again safely", async () => {

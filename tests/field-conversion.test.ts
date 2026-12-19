@@ -202,7 +202,7 @@ test("13d: what changed: nothing, then one sentence per change, by section in th
   );
   const general = changes[0].changes;
   assert.ok(general.includes("«مقاس القميص»: تغيّر اسمه (كان «المقاس»)."));
-  assert.ok(general.includes("«مقاس القميص»: عُطّل (تبقى قيمه المحفوظة)."));
+  assert.ok(general.includes("«مقاس القميص»: عُطّل، وحلّ محلّه حقل جديد من نوع «اختيار واحد» (تبقى قيمه المحفوظة)."));
   assert.ok(general.includes("«مقاس القميص»: صار مطلوبًا."));
   assert.ok(general.some((c) => c.startsWith("«مقاس القميص»: صار يقتصر على أدوار: يطّلع عليه أمين السرّ")));
   assert.ok(general.includes("«النادي»: عُطّل الخيار «أ» (تبقى الإجابات المحفوظة به)."));

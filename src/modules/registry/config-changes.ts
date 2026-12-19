@@ -93,7 +93,11 @@ function fieldChanges(before: ConfigField | undefined, after: ConfigField, from:
   if (before.order !== after.order) say("تغيّر موضعه.");
   if (before.isEnabled !== after.isEnabled) {
     if (after.source === "CORE") say(after.isEnabled ? "عاد يُطلب." : "لم يعد يُطلب (أُخفي، وتبقى قيمه المحفوظة).");
-    else say(after.isEnabled ? "فُعّل." : "عُطّل (تبقى قيمه المحفوظة).");
+    else {
+      // Disabled because a new field of another type replaces it (13d): said here too.
+      const by = after.isEnabled ? undefined : to.fields.find((f) => f.convertedFromKey === after.key && !from.fields.some((x) => x.key === f.key));
+      say(after.isEnabled ? "فُعّل." : by ? `عُطّل، وحلّ محلّه حقل جديد من نوع «${FIELD_TYPE_LABELS[by.dataType]}» (تبقى قيمه المحفوظة).` : "عُطّل (تبقى قيمه المحفوظة).");
+    }
   }
   if (before.isRequired !== after.isRequired) say(after.isRequired ? "صار مطلوبًا." : "لم يعد مطلوبًا.");
   if (before.allowUnknown !== after.allowUnknown) say(after.allowUnknown ? "صار يقبل «غير معروف»." : "لم يعد يقبل «غير معروف».");
