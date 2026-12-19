@@ -111,6 +111,14 @@ publishing a new configuration never rewrites or copies member data.
 | Delete option / field with values | Not possible (FK `Restrict`). |
 | **Change data type** | **Never in place.** A conversion wizard creates a *new* field with the new type, converts values one by one with a preview (e.g. text → date: "12/3/2015" converts, "صيف 2015" doesn't), writes converted values to the new field, leaves every original value in the archived old field, and lists unconvertible values for manual handling. Nothing is silently reinterpreted. |
 
+The type conversion was built as increment 13d (2026-12-19; [13](13-form-builder-2.md) §4.1).
+It works in two steps:
+1. In a draft, the new field takes the old one's place and the old one is disabled.
+2. Once published, a person moves the values, after a preview. A value already in the new
+   field is never replaced, and moves happen only for members whose old value that person
+   may read.
+
+Files and health fields don't change type.
 ## 7. Field permissions
 
 Effective access to a field = **sensitivity permission AND (no access rules OR the user

@@ -20,6 +20,7 @@ import {
   SENSITIVITY_RANK,
   type ProfileConfig,
 } from "./config";
+import { configChanges } from "./config-changes";
 import { conditionProblems, validateConfig, type ConfigProblem } from "./config-rules";
 import { loadAnswers } from "./custom-fields";
 import { CATEGORY_FLOOR, FILE_FIELD_CATEGORIES, IDENTITY_FIELD_KEY } from "./document-rules";
@@ -45,11 +46,11 @@ import { loadSectionViews, refreshRecordStatus } from "./sections";
 
 const CUSTOM_TYPES = ["TEXT", "LONG_TEXT", "INTEGER", "DECIMAL", "DATE", "DATETIME", "PHONE", "EMAIL", "URL", "ANSWER", "SINGLE_SELECT", "MULTI_SELECT", "FILE"] as const;
 const SENSITIVITIES = ["GENERAL", "PERSONAL", "RESTRICTED", "HEALTH"] as const;
-const keyName = z.string().trim().regex(/^[a-z][a-z0-9_]{1,40}$/);
-const label = z.string().trim().min(1).max(150);
+export const keyName = z.string().trim().regex(/^[a-z][a-z0-9_]{1,40}$/);
+export const label = z.string().trim().min(1).max(150);
 const optionalLabel = z.string().trim().max(150).nullable().optional();
 
-async function configActor(tx: Tx, actor: Actor, permission: Permission): Promise<Grants> {
+export async function configActor(tx: Tx, actor: Actor, permission: Permission): Promise<Grants> {
   const grants = await actorGrants(tx, actor);
   if (!holdsAt(grants, permission, ORGANIZATION)) fail("FORBIDDEN");
   return grants;
@@ -62,17 +63,17 @@ async function draftId(tx: Tx): Promise<string> {
 }
 
 /** Editing the draft: the permission, and the draft's id. */
-async function editing(tx: Tx, actor: Actor) {
+export async function editing(tx: Tx, actor: Actor) {
   const grants = await configActor(tx, actor, "profile-config.edit");
   return { grants, draft: await draftId(tx) };
 }
 
 const sensitive = (s: Sensitivity) => s === "RESTRICTED" || s === "HEALTH";
-function requireSensitiveRight(grants: Grants, ...levels: Sensitivity[]) {
+export function requireSensitiveRight(grants: Grants, ...levels: Sensitivity[]) {
   if (levels.some(sensitive) && !holdsAt(grants, "roles.manage", ORGANIZATION)) fail("SENSITIVE_CONFIG_NEEDS_ROLES_MANAGE");
 }
 
-const auditConfig = (tx: Tx, actor: Actor, action: string, id: string, meta: Record<string, string | number | boolean | null | undefined> = {}) =>
+export const auditConfig = (tx: Tx, actor: Actor, action: string, id: string, meta: Record<string, string | number | boolean | null | undefined> = {}) =>
   auditTx(tx, actor, action, { resource: "profile_config", id }, meta);
 
 /**
@@ -670,7 +671,7 @@ async function coreFieldProblems(db: Tx, versionId: string): Promise<ConfigProbl
   }));
 }
 
-/** The draft's problems and its impact, for the publish page. */
+/** The draft's problems, what it changes (13d) and its impact, for the publish page. */
 export async function getDraftReview(actor: Actor) {
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
@@ -679,10 +680,12 @@ export async function getDraftReview(actor: Actor) {
     if (!draft) fail("NO_DRAFT");
     const published = await loadConfig(db, "published");
     const problems: ConfigProblem[] = [...(await coreFieldProblems(db, draft.versionId)), ...validateConfig(draft)];
+    const [roles, stages] = await Promise.all([db.role.findMany({ select: { id: true, nameAr: true } }), formStages(db)]);
     return {
       draft: { number: draft.number },
       published: { number: published.number },
       problems,
+      changes: configChanges(published, draft, { roles, stages }),
       impact: await computeImpact(db, published, draft),
       can: { publish: holdsAt(grants, "profile-config.publish", ORGANIZATION) },
     };
@@ -731,7 +734,7 @@ export async function publishDraft(actor: Actor, input: z.input<typeof publishIn
 // ===================================================================== screens
 
 /** The registry's stages, in order, to name and offer categories (13c). */
-const formStages = (db: Tx) => db.stageDefinition.findMany({ select: { id: true, labelAr: true, isActive: true }, orderBy: [{ order: "asc" }, { key: "asc" }] });
+export const formStages = (db: Tx) => db.stageDefinition.findMany({ select: { id: true, labelAr: true, isActive: true }, orderBy: [{ order: "asc" }, { key: "asc" }] });
 
 /** The builder's page: the configuration in force or the draft, the history, and what the reader may do. */
 export async function getProfileConfigScreen(actor: Actor) {

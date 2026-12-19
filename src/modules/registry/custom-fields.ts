@@ -274,28 +274,8 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     for (const f of editable) {
       if (!shown.has(f.key)) continue; // hidden by its conditions: its stored value is kept, the submitted one ignored
       const value = parsed.get(f.key)!;
-      const before = stored.get(f.id) ?? null;
-      const columns = { valueText: null, valueNumber: null, valueDate: null, valueDateTime: null, valueAnswer: null } as Record<string, unknown>;
-      if (value.column !== "options") columns[value.column] = value.value;
-      const row = await tx.customFieldValue.upsert({
-        where: { memberId_fieldId: { memberId: data.memberId, fieldId: f.id } },
-        create: { ...(columns as Prisma.CustomFieldValueUncheckedCreateInput), memberId: data.memberId, fieldId: f.id, updatedById: actor.userId },
-        update: { ...(columns as Prisma.CustomFieldValueUncheckedUpdateInput), updatedById: actor.userId },
-        select: { id: true },
-      });
-      if (value.column === "options") {
-        const wanted = f.options.filter((o) => value.value.includes(o.key)).map((o) => o.id);
-        await tx.customFieldValueOption.deleteMany({ where: { valueId: row.id, optionId: { notIn: wanted } } });
-        for (const optionId of wanted) {
-          await tx.customFieldValueOption.upsert({
-            where: { valueId_optionId: { valueId: row.id, optionId } },
-            create: { valueId: row.id, fieldId: f.id, optionId },
-            update: {},
-          });
-        }
-      }
-      const was = answerOf(before);
-      const now = value.column === "options" ? value.value : answerOf({ ...(columns as Omit<Parameters<typeof answerOf>[0] & object, "optionKeys">), optionKeys: [] });
+      const was = answerOf(stored.get(f.id) ?? null);
+      const now = await storeCustomValue(tx, actor, data.memberId, f, value);
       if (JSON.stringify([...was].sort()) !== JSON.stringify([...now].sort())) changed.push(f.key);
     }
     if (changed.length) {
@@ -303,6 +283,34 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     }
     return { changed };
   });
+}
+
+/**
+ * Stores a member's value of a custom field, already parsed for it: the value
+ * row (one per member and field, never deleted) and its chosen options.
+ * Returns the stored answers. The caller checks access and audits (a form's
+ * save, a conversion's transfer, 13d).
+ */
+export async function storeCustomValue(tx: Tx, actor: Actor, memberId: string, field: ConfigField, value: StoredValue): Promise<string[]> {
+  const columns = { valueText: null, valueNumber: null, valueDate: null, valueDateTime: null, valueAnswer: null } as Record<string, unknown>;
+  if (value.column !== "options") columns[value.column] = value.value;
+  const row = await tx.customFieldValue.upsert({
+    where: { memberId_fieldId: { memberId, fieldId: field.id } },
+    create: { ...(columns as Prisma.CustomFieldValueUncheckedCreateInput), memberId, fieldId: field.id, updatedById: actor.userId },
+    update: { ...(columns as Prisma.CustomFieldValueUncheckedUpdateInput), updatedById: actor.userId },
+    select: { id: true },
+  });
+  if (value.column !== "options") return answerOf({ ...(columns as Omit<Parameters<typeof answerOf>[0] & object, "optionKeys">), optionKeys: [] });
+  const wanted = field.options.filter((o) => value.value.includes(o.key)).map((o) => o.id);
+  await tx.customFieldValueOption.deleteMany({ where: { valueId: row.id, optionId: { notIn: wanted } } });
+  for (const optionId of wanted) {
+    await tx.customFieldValueOption.upsert({
+      where: { valueId_optionId: { valueId: row.id, optionId } },
+      create: { valueId: row.id, fieldId: field.id, optionId },
+      update: {},
+    });
+  }
+  return value.value;
 }
 
 /**

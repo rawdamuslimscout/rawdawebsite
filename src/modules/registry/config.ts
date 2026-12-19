@@ -25,6 +25,8 @@ export type ConfigField = {
   lockedRequired: boolean;
   /** FILE fields: the category of their documents (increment 5b). */
   documentCategory: DocumentCategory | null;
+  /** 13d: the key of the field this one replaces with another type (its values are converted into this one). */
+  convertedFromKey: string | null;
   labelAr: string;
   labelEn: string | null;
   helpAr: string;
@@ -232,6 +234,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
               sensitivityFloor: true,
               lockedRequired: true,
               documentCategory: true,
+              convertedFrom: { select: { key: true } },
               section: { select: { id: true, key: true } },
             },
           },
@@ -275,6 +278,7 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
       floor: f.field.sensitivityFloor,
       lockedRequired: f.field.lockedRequired,
       documentCategory: f.field.documentCategory,
+      convertedFromKey: f.field.convertedFrom?.key ?? null,
       labelAr: f.labelAr,
       labelEn: f.labelEn,
       helpAr: f.helpAr,

@@ -3,6 +3,8 @@
 import {
   addMissingCoreFields,
   addOption,
+  convertField,
+  convertValues,
   createField,
   createSection,
   discardDraft,
@@ -204,6 +206,25 @@ export async function setCategoriesAction(target: "section" | "field", id: strin
     await setCategories(actor, { ...(target === "section" ? { sectionId: id } : { fieldId: id }), leaders: checked(form, "leaders"), stageIds });
     return undefined;
   }, { revalidate: PATHS });
+}
+
+/** 13d, step 1: a new field of the chosen type replaces this one in the draft. Returns its id (the builder shows it). */
+export async function convertFieldAction(fieldId: string, dataType: string, form: FormData): Promise<ActionResult<{ id: string }>> {
+  return registryAction(async (actor) => {
+    const field = await convertField(actor, {
+      fieldId,
+      dataType: dataType as "TEXT",
+      labelAr: text(form, "labelAr"),
+      keyName: text(form, "keyName").trim() || undefined,
+      optionsFromValues: form.has("optionsFromValuesPresent") ? checked(form, "optionsFromValues") : undefined,
+    });
+    return { id: field.id };
+  }, { revalidate: PATHS });
+}
+
+/** 13d, step 2: the members' values moved into the published new field. */
+export async function convertValuesAction(fieldId: string): Promise<ActionResult<{ values: number; responses: number; unconvertible: number; skipped: number }>> {
+  return registryAction((actor) => convertValues(actor, { fieldId }), { revalidate: [...PATHS, "/admin/members"] });
 }
 
 export async function publishDraftAction(form: FormData): Promise<ActionResult> {

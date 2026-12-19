@@ -19,6 +19,7 @@ import { Check, TextField } from "../_registry/profile-fields";
 import { Badge, Empty, Field, FieldGrid, PageHeader, Section, Table, inputClass } from "../_registry/ui";
 import { buttonClass } from "../_registry/buttons";
 import { FILE_FIELD_CATEGORIES } from "@/modules/registry/document-rules";
+import { isConvertible } from "@/modules/registry/field-conversion";
 import {
   addMissingCoreFieldsAction,
   addOptionAction,
@@ -70,6 +71,13 @@ export default async function ProfileConfigPage() {
   const config: Config = draft ?? published;
   const editing = !!draft && can.edit;
   const sectionOrder = (key: string) => config.sections.find((s) => s.key === key)?.order ?? 0;
+  // 13d: a field the troop added may change its type (a new field replaces it), and a published replacement receives its values.
+  const labelOf = (key: string) => config.fields.find((x) => x.key === key)?.labelAr ?? published.fields.find((x) => x.key === key)?.labelAr ?? key;
+  const replacedBy = (key: string) => config.fields.find((x) => x.convertedFromKey === key);
+  const convertible = (f: ConfigField) => f.source === "CUSTOM" && isConvertible(f.dataType) && f.sectionKey !== "health" && f.sensitivity !== "HEALTH";
+  const receiving = new Set(published.fields.filter((x) => x.convertedFromKey).map((x) => x.id));
+  // The oldest version listed has nothing before it, unless the history is cut (50 shown).
+  const firstVersion = versions.length >= 50 ? 0 : Math.min(...versions.map((v) => v.number));
 
   return (
     <div>
@@ -191,7 +199,11 @@ export default async function ProfileConfigPage() {
             ) : (
               <ul className="space-y-2">
                 {fields.map((f) => (
-                  <li key={f.key} className={`rounded-xl border p-3 ${f.isEnabled ? "border-brand-purple/10" : "border-gray-200 bg-gray-50"}`}>
+                  <li
+                    key={f.key}
+                    id={`field-${f.id}`}
+                    className={`scroll-mt-24 rounded-xl border p-3 ${f.isEnabled ? "border-brand-purple/10" : "border-gray-200 bg-gray-50"}`}
+                  >
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-semibold text-brand-ink">{f.labelAr}</span>
                       <span className="text-xs text-brand-ink/50" dir="ltr">
@@ -209,7 +221,16 @@ export default async function ProfileConfigPage() {
                       {f.defaultValue !== null && <Badge tone="gray">قيمة افتراضية</Badge>}
                       {f.accessRules.length > 0 && <Badge tone="amber">وصول محدود</Badge>}
                       {f.categories.length > 0 && <Badge tone="amber">يُطلب من: {formCategoriesLabel(f.categories, screen.stages)}</Badge>}
+                      {f.convertedFromKey && <Badge tone="purple">بدل «{labelOf(f.convertedFromKey)}»</Badge>}
+                      {replacedBy(f.key) && <Badge tone="gray">حلّ محلّه «{replacedBy(f.key)!.labelAr}»</Badge>}
                     </div>
+                    {can.edit && receiving.has(f.id) && (
+                      <p className="mt-1 text-xs">
+                        <Link href={`/admin/profile-config/converted/${f.id}`} className="text-brand-purple underline">
+                          نقل القيم من «{labelOf(f.convertedFromKey!)}»
+                        </Link>
+                      </p>
+                    )}
                     {f.conditions.length > 0 && (
                       <p className="mt-1 text-xs text-brand-ink/60">
                         يظهر عندما:{" "}
@@ -261,6 +282,11 @@ export default async function ProfileConfigPage() {
                             <AccessEditor field={f} roles={roles} canSensitive={can.sensitive} />
                           </Disclosure>
                         )}
+                        {convertible(f) && !replacedBy(f.key) && (
+                          <Link href={`/admin/profile-config/convert/${f.id}`} className={buttonClass("secondary")}>
+                            تغيير النوع
+                          </Link>
+                        )}
                       </div>
                     )}
                   </li>
@@ -273,7 +299,7 @@ export default async function ProfileConfigPage() {
                   <ActionForm action={createFieldAction.bind(null, section.id)} submitLabel="إضافة الحقل" success="أُضيف الحقل إلى المسودّة.">
                     <FieldGrid>
                       <TextField name="labelAr" label="اسم الحقل بالعربية" required />
-                      <Field label="نوع الحقل" hint="لا يتغيّر النوع بعد إنشاء الحقل.">
+                      <Field label="نوع الحقل" hint="لا يتغيّر نوع الحقل في مكانه: «تغيير النوع» يُنشئ حقلًا جديدًا يحلّ محلّه وتُنقل إليه قيمه.">
                         <select name="dataType" required defaultValue="TEXT" className={inputClass}>
                           {CUSTOM_TYPES.map((t) => (
                             <option key={t} value={t}>
@@ -334,7 +360,7 @@ export default async function ProfileConfigPage() {
       )}
 
       <Section title="سجلّ النسخ">
-        <Table head={["النسخة", "الحالة", "أُنشئت", "نُشرت", "ملاحظة"]}>
+        <Table head={["النسخة", "الحالة", "أُنشئت", "نُشرت", "ملاحظة", ""]}>
           {versions.map((v) => (
             <tr key={v.number}>
               <td className="px-2 py-2">{v.number}</td>
@@ -350,6 +376,13 @@ export default async function ProfileConfigPage() {
                 {v.publishedBy ? `، ${v.publishedBy}` : ""}
               </td>
               <td className="px-2 py-2 text-xs">{v.notes}</td>
+              <td className="px-2 py-2 text-xs">
+                {v.number > firstVersion && (
+                  <Link href={`/admin/profile-config/versions/${v.number}`} className="whitespace-nowrap text-brand-purple underline">
+                    ما الذي تغيّر
+                  </Link>
+                )}
+              </td>
             </tr>
           ))}
         </Table>

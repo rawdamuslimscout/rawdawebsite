@@ -1877,6 +1877,11 @@ model FieldDefinition {
   lockedRequired   Boolean               @default(false)
   /// FILE fields only (and always): the category of their documents, fixed (increment 5b).
   documentCategory DocumentCategory?
+  /// 13d: the field this one replaces with another data type. Its values are converted into this one by a
+  /// person, member by member; the old field keeps every original value. Fixed at creation (database).
+  convertedFromId  String?
+  convertedFrom    FieldDefinition?      @relation("FieldConversion", fields: [convertedFromId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  convertedTo      FieldDefinition[]     @relation("FieldConversion")
   createdById      String?
   createdAt        DateTime              @default(now())
   versions         FieldVersion[]
@@ -1891,6 +1896,7 @@ model FieldDefinition {
   uploads          DocumentUpload[]
 
   @@unique([id, source]) /// target of CustomFieldValue's "custom fields only" foreign key
+  @@index([convertedFromId])
 }
 
 model FieldVersion {

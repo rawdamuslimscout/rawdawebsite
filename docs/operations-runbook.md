@@ -3096,6 +3096,114 @@ Checked before merging, 2026-12-18:
   forms; neither «النادي» nor leadership on the scout's verification page, leadership on the
   leader's; his حسابي without «النادي». The pages at a computer's and a phone's width.
 
+**Done on production, 2026-12-19**, with the user's approval ("yes go ahead", to applying
+the migration 20261222120000_form_categories, then merging and pushing), the migration first:
+- backup `../rawda-backups/2026-12-19-before-form-categories-apply` (read-only, 132 tables, 3353
+  rows with the migrations' own: the rehearsal snapshot's, so nothing had changed since; with
+  the rollback, the checks and the compare); precheck all as expected (46 applied; one draft
+  file and one pending; one member in a unit of the advanced stage, one without a unit; no
+  leader today); applied at 10:13 UTC; verify all OK (47 applied, the table there with no row,
+  RLS on, its two triggers and five functions, the verified guard counting the sections asked
+  of the member, the database's reading of the categories matching the plain counts), no
+  drift; compared with the backup: only the migration's own entry, every other table
+  identical; 133 tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`9957f79`, which also carried 13b's record), pushed at 10:15 UTC,
+  deployed by Vercel at 10:18 UTC;
+- signed out, `mis…/admin/profile-config`, its preview and `mis…/admin/me` go to the sign-in
+  page, `www…/admin/me` goes to `mis…`, the home page answers.
+No draft was started: which section or field is limited is the troop's to choose.
+
+### Applying increment 13d: changing a field's type, and what changed
+
+One migration, `20261223120000_field_conversion` (06 D125, 13 §4.1). No row is written. It
+adds:
+- the nullable column `FieldDefinition.convertedFromId`: the field a new one replaces with
+  another type;
+- its index and its foreign key (restrict on delete and on update).
+
+It replaces one function:
+- `rf_field_definition_guard()`: 5b's rules, plus two. The link is set when the field is
+  made and never changes. It is allowed only between two custom fields, neither a file, of
+  different types, in the same section, outside the health section, the new one at least as
+  sensitive by its floor.
+
+Nothing that exists changes: every field's link is empty. Apply the migration first, then
+merge: the running release (13c) never reads or writes the column, and the 13d code reads
+it. No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/<day>-before-field-conversion-apply`, with
+   `rollback-field-conversion.sql`, `checks-13d.cjs` and `compare-13d.cjs`.
+2. Read-only precheck (`checks-13d.cjs precheck`, counts and keys only). Expect:
+   - 47 applied, the last one `20261222120000_form_categories`, none unfinished;
+   - one version, PUBLISHED;
+   - the fields: 39 official, none of the troop's own; no custom value nor explicit answer;
+   - the column not there, the field guard 5b's;
+   - every `rf_*` function naming its schema.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-13d.cjs verify`):
+   - no drift; 48 applied;
+   - the column there, nullable, with its index and foreign key;
+   - the field guard fixing the link and holding its rules;
+   - no field replacing another.
+
+   Then `compare-13d.cjs`: every table identical to the snapshot but `_prisma_migrations`
+   (+1); 133 tables, all with RLS; 166 `rf_*` triggers.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/profile-config`, its preview and `mis…/admin/me` go to
+   the sign-in page. No draft is started: production has no field of the troop's own to
+   convert.
+
+Rollback (rehearsed), in one transaction: `rollback-field-conversion.sql`, kept with the
+snapshot. While no field replaces another (in a draft or published), it:
+- gives back the field guard as 5b left it;
+- drops the foreign key, the index and the column;
+- removes the migration's entry.
+
+Otherwise it refuses and changes nothing: fix forward instead. Members' data are never
+touched, since the column only links two fields of the form. Then promote the previous
+deployment (13c) on Vercel at once, because the 13d code reads the column.
+
+**Rehearsal, 2026-12-19.** On local copies: production's 47 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-19-before-field-conversion`,
+3354 rows in 133 tables with the migrations' own):
+- the precheck and the verify scripts passed; no drift; 6 lines of the schema differ (the
+  column, its index and key, the guard before and after, the migration's entry); no table's
+  rows changed;
+- the rollback, on a second copy, gave back the schema, the migrations and every row
+  identical; re-applied without error;
+- the new code ran on the copy with production's two members plus four made up there:
+  - a draft added a section with two text fields, published; values given to the six,
+    including «١٥», «حوالي ٣», «12.0» and one explicit answer;
+  - the preview: 6 members, 1 value not converting;
+  - a draft turned one field into a whole number and the other into a single choice; no
+    problem; its changes named the two replacements; published;
+  - the transfer moved 4 values and the explicit answer, and left «حوالي ٣»; the choice
+    moved 5; run again, it moved nothing; «12» and «12.0» both became 12; the old field
+    kept its 5 values;
+  - the version's changes against the one before; 2 fields replacing another; the members,
+    languages and documents unchanged; the sent file still pending;
+- on that used copy, the rollback refused («A field replaces another with a new type»).
+
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-19:
+- 281 unit tests (9 new) and 348 integration tests (5 new); typecheck, lint, the production
+  build.
+- The built app ran locally on made-up data, in a browser, as two people (27 checks), with a
+  text field of «النادي» holding dates as people type them:
+  - the builder: «تغيير النوع» on the troop's fields only, «ما الذي تغيّر» in the history;
+  - the wizard: «12/3/2015» read as 12 آذار 2015, «١/٩/٢٠٢٠» as 1 أيلول 2020, «أوائل 2014»
+    shown as not converting; the new date field made, the builder showing «بدل …» and
+    «حلّ محلّه …»;
+  - a text field previewed as a single choice, with its options from the values;
+  - the publish page naming the replacement, with no problem, then published;
+  - «نقل القيم»: 2 to move and 1 by hand, linked to the member's page; after the move,
+    nothing left, 2 filled; the member's page with the new date and the old text kept;
+  - the version's changes, and version 1 with nothing before it;
+  - someone without the form's rights refused on the three new pages, with nothing shown;
+  - the pages at a computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
