@@ -10,6 +10,7 @@ import {
   OPERATOR_LABELS,
   SCHEMA_STATUS_LABELS,
   SENSITIVITY_LABELS,
+  formCategoriesLabel,
   formatDateTime,
 } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
@@ -25,6 +26,7 @@ import {
   createSectionAction,
   discardDraftAction,
   setAccessRulesAction,
+  setCategoriesAction,
   setConditionsAction,
   setDraftNotesAction,
   startDraftAction,
@@ -148,7 +150,14 @@ export default async function ProfileConfigPage() {
             key={section.key}
             title={section.labelAr}
             description={`${section.isCore ? "قسم من الاستمارة الرسمية" : "قسم أضافه الفوج"} · ${section.key}${section.descriptionAr ? ` · ${section.descriptionAr}` : ""}`}
-            actions={section.isEnabled ? null : <Badge tone="gray">معطّل</Badge>}
+            actions={
+              section.isEnabled && section.categories.length === 0 ? null : (
+                <div className="flex flex-wrap gap-1.5">
+                  {section.categories.length > 0 && <Badge tone="amber">يُطلب من: {formCategoriesLabel(section.categories, screen.stages)}</Badge>}
+                  {!section.isEnabled && <Badge tone="gray">معطّل</Badge>}
+                </div>
+              )
+            }
           >
             {editing && (
               <div className="mb-4">
@@ -168,6 +177,13 @@ export default async function ProfileConfigPage() {
                     {!section.isCore && <Check name="isEnabled" label="القسم مفعّل" checked={section.isEnabled} />}
                   </ActionForm>
                 </Disclosure>
+                {(!section.isCore || screen.limitable.includes(section.key)) && (
+                  <div className="mt-2">
+                    <Disclosure label="من يُطلب منه">
+                      <CategoriesEditor target="section" id={section.id} categories={section.categories} stages={screen.stages} />
+                    </Disclosure>
+                  </div>
+                )}
               </div>
             )}
             {fields.length === 0 ? (
@@ -192,6 +208,7 @@ export default async function ProfileConfigPage() {
                       {f.conditions.length > 0 && <Badge tone="amber">بشرط</Badge>}
                       {f.defaultValue !== null && <Badge tone="gray">قيمة افتراضية</Badge>}
                       {f.accessRules.length > 0 && <Badge tone="amber">وصول محدود</Badge>}
+                      {f.categories.length > 0 && <Badge tone="amber">يُطلب من: {formCategoriesLabel(f.categories, screen.stages)}</Badge>}
                     </div>
                     {f.conditions.length > 0 && (
                       <p className="mt-1 text-xs text-brand-ink/60">
@@ -228,6 +245,15 @@ export default async function ProfileConfigPage() {
                                   sectionOrder(x.sectionKey) <= sectionOrder(f.sectionKey),
                               )}
                             />
+                          </Disclosure>
+                        )}
+                        {f.source === "CUSTOM" && (
+                          <Disclosure label="من يُطلب منه">
+                            {(f.sensitivity === "RESTRICTED" || f.sensitivity === "HEALTH") && !can.sensitive ? (
+                              <Empty>فئات الحقول المقيّدة والصحية يحدّدها مدير الأدوار.</Empty>
+                            ) : (
+                              <CategoriesEditor target="field" id={f.id} categories={f.categories} stages={screen.stages} />
+                            )}
                           </Disclosure>
                         )}
                         {f.source === "CUSTOM" && (
@@ -550,6 +576,48 @@ function ConditionsEditor({ field: f, sources }: { field: ConfigField; sources: 
           </div>
         );
       })}
+    </ActionForm>
+  );
+}
+
+/**
+ * The member categories a section or custom field is asked of (13c, 13 §3):
+ * the leaders and the stages, combined with "or". Outside them it isn't
+ * asked, and what a member already saved stays, read only.
+ */
+function CategoriesEditor({
+  target,
+  id,
+  categories,
+  stages,
+}: {
+  target: "section" | "field";
+  id: string;
+  categories: ConfigField["categories"];
+  stages: Screen["stages"];
+}) {
+  const stageChosen = (stageId: string) => categories.some((c) => c.kind === "STAGE" && c.stageId === stageId);
+  const retired = stages.filter((s) => !s.isActive && stageChosen(s.id));
+  return (
+    <ActionForm action={setCategoriesAction.bind(null, target, id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false}>
+      <p className="text-xs leading-5 text-brand-ink/60">
+        بلا اختيار: {target === "section" ? "يُطلب القسم" : "يُطلب الحقل"} من كلّ الأعضاء. عند الاختيار: يُطلب ممّن ينتمي إلى إحدى الفئات المختارة فقط: أعضاء وحدات
+        المرحلة (بحسب وحدتهم الحالية)، أو القادة (من يشغل اليوم موقعًا قياديًا في الفوج أو في وحدة، غير العريف الأول). عند غيرهم لا يُطلب، ولا يُحسب إن كان مطلوبًا،
+        وتبقى قيمه المحفوظة للاطّلاع.
+      </p>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        <Check name="leaders" label="القادة" checked={categories.some((c) => c.kind === "LEADERS")} />
+        {stages
+          .filter((s) => s.isActive)
+          .map((s) => (
+            <Check key={s.id} name="stageId" value={s.id} label={s.labelAr} checked={stageChosen(s.id)} />
+          ))}
+      </div>
+      {retired.length > 0 && (
+        <p className="text-xs leading-5 text-amber-800">
+          مرحلة غير فعّالة مختارة: {retired.map((s) => s.labelAr).join("، ")}. يزيلها الحفظ، ولا تُختار من جديد.
+        </p>
+      )}
     </ActionForm>
   );
 }

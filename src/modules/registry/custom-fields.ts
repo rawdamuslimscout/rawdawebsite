@@ -3,12 +3,13 @@ import type { DocumentStatus, Prisma, Sensitivity } from "@prisma/client";
 import { evaluate, resolveTarget, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read as readScreen, type Tx } from "./common";
-import { CORE_CONDITION_SOURCES, liveFields, loadConfig, type ConfigField, type ProfileConfig } from "./config";
+import { askedFields, CORE_CONDITION_SOURCES, liveFields, type ConfigField, type ProfileConfig } from "./config";
 import { conditionHolds, type LiveRules } from "./conditions";
 import type { FileFieldState } from "./document-rules";
 import { fail } from "./errors";
 import { answerOf, defaultAnswer, FieldValueError, parseFieldValue, shownFields, type StoredValue } from "./field-values";
 import { currentFieldDocuments, documentsOf, fieldStateOf } from "./file-fields";
+import { loadMemberConfig } from "./member-config";
 import { loadMember, memberTarget } from "./placement";
 
 /**
@@ -114,6 +115,8 @@ export type CustomFieldView = {
   input: string[];
   /** The input starts with the default, not a stored value. */
   prefilled: boolean;
+  /** Not asked of this member (outside the field's or its section's categories, 13c): its stored value, read only. */
+  outside: boolean;
 };
 
 /**
@@ -131,12 +134,13 @@ export type CustomForm = { fields: (CustomFieldView & { shown: boolean })[]; rul
  * `form`: the section's form for the fields the reader may change (13b).
  */
 export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string, sectionKeys: readonly string[], options: { withDisabled?: boolean; config?: ProfileConfig } = {}) {
-  const config = options.config ?? (await loadConfig(db, "published"));
+  // The member's view of the form (13c): the caller's, or read here.
+  const config = options.config ?? (await loadMemberConfig(db, memberId));
   const target = await resolveTarget(db, memberTarget(memberId));
   if (!target) fail("MEMBER_NOT_FOUND");
   const live = new Set(liveFields(config).map((f) => f.key));
   const { answers, stored } = await loadAnswers(db, memberId, config);
-  const shown = shownFields(liveFields(config), answers);
+  const shown = shownFields(askedFields(config), answers);
   const blocks: Record<string, { fields: CustomFieldView[]; disabled: CustomFieldView[]; form: CustomForm | null }> = {};
   for (const key of sectionKeys) blocks[key] = { fields: [], disabled: [], form: null };
   const isFile = (f: ConfigField) => f.dataType === "FILE";
@@ -174,10 +178,14 @@ export async function loadCustomBlocks(db: Tx, grants: Grants, memberId: string,
         : null,
       input,
       prefilled: !value.length && input.length > 0,
+      outside: !!field.outside,
     };
     if (live.has(field.key)) {
       if (shown.has(field.key)) blocks[field.sectionKey].fields.push(view);
       if (view.canEdit) (editable[field.sectionKey] ??= []).push({ field, view });
+    } else if (field.outside && (value.length || view.file?.documents.length)) {
+      // Not asked of this member (13c): what is stored stays, read only, where it was.
+      blocks[field.sectionKey].fields.push({ ...view, input: [], prefilled: false });
     } else if (options.withDisabled && value.length) {
       blocks[field.sectionKey].disabled.push(view);
     }
@@ -196,10 +204,10 @@ function customForm(config: ProfileConfig, answers: ReadonlyMap<string, readonly
   const keys = new Set(inForm.map((f) => f.field.key));
   const start = new Map(answers);
   for (const { field, view } of inForm) start.set(field.key, view.input);
-  const liveList = liveFields(config);
-  const liveKeys = new Set(liveList.map((f) => f.key));
-  const shown = shownFields(liveList, start);
-  const sourceShown = (key: string) => !liveKeys.has(key) || shown.has(key);
+  const shown = shownFields(askedFields(config), start);
+  // A source the configuration doesn't know is an official one shown to all; one not asked counts as unanswered.
+  const known = new Set(config.fields.map((f) => f.key));
+  const sourceShown = (key: string) => !known.has(key) || shown.has(key);
   const rules: LiveRules = {};
   for (const { field } of inForm) {
     const outside = field.conditions.filter((c) => !keys.has(c.dependsOnKey));
@@ -231,10 +239,12 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     const grants = await actorGrants(tx, actor);
     const target = await resolveTarget(tx, memberTarget(data.memberId));
     if (!target) fail("MEMBER_NOT_FOUND");
-    const config = await loadConfig(tx, "published");
+    // The form as this member is asked it (13c): a field outside their categories is ignored, as a hidden one is.
+    const config = await loadMemberConfig(tx, data.memberId);
     const section = config.sections.find((s) => s.key === data.sectionKey && s.isEnabled);
-    if (!section) fail("INVALID_INPUT", { fields: ["sectionKey"] });
-    const submitted = Object.keys(data.values);
+    if (!section) fail(config.sections.some((s) => s.key === data.sectionKey && s.outside) ? "FIELD_NOT_ASKED" : "INVALID_INPUT", { fields: ["sectionKey"] });
+    const outside = new Set(config.fields.filter((f) => f.outside).map((f) => f.key));
+    const submitted = Object.keys(data.values).filter((k) => !outside.has(k));
     if (liveFields(config).some((f) => f.dataType === "FILE" && submitted.includes(f.key))) fail("FILE_FIELD_NOT_A_VALUE");
     const fields = liveFields(config).filter((f) => f.source === "CUSTOM" && f.dataType !== "FILE" && f.sectionKey === section.key);
     const unknown = submitted.filter((k) => !fields.some((f) => f.key === k));
@@ -258,7 +268,7 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
     for (const [key, value] of parsed) {
       next.set(key, value.column === "options" ? value.value : value.value === null ? [] : [String(value.value instanceof Date ? value.value.toISOString() : value.value)]);
     }
-    const shown = shownFields(liveFields(config), next);
+    const shown = shownFields(askedFields(config), next);
 
     const changed: string[] = [];
     for (const f of editable) {
@@ -305,7 +315,7 @@ export async function setCustomFieldValues(actor: Actor, input: z.input<typeof s
 export async function ownCustomFields(db: Tx, memberId: string, config: ProfileConfig) {
   const live = liveFields(config);
   const { answers } = await loadAnswers(db, memberId, config);
-  const shown = shownFields(live, answers);
+  const shown = shownFields(askedFields(config), answers);
   const readable = live.filter(
     (f) =>
       f.source === "CUSTOM" &&
@@ -332,6 +342,7 @@ export async function ownCustomFields(db: Tx, memberId: string, config: ProfileC
       file: null,
       input: [],
       prefilled: false,
+      outside: false,
     };
   };
   return config.sections
@@ -354,8 +365,9 @@ export async function getMemberExtraScreen(actor: Actor, memberId: string) {
     const head = await db.member.findUnique({ where: { id }, select: { id: true, memberCode: true, fullName: true } });
     if (!head) fail("MEMBER_NOT_FOUND");
     const grants = await authorizeRead(db, actor, id);
-    const config = await loadConfig(db, "published");
-    const sections = config.sections.filter((s) => s.isEnabled && !s.isCore);
+    // The member's view (13c): a section of the troop's own outside their categories shows only what it holds, read only.
+    const config = await loadMemberConfig(db, id);
+    const sections = config.sections.filter((s) => (s.isEnabled || s.outside) && !s.isCore);
     // Health values never appear here: they stay on the health page, where reading them is audited.
     const keys = config.sections.filter((s) => s.key !== "health").map((s) => s.key);
     const blocks = await loadCustomBlocks(db, grants, id, keys, { withDisabled: true, config });
@@ -363,7 +375,9 @@ export async function getMemberExtraScreen(actor: Actor, memberId: string) {
     const may = (p: Permission) => !!target && evaluate(grants, p, target);
     return {
       member: head,
-      sections: sections.map((s) => ({ key: s.key, labelAr: s.labelAr, descriptionAr: s.descriptionAr, ...blocks[s.key] })).filter((s) => s.fields.length),
+      sections: sections
+        .map((s) => ({ key: s.key, labelAr: s.labelAr, descriptionAr: s.descriptionAr, asked: !s.outside, ...blocks[s.key] }))
+        .filter((s) => s.fields.length),
       disabled: config.sections
         .filter((s) => s.key !== "health" && blocks[s.key]?.disabled.length)
         .map((s) => ({ key: s.key, labelAr: s.labelAr, fields: blocks[s.key].disabled })),

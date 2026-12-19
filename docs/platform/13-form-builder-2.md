@@ -2,8 +2,9 @@
 
 **Status: design, 2026-12-18. The user's answers are in D125 ([06](06-decisions.md)).
 13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
-at 18:17 UTC; §1.6). **13b built 2026-12-18** (migration `20261221120000_field_defaults`,
-§2.4), to apply with the user's approval.
+at 18:17 UTC; §1.6). **13b live 2026-12-18** (migration `20261221120000_field_defaults` at
+18:59 UTC, the code at 19:03 UTC; §2.4). **13c built 2026-12-18** (migration
+`20261222120000_form_categories`, §3.1), to apply with the user's approval.
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
@@ -229,8 +230,8 @@ some roles is not the member's to read), shown by their conditions and their cat
   may read but not edit is not in the form: decided as stored.
 * **حسابي** has «معلومات إضافية», per section: the custom fields, not files, general or
   personal, without access rules, outside the health section, shown by their conditions
-  on the member's stored values; one without a value shows «—». The member categories
-  (§3) come with 13c.
+  on the member's stored values; one without a value shows «—». With 13c, only those
+  asked of the member by their categories (§3.1).
 * **Explicit answers on the troop's own fields.** 4c's check on the explicit answers' key
   (`^[a-z]+\.[A-Za-z]+$`) predates custom fields: it refused a key with a digit or an
   underscore, which every key the builder makes has (`custom.f12`, `custom.shirt_size`),
@@ -266,6 +267,65 @@ Database (13c's migration): a table of the categories of a section or a field **
 version** (a stage, or leaders), copied into each draft and frozen when published, like
 the conditions.
 
+### 3.1 As built (2026-12-18)
+
+* **The builder.** «من يُطلب منه» on a section of the troop's own, on the employment,
+  leadership and general sections, and on each custom field: «القادة» and the active
+  stages, to tick; none ticked, everyone. The section or field is badged «يُطلب من: …»
+  (the leaders, then the stages by name), in the builder and in the preview. A
+  restricted or health field's categories need roles.manage, as its access rules
+  (`SENSITIVE_CONFIG_NEEDS_ROLES_MANAGE`). Refused: another official section, an official
+  field (`CATEGORY_NOT_ALLOWED`), a stage that doesn't exist or is inactive
+  (`CATEGORY_INVALID`). Audited as `config.section.categories` /
+  `config.field.categories`: the key, whether leaders, the number of stages.
+* **A member's categories**, read for today: the stage of the unit of their placement
+  without an end (none without one); and leading: an appointment to a position of
+  category LEADERSHIP at troop or unit level, held on the day (its period [start, end),
+  Beirut's day), the senior patrol leader's (`senior_patrol_leader`) excepted. So the
+  troop leader, the deputy and the training leader; a unit's leader and assistants
+  (بالو, باغيرا). Not the senior patrol leader («كا»), not a patrol leader (a group
+  position), not an office (an administrative position). A position the troop adds
+  counts by its category and level.
+* **The member's form.** Every page and service of a member reads that member's view of
+  the published form, in which a section or field outside their categories counts as
+  disabled for them alone. So: not in the forms; its required fields don't count in the
+  completion; a section has nothing to review; a value sent for a field outside is
+  ignored, and a form for a section outside is refused (`FIELD_NOT_ASKED`, its message
+  saying the stored data stay for reading); a condition on a field outside counts it as
+  unanswered. Stored values stay: on «معلومات إضافية» a section outside is shown with what
+  it holds, read only, under «لا يُطلب هذا القسم من هذا العضو بحسب فئته (مرحلة وحدته، أو
+  كونه قائدًا): تبقى قيمه المحفوظة للاطّلاع، ولا تُعدَّل.»; a field outside is marked
+  «(لم يعد يُطلب)». The official lists of a section outside (employment's jobs; the
+  leadership bodies, studies, wood badges and positions outside the troop; languages and
+  hobbies) keep their entries, read only: nothing added or changed, removal as for
+  13a's hidden fields. The leadership part of the scouting page isn't shown to a member
+  outside it who has nothing recorded there.
+* **حسابي** shows what the member is asked: a custom field outside their categories isn't
+  shown there, as a disabled one isn't (§2.4); the stored value stays in the file.
+* **Changing category.** A member placed in another unit, appointed, or whose
+  appointment ends has the form of their new category from the next page; nothing is
+  written or removed. The file's status follows at its next refresh (an edit, a review,
+  or publishing the form): until then a verified file stays verified (§6).
+* **Publishing**: its impact on the members is computed per member, each with their
+  categories today (newly missing required fields, values no longer shown, verified
+  files back to review). Publishing refreshes the status of every sent file, so a file
+  whose only unreviewed section is no longer asked of its member becomes verified.
+* **Reports**: the open files' pending sections are those asked of each member. Member
+  lists and their exports show the stored values as before. Health is not limitable:
+  the health sheet and the health edits read the published form as before.
+* **Database**, migration `20261222120000_form_categories`: the enum `FormCategoryKind`
+  (STAGE, LEADERS) and the table `FormCategory` (a version; a section or a field; the
+  kind; the stage), copied into each draft and frozen once published
+  (`rf_config_row_guard`, row by row); its checks (one section or one field; a stage
+  exactly for a stage's; once each); `rf_form_category_guard` (only the troop's own
+  sections, employment, leadership and general, by `rf_section_limitable`, the code's
+  list, which a test compares; and custom fields; of that version); `rf_member_stage` and
+  `rf_member_is_leader` (the code's reading; the rehearsal compared them on every
+  member); `rf_form_category_holds`; and `rf_member_verified_guard()` replaced: a file
+  becomes VERIFIED when every section asked of its member (in their categories, and
+  asking them at least one field in theirs) is. Row level security on the table. No row
+  written.
+
 ## 4. 13d: the conversion wizard and "what changed"
 
 * **The type conversion** (03 §6), for a custom field with values: a new field of the
@@ -282,7 +342,7 @@ Production has no custom field yet, so 13d comes last.
 
 1. 13a, migration `20261220120000_form_core_fields`, then the pages.
 2. 13b, migration `20261221120000_field_defaults` (the default value, §2.4).
-3. 13c, with its migration (the categories).
+3. 13c, migration `20261222120000_form_categories` (the categories, §3.1).
 4. 13d, no migration expected.
 
 Each is applied on production only with the user's approval naming its migration.
@@ -298,4 +358,6 @@ Each is applied on production only with the user's approval naming its migration
 * **To confirm**: who counts as a leader (§3); that hidden values are shown read only
   (§1.3); that a renamed field keeps its old name in past audit entries (they record
   keys, never names); that a section with nothing asked needs no review (§1.3); that
-  «غير معروف» is never a default and a yes-no question's default is «نعم» or «لا» (§2.4).
+  «غير معروف» is never a default and a yes-no question's default is «نعم» or «لا» (§2.4);
+  that a verified file stays verified when its member changes category, until its next
+  refresh (§3.1); that حسابي shows only what the member is asked (§3.1).

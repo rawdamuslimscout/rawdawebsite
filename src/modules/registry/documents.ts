@@ -4,7 +4,8 @@ import { z } from "zod";
 import { evaluate, resolveTarget, roleGrants, type Grants, type Permission } from "@/modules/access";
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, read, textSchema, type Tx } from "./common";
-import { liveFields, loadConfig, type ProfileConfig } from "./config";
+import { liveFields, type ProfileConfig } from "./config";
+import { loadMemberConfig } from "./member-config";
 import { CLASS_READ, CLASS_WRITE, fieldAccess } from "./custom-fields";
 import { downloadName, safeDocumentName } from "./document-files";
 import {
@@ -140,7 +141,8 @@ async function isCurrent(db: Tx, doc: NonNullable<DocRow>) {
  * version yet, follows its class alone.
  */
 export async function documentFieldGate(db: Tx, grants: Grants, memberId: string, given?: ProfileConfig) {
-  const config = given ?? (await loadConfig(db, "published"));
+  // The form as this member is asked it (13c): a file field outside their categories takes no new document.
+  const config = given ?? (await loadMemberConfig(db, memberId));
   const target = await resolveTarget(db, memberTarget(memberId));
   const byId = new Map(config.fields.map((f) => [f.id, f]));
   const live = new Set(liveFields(config).map((f) => f.id));

@@ -16,7 +16,8 @@ import {
   textSchema,
   type Tx,
 } from "./common";
-import { notAskedNow, requireAsked, withoutNotAsked } from "./config";
+import { withoutNotAsked } from "./config";
+import { notAskedFor, requireAskedFor, requireSectionAskedFor } from "./member-config";
 import { fail } from "./errors";
 import { loadMember, memberTarget } from "./placement";
 import { courseTypeForSession, keepsCourses, STUDY_TRACKS, studyTypeForSession } from "./course-lists";
@@ -143,7 +144,7 @@ export async function updateScoutingDetails(actor: Actor, input: z.input<typeof 
   const parsed = parseInput(detailsInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "members.write", parsed.memberId);
-    const data = withoutNotAsked(parsed, await notAskedNow(tx));
+    const data = withoutNotAsked(parsed, await notAskedFor(tx, parsed.memberId));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { firstScoutingDate: true, associationJoinDate: true, previousTroopId: true, previousTroopOther: true },
@@ -507,6 +508,7 @@ export async function addStudyParticipation(actor: Actor, input: z.input<typeof 
   const data = parseInput(addStudyInput, input);
   return inTransaction(async (tx) => {
     const grants = await canWriteCourses(tx, actor, data.memberId);
+    await requireAskedFor(tx, "leadership.studies", data.memberId);
     let studyId = blank(data.studyId);
     if (studyId) {
       if (!(await tx.leadershipStudy.findUnique({ where: { id: studyId }, select: { id: true } }))) fail("STUDY_NOT_FOUND");
@@ -543,6 +545,7 @@ export async function updateStudyParticipation(actor: Actor, input: z.input<type
   const { participationId, ...fields } = parseInput(updateStudyParticipationInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "study", participationId);
+    await requireAskedFor(tx, "leadership.studies", head.memberId);
     const before = await tx.studyParticipation.findUniqueOrThrow({ where: { id: head.id } });
     return updateRow(tx, actor, "study", head, before, pick(fields, PARTICIPATION_KEYS), [...PARTICIPATION_KEYS]);
   });
@@ -602,6 +605,7 @@ export async function addWoodBadge(actor: Actor, input: z.input<typeof addWoodBa
   const data = parseInput(addWoodBadgeInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "records.write", data.memberId);
+    await requireAskedFor(tx, "leadership.woodBadges", data.memberId);
     await checkRef(tx, "woodBadgeLevel", data.levelId, null);
     await checkWoodBadge(tx, data.memberId, data, null);
     const row = await tx.woodBadgeQualification.create({
@@ -621,6 +625,7 @@ export async function updateWoodBadge(actor: Actor, input: z.input<typeof update
   const { woodBadgeId, ...fields } = parseInput(updateWoodBadgeInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "woodBadge", woodBadgeId);
+    await requireAskedFor(tx, "leadership.woodBadges", head.memberId);
     const before = await tx.woodBadgeQualification.findUniqueOrThrow({ where: { id: head.id } });
     if (fields.levelId) await checkRef(tx, "woodBadgeLevel", fields.levelId, before.levelId);
     await checkWoodBadge(tx, head.memberId, fields, head.id);
@@ -658,6 +663,7 @@ export async function addLeadershipMembership(actor: Actor, input: z.input<typeo
   const data = parseInput(addLeadershipInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "records.write", data.memberId);
+    await requireAskedFor(tx, "leadership.bodies", data.memberId);
     await checkRef(tx, "leadershipBody", data.bodyId, null);
     const fields = currentAndEnd(pick(data, LEADERSHIP_KEYS), null);
     if (fields.isCurrent === undefined || fields.isCurrent === null) fields.isCurrent = !fields.endDate;
@@ -673,6 +679,7 @@ export async function updateLeadershipMembership(actor: Actor, input: z.input<ty
   const { leadershipMembershipId, ...input2 } = parseInput(updateLeadershipInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "leadership", leadershipMembershipId);
+    await requireAskedFor(tx, "leadership.bodies", head.memberId);
     const before = await tx.leadershipMembership.findUniqueOrThrow({ where: { id: head.id } });
     if (input2.bodyId) await checkRef(tx, "leadershipBody", input2.bodyId, before.bodyId);
     const fields = currentAndEnd(pick(input2, LEADERSHIP_KEYS), before);
@@ -706,6 +713,8 @@ export async function addExternalPosition(actor: Actor, input: z.input<typeof ad
   const data = parseInput(addExternalInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "records.write", data.memberId);
+    // The leadership section's own block (13c): read only when the section isn't asked of the member.
+    await requireSectionAskedFor(tx, "leadership", data.memberId);
     const fields = currentAndEnd(pick(data, EXTERNAL_KEYS), null);
     if (fields.isCurrent === null || fields.isCurrent === undefined) fields.isCurrent = false;
     const row = await tx.externalPosition.create({
@@ -720,6 +729,7 @@ export async function updateExternalPosition(actor: Actor, input: z.input<typeof
   const { externalPositionId, ...input2 } = parseInput(updateExternalInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "externalPosition", externalPositionId);
+    await requireSectionAskedFor(tx, "leadership", head.memberId);
     const before = await tx.externalPosition.findUniqueOrThrow({ where: { id: head.id } });
     const fields = currentAndEnd(pick(input2, EXTERNAL_KEYS), before);
     if (fields.isCurrent === null) delete fields.isCurrent;
@@ -798,7 +808,7 @@ export async function setMemberLanguages(actor: Actor, input: z.input<typeof lan
   const data = parseInput(languagesInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "members.write", data.memberId);
-    await requireAsked(tx, "general.languages");
+    await requireAskedFor(tx, "general.languages", data.memberId);
     const current = await tx.memberLanguage.findMany({ where: { memberId: data.memberId, removedAt: null } });
     const wanted = new Set(data.languageIds);
     for (const id of wanted) await checkRef(tx, "language", id, current.some((r) => r.languageId === id) ? id : null);
@@ -837,7 +847,7 @@ export async function setMemberHobbies(actor: Actor, input: z.input<typeof hobbi
   const data = parseInput(hobbiesInput, input);
   return inTransaction(async (tx) => {
     await canWrite(tx, actor, "members.write", data.memberId);
-    await requireAsked(tx, "general.hobbies");
+    await requireAskedFor(tx, "general.hobbies", data.memberId);
     const current = await tx.memberHobby.findMany({ where: { memberId: data.memberId, removedAt: null } });
     const listed = new Map<string, string>();
     for (const h of data.hobbies) if (!listed.has(h.hobbyId)) listed.set(h.hobbyId, h.notes ?? "");

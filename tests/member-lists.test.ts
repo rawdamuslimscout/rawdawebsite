@@ -38,6 +38,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
     sensitivity: "GENERAL",
     isExportable: true,
     defaultValue: null,
+    categories: [],
     options: [],
     conditions: [],
     accessRules: [],
@@ -47,7 +48,7 @@ function field(key: string, over: Partial<ConfigField> = {}): ConfigField {
 const core = (key: string, sensitivity: ConfigField["sensitivity"], over: Partial<ConfigField> = {}) =>
   field(key, { source: "CORE", sensitivity, sectionKey: over.sectionKey ?? (key.startsWith("member.") || key.startsWith("family.") ? "personal" : key.split(".")[0]), ...over });
 
-const section = (key: string, order: number, isEnabled = true) => ({ id: `s_${key}`, key, isCore: true, labelAr: `قسم ${key}`, labelEn: null, descriptionAr: "", order, isEnabled });
+const section = (key: string, order: number, isEnabled = true) => ({ id: `s_${key}`, key, isCore: true, labelAr: `قسم ${key}`, labelEn: null, descriptionAr: "", order, isEnabled, categories: [] });
 
 function config(fields: ConfigField[]): ProfileConfig {
   return {

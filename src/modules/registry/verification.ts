@@ -3,11 +3,12 @@ import { evaluate, resolveTarget, type Grants, type Permission } from "@/modules
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { loadCompletion, responsesOf, type CompletionItem } from "./completion";
 import { auditTx, idSchema, inTransaction, parseInput, read, textSchema, type Tx } from "./common";
-import { fieldByKey, liveFields, loadConfig, reviewedSections, type ProfileConfig } from "./config";
+import { askedFields, fieldByKey, liveFields, reviewedSections, type ProfileConfig } from "./config";
 import { CLASS_READ, CLASS_WRITE, fieldAccess, loadAnswers } from "./custom-fields";
 import { fail } from "./errors";
 import { shownFields } from "./field-values";
 import { currentFieldDocuments, fieldStateOf, sectionDocumentsState } from "./file-fields";
+import { loadMemberConfig } from "./member-config";
 import { loadMember, memberTarget } from "./placement";
 import { currentRecordDocuments, loadMemberRecords, sectionRecordPending } from "./record-documents";
 import { isSectionKey, loadSectionViews, refreshRecordStatus, type SectionKey } from "./sections";
@@ -87,7 +88,7 @@ async function documentsContext(db: Tx, memberId: string, config: ProfileConfig)
     loadMemberRecords(db, memberId),
   ]);
   const openRecords = new Set(records.filter((r) => !r.removed).map((r) => r.ref));
-  return { documents, shown: shownFields(liveFields(config), answers), recordDocuments, openRecords };
+  return { documents, shown: shownFields(askedFields(config), answers), recordDocuments, openRecords };
 }
 
 /**
@@ -143,7 +144,8 @@ export async function reviewSection(actor: Actor, input: z.input<typeof reviewIn
     const member = await loadMember(tx, data.memberId);
     const grants = await authorize(tx, actor, "members.verify", memberTarget(data.memberId));
     const a = await abilities(tx, grants, data.memberId);
-    const config = await loadConfig(tx, "published");
+    // The sections asked of this member (13c): one outside their categories has nothing to review.
+    const config = await loadMemberConfig(tx, data.memberId);
     if (!reviewedSections(config).some((s) => s.key === data.sectionKey)) fail("INVALID_INPUT", { fields: ["sectionKey"] });
     if (!readsSection(a, config, data.sectionKey)) fail("FORBIDDEN");
     if (member.registryStatus === "DRAFT" || member.registryStatus === "ARCHIVED") fail("NOT_SUBMITTED");
@@ -195,7 +197,7 @@ const clearInput = z.object({ memberId: idSchema, fieldKey: z.string().trim().mi
 /** The field (of the published configuration) and the reader's right to change it. */
 async function responseField(tx: Tx, actor: Actor, memberId: string, key: string) {
   await loadMember(tx, memberId);
-  const config = await loadConfig(tx, "published");
+  const config = await loadMemberConfig(tx, memberId);
   const field = fieldByKey(config, key);
   if (!field || !liveFields(config).some((f) => f.key === key)) fail("RESPONSE_NOT_ALLOWED");
   const grants = await actorGrants(tx, actor);
@@ -251,7 +253,7 @@ export async function getMemberVerificationScreen(actor: Actor, memberId: string
     if (!head) fail("MEMBER_NOT_FOUND");
     const grants = await authorize(db, actor, "members.read", memberTarget(id));
     const a = await abilities(db, grants, id);
-    const config = await loadConfig(db, "published");
+    const config = await loadMemberConfig(db, id);
     const target = await resolveTarget(db, memberTarget(id));
     const visible = reviewedSections(config).filter((s) => sectionShown(s.key, a));
     const [views, completion, reviews, docs] = await Promise.all([

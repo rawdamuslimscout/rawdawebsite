@@ -3,7 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { holdsAt, ORGANIZATION } from "@/modules/access";
 import { authorize, type Actor } from "./access";
 import { auditTx, blank, changedFields, idSchema, inTransaction, nullableDate, nullableId, nullableText, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
-import { notAskedNow, requireAsked, withoutNotAsked } from "./config";
+import { withoutNotAsked } from "./config";
+import { notAskedFor, requireAskedFor } from "./member-config";
 import { fail } from "./errors";
 import { healthFields, mergeAnswers, NO_ANSWERS, type HealthAnswers } from "./health-rules";
 import { PHONE_TYPED, toE164 } from "./phone";
@@ -82,7 +83,7 @@ export async function updatePersonalDetails(actor: Actor, input: z.input<typeof 
   const parsed = parseInput(personalInput, input);
   return inTransaction(async (tx) => {
     await canWritePersonal(tx, actor, parsed.memberId);
-    const data = withoutNotAsked(parsed, await notAskedNow(tx));
+    const data = withoutNotAsked(parsed, await notAskedFor(tx, parsed.memberId));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { placeOfBirth: true, maritalStatus: true, personalPhone: true, personalPhoneSource: true, email: true, isEmployed: true },
@@ -145,7 +146,7 @@ export async function updateRestrictedDetails(actor: Actor, input: z.input<typeo
   return inTransaction(async (tx) => {
     await loadMember(tx, parsed.memberId);
     await authorize(tx, actor, "members.restricted.write", memberTarget(parsed.memberId));
-    const data = withoutNotAsked(parsed, await notAskedNow(tx));
+    const data = withoutNotAsked(parsed, await notAskedFor(tx, parsed.memberId));
     const before = await tx.member.findUniqueOrThrow({
       where: { id: data.memberId },
       select: { nationalityId: true, nationalityOther: true, civilRegistryNumber: true, civilRegistryPlace: true },
@@ -415,7 +416,7 @@ export async function addEmployment(actor: Actor, input: z.input<typeof addEmplo
   const data = parseInput(addEmploymentInput, input);
   return inTransaction(async (tx) => {
     await canWritePersonal(tx, actor, data.memberId);
-    await requireAsked(tx, "employment.currentJob");
+    await requireAskedFor(tx, "employment.currentJob", data.memberId);
     const other = await checkJobTitle(tx, data, null);
     const fields = employmentData(data);
     if (!other) fields.jobTitleOther = null;
@@ -432,7 +433,7 @@ export async function updateEmployment(actor: Actor, input: z.input<typeof updat
   const { employmentId, ...input2 } = parseInput(updateEmploymentInput, input);
   return inTransaction(async (tx) => {
     const { row: head } = await rowForChange(tx, actor, "employment", employmentId);
-    await requireAsked(tx, "employment.currentJob");
+    await requireAskedFor(tx, "employment.currentJob", head.memberId);
     const before = await tx.memberEmployment.findUniqueOrThrow({ where: { id: head.id } });
     const fields = employmentData(input2);
     const titleId = input2.jobTitleId === undefined ? before.jobTitleId : blank(input2.jobTitleId);

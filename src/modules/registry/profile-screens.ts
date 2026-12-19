@@ -7,7 +7,7 @@ import { memberTarget } from "./placement";
 import { healthSeen } from "./profile";
 import { siblingsBlock } from "./siblings";
 import { loadCustomBlocks } from "./custom-fields";
-import { loadConfig } from "./config";
+import { loadMemberConfig } from "./member-config";
 import { formView } from "./form-view";
 
 /**
@@ -208,8 +208,8 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string, wan
         : [],
     };
 
-    // The troop's own fields of these sections (increment 4d), each by its own access.
-    const config = await loadConfig(db, "published");
+    // The troop's own fields of these sections (increment 4d), each by its own access; the form as this member is asked it (13c).
+    const config = await loadMemberConfig(db, id);
     const custom = readP || readR ? await loadCustomBlocks(db, grants, id, ["personal", "education", "residence", "employment", "emergency"], { config }) : null;
     const siblings = readP ? await siblingsBlock(db, grants, id, { write: editP, search: wanted.siblingSearch?.slice(0, 80) ?? null }) : null;
 
@@ -253,7 +253,7 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
       allowed(tx, grants, "members.restricted.read", target),
     ]);
     await auditTx(tx, actor, "member.health.read", { resource: "member", id });
-    const config = await loadConfig(tx, "published");
+    const config = await loadMemberConfig(tx, id);
     const custom = await loadCustomBlocks(tx, grants, id, ["health"], { config });
     const health = await tx.memberHealthProfile.findUnique({
       where: { memberId: id },
