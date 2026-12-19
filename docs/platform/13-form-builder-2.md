@@ -4,7 +4,9 @@
 13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
 at 18:17 UTC; §1.6). **13b live 2026-12-18** (migration `20261221120000_field_defaults` at
 18:59 UTC, the code at 19:03 UTC; §2.4). **13c live 2026-12-19** (migration
-`20261222120000_form_categories` at 10:13 UTC, the code at 10:18 UTC; §3.1).
+`20261222120000_form_categories` at 10:13 UTC, the code at 10:18 UTC; §3.1). **13d built
+2026-12-19** (§4.1), not yet on production: its migration `20261223120000_field_conversion`
+waits for the user's approval.
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it
@@ -338,12 +340,131 @@ the conditions.
 
 Production has no custom field yet, so 13d comes last.
 
+### 4.1 As built (2026-12-19)
+
+* **A migration after all.** 13d was expected to need none. But the new field must
+  remember which field it replaces, durably and without change: the version that makes
+  it is later superseded, the values move afterwards, and the history must name both.
+  Hence one nullable column, `FieldDefinition.convertedFromId` (§5).
+* **Step 1, in a draft: «تغيير النوع».** The builder links to the wizard on a custom field
+  of any type but a file, outside the health section. The wizard shows:
+  - the field: its type, section, sensitivity and key, and how many members hold a value
+    or an explicit answer in it (and how many of those the reader may not read);
+  - the new type to choose (any other but a file);
+  - a preview on the stored data, with nothing written: each distinct content and what it
+    becomes, with how many members, and «لا يتحوّل» for the contents that don't convert;
+    the new select's options; whether the old default converts.
+
+  Only values the reader may read are shown: the field's sensitivity and access rules
+  apply member by member, as anywhere. The others are only counted.
+
+  «إنشاء الحقل الجديد وتعطيل الحالي» then makes a new custom field of the new type, in the
+  same section, just after the old one. It takes the old field's:
+  - name (editable), English name, help and required rule;
+  - explicit answers accepted, sensitivity and export;
+  - access rules, categories and conditions.
+
+  Limits are kept between numbers, or between texts. A select's options:
+  - from a select: the same options, keys included;
+  - from a yes-no question: «نعم» and «لا»;
+  - from text, numbers or dates: the distinct values stored that the reader may read, most
+    frequent first. More than 100 is refused (`CONVERSION_TOO_MANY_OPTIONS`): the field is
+    then made without options, to be added by hand.
+
+  The old default carries over when it converts. The key is the old one's with `_v2`
+  (`_v3`…), unless another is given. The old field is disabled in the draft, with every
+  value kept.
+
+  Refused:
+  - a field already replaced in this draft (`FIELD_ALREADY_CONVERTED`). Discarding the draft
+    undoes the change; the new field stays unused, and its key is never reused;
+  - an official field, a file, a health field, or the same type
+    (`FIELD_CONVERSION_NOT_ALLOWED`).
+
+  Fields whose conditions read the old field are left as they are. The draft's problems
+  list them (a condition on a disabled field), to be pointed at the new field before
+  publishing. It needs profile-config.edit; a restricted field also needs roles.manage, as
+  for its access rules. Audited as `config.field.convert`: the keys, the type, how many
+  options, whether the default was kept.
+* **Step 2, once published: «نقل القيم».** The new field's page covers each member whose
+  old content the reader may read and whose new field they may write. It shows:
+  - what moves: value by value, grouped, with how many members;
+  - the explicit answers that move («غير معروف», «لا ينطبق»), when the new field accepts
+    them, with their original text;
+  - what doesn't convert, by member, linked to the page where the value is entered;
+  - counts of the rest: members whose new field already holds a value or an answer (never
+    replaced), and members who aren't the reader's.
+
+  «نقل N قيمة» writes them, one member per transaction, checking again there the reader's
+  access and that the new field is still empty. Each move is an edit of the member's
+  section by that person, like a form's save:
+  - audited `member.custom_field.update` (or `member.field_response.set`) by key, with
+    `convertedFrom`, never the value;
+  - it makes that person the section's last editor, so a verified section goes back to
+    review and someone else verifies it (**to confirm**, §6).
+
+  It can be run again: what has moved is skipped. It is refused while the new field isn't
+  asked or the old one still is (`CONVERSION_NOT_READY`). It is also refused while the new
+  field is less protected than the old (`CONVERSION_LESS_PROTECTED`): a lower sensitivity,
+  or access rules wider than the old field's. A member's content moves whatever their
+  categories or the field's conditions: a stored value is kept as stored, and the form
+  decides what it shows. The old field keeps every value, shown read only with the
+  disabled fields on «معلومات إضافية». Each run is audited as `config.field.convert_values`,
+  with its counts.
+* **Reading values.** A value is first read as text:
+  - an option by its Arabic or English name, or its key;
+  - a yes-no answer as «نعم» or «لا»;
+  - a date as YYYY-MM-DD.
+
+  It is then read as the new type, with the checks a form applies (its limits, its active
+  options):
+  - digits may be Arabic-Indic;
+  - a date may be written year first or **day first** (12/3/2015 is 12 March 2015, as in
+    Lebanon: **to confirm**), with `/`, `-` or `.`;
+  - a date and time is a date followed by HH:MM;
+  - a whole number written with decimals (12.0) counts as whole;
+  - a multiple choice from text is cut at «،», «,», «؛» and «;», and each part must be an
+    option.
+
+  Nothing else is guessed: «حوالي ٣», «أوائل 2014», a two-digit year or an inactive option
+  don't convert. Dates are shown in words (12 آذار 2015), so the day and the month can't be
+  mistaken.
+* **Health is excluded** (**to confirm**): a health field doesn't change type, in the code
+  and in the database. Its values stay on the health page, where reading them is audited.
+* **What changed.** Each version in «سجلّ النسخ» except the first links to «ما الذي تغيّر»:
+  its changes since the version numbered just before it (a discarded draft leaves a gap).
+  They are listed per section, in its order, one sentence each:
+  - sections: new, renamed, description or position, enabled or disabled, categories;
+  - fields:
+    - new, with its type, the field it replaces, whether required, its conditions, access,
+      categories and default;
+    - renamed, help or position changed, asked or hidden;
+    - enabled or disabled, and when disabled, the type of the field replacing it;
+    - required, the explicit answers accepted, sensitivity, export, display, limits,
+      default;
+  - options: added, renamed, deactivated, reactivated, reordered;
+  - conditions, access rules (by role name) and categories (by stage name);
+  - a field gone from the form.
+
+  This is configuration only, never a member's value. The publish page lists the draft's
+  changes under «ما الذي يتغيّر», before its impact.
+* **Database**, migration `20261223120000_field_conversion`: the nullable column
+  `FieldDefinition.convertedFromId`, with its index and foreign key (restrict on delete and
+  on update). It replaces `rf_field_definition_guard()`:
+  - the link is set when the field is made and never changes (`RF_FIELD_IDENTITY_IMMUTABLE`);
+  - it is allowed only between two custom fields, neither a file, of different types, in
+    the same section, outside the health section, the new one at least as sensitive by its
+    floor (`RF_FIELD_CONVERSION_NOT_ALLOWED`).
+
+  No row is written.
+
 ## 5. Order of the work
 
 1. 13a, migration `20261220120000_form_core_fields`, then the pages.
 2. 13b, migration `20261221120000_field_defaults` (the default value, §2.4).
 3. 13c, migration `20261222120000_form_categories` (the categories, §3.1).
-4. 13d, no migration expected.
+4. 13d, migration `20261223120000_field_conversion` (the link between a field and the field
+   it replaces, §4.1): none was expected, but the link must outlive the draft that makes it.
 
 Each is applied on production only with the user's approval naming its migration.
 
@@ -360,4 +481,7 @@ Each is applied on production only with the user's approval naming its migration
   keys, never names); that a section with nothing asked needs no review (§1.3); that
   «غير معروف» is never a default and a yes-no question's default is «نعم» or «لا» (§2.4);
   that a verified file stays verified when its member changes category, until its next
-  refresh (§3.1); that حسابي shows only what the member is asked (§3.1).
+  refresh (§3.1); that حسابي shows only what the member is asked (§3.1); that dates are read
+  day first when a field changes type (12/3/2015 is 12 March), that a health field never
+  changes type, and that moving a value is an edit of the member's section, sending a
+  verified section back to review (§4.1).
