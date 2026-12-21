@@ -3443,6 +3443,15 @@ Checked before merging, 2026-12-21:
 - Statements per page, counted in the local database's log over 44 page views: 1,384
   before, 1,068 after.
 
+**Done on production, 2026-12-21**, with the user's approval ("go ahead, merge and push"):
+- before: `mis…/api/auth/csrf` answered from `iad1` in 0.5 to 1.5 s;
+- merged to `main` (`000ae84`, which also carried 14b's record), pushed at 16:46 UTC,
+  deployed by Vercel at 16:48 UTC;
+- after: `x-vercel-id` shows `fra1`; the same request answers in 0.35 to 0.5 s (about 0.2 s
+  of it the connection's setup), once 22 s, the new deployment's first start;
+- signed out, `mis…/admin`, `mis…/admin/members` and `mis…/admin/site` go to the sign-in
+  page; `mis…/login` and the public home page answer.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
