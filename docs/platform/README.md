@@ -591,8 +591,8 @@ Proven by `tests/office-options.test.ts` and the integration tests (authorizatio
 portal, auth, activities, funds, equipment, letters, member lists, badges); rehearsed on a
 local copy of production's data, rollback and re-apply included (runbook §4).
 
-**Registry increment 14b, what is removed and former members (built 2026-12-21, waiting for
-the user's approval to go live):** migration `20261225120000_removals` (no table or column;
+**Registry increment 14b, what is removed and former members (live 2026-12-21: the migration
+at 12:26 UTC, the code at 12:30 UTC):** migration `20261225120000_removals` (no table or column;
 role permissions, office options, one setting and five roles' descriptions). From the
 user's review:
 - **health goes with the file**, by the user's explicit choice against the original rule:
@@ -608,6 +608,24 @@ Proven by `tests/health-rules.test.ts`, `tests/office-options.test.ts` and the i
 tests (`health-follows-file`, `former-members`, `field-responses`, authorization, profile,
 documents, reports, member lists and the rest rewritten where the rules changed);
 rehearsed on a local copy of production's data, rollback and re-apply included (runbook
+§4).
+
+**Increment 15, speed and the admin's look (built 2026-12-21; no migration):** asked for by the
+user ("enhance the UI/UX to the max, and enhance the speed of the system"):
+- **speed** (D135): the server's functions move to Frankfurt (`fra1`, in `vercel.json`), next
+  to the database, which they reached across the Atlantic; a page reads a reader's grants
+  and a member's place once; the published form is kept in memory per version, frozen.
+  Measured locally over 44 page views: 1,384 statements before, 1,068 after (a member's
+  profile 97 to 48, the troop leader's home 41 to 22);
+- **look** (D136): the menu grouped by work, with icons, the site's content folded into one
+  block with its own page; a page search (Ctrl+K) for pages and for members within the
+  reader's scope; a progress bar; the home page with what waits first; filters without a
+  reload, the member list as cards on phones; headers, tables, tabs and empty states
+  restyled.
+
+Proven by the integration tests (`config`: the published form read once per version and
+frozen; `former-members`: the search finds exactly the members whose file the reader
+opens), the rest unchanged; checked in the built app at desktop and phone widths (runbook
 §4).
 
 **Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, 2026-12-18, then

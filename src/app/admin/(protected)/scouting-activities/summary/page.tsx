@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getAttendanceSummaryScreen } from "@/modules/registry";
@@ -46,7 +47,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
         subtitle="نسب الحضور لكلّ وحدة وكلّ عضو في الفترة المختارة، ومن غاب دون عذر عن آخر 3 اجتماعات أسبوعية. لا يُحتسب إلا ما يشمله دورك."
       />
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3">
+      <Form action="" className="mb-6 flex flex-wrap items-end gap-3">
         <Field label="الوحدة">
           <select name="unit" defaultValue={unit?.id ?? ""} className={inputClass}>
             <option value="">كلّ الوحدات</option>
@@ -66,7 +67,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
         <button type="submit" className={buttonClass("secondary")}>
           عرض
         </button>
-      </form>
+      </Form>
 
       {overview && total && (
         <Section title="الوحدات" description={RATES_NOTE}>

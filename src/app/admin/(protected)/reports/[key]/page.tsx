@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -207,7 +208,7 @@ export default async function ReportPage({
         </div>
       </PageHeader>
 
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-3 print:hidden">
+      <Form action="" className="mb-6 flex flex-wrap items-end gap-3 print:hidden">
         {form.date && (
           <Field label={form.date}>
             <input name="date" type="date" defaultValue={report.filters.date ?? ""} className={inputClass} />
@@ -261,7 +262,7 @@ export default async function ReportPage({
             عرض
           </button>
         )}
-      </form>
+      </Form>
       {form.period === "year" && (
         <p className="-mt-4 mb-6 text-xs text-brand-ink/55 print:hidden">
           تبدأ السنة الكشفية في 1 أيلول وتنتهي في 31 آب. لفترة أخرى، اختاروا «من يوم إلى يوم» واكتبوا اليومين.

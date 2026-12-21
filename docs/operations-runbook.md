@@ -3397,6 +3397,52 @@ Checked before merging, 2026-12-21:
     the personal data page; the verification, proposals and retention pages gone;
   - the troop leader: the roles page with no protected marks, the home page.
 
+**Done on production, 2026-12-21**, with the user's approval ("go ahead, apply the migration
+20261225120000_removals, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-21-before-removals-apply` (read-only, 133 tables; with
+  the rollback, the checks and the compare);
+- precheck all as expected (49 applied; no proposal waiting or kept; the eight permissions
+  on eight roles, 8 live grants of them, no office option; the proposals off;
+  `members.former.read` on no unit or group role; the five descriptions as 14a left them);
+- applied at 12:26 UTC; verify all OK (50 applied; none of the eight on any role or
+  office; `members.former.read` on the unit leader's and the group leader's roles; the log
+  entries, `audit_d132_` 8 and `audit_d133_` 2; what is kept unchanged); no drift;
+- compared with the backup: `AuditLog` 546 to 556, `Role` (the five descriptions),
+  `RolePermission` 232 to 217, and the migration's entry; every other table identical; 133
+  tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`91a6469`, which also carried 14a's record), pushed at 12:28 UTC,
+  deployed by Vercel at 12:30 UTC;
+- signed out, `mis…/admin/members`, `mis…/admin/roles` and `mis…/admin/health-edits` go to
+  the sign-in page; `mis…/login` and the home page answer.
+
+### Applying increment 15: speed and the admin's look
+
+No migration, no setting, variable or R2 change (06 D135–D136). One new file, `vercel.json`,
+moves the server's functions from Washington (`iad1`) to Frankfurt (`fra1`), next to the
+database (eu-central-1) and the EU bucket. Vercel applies it with the deployment; the public
+site's functions move too.
+
+1. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+2. Signed out: `mis…/api/auth/csrf` answers with an `x-vercel-id` whose second part is
+   `fra1` (it was `iad1`); `mis…/admin` goes to the sign-in page; `mis…/login` and the public
+   home page answer.
+3. Signed in: the menu, the page search (Ctrl+K), a filter on the members page.
+
+Rollback: promote the previous deployment on Vercel, or revert the merge. Nothing in the
+database to undo.
+
+Checked before merging, 2026-12-21:
+- 279 unit tests and 339 integration tests (two new: the published form read once per
+  version and frozen; the page search finds exactly the members whose file the reader
+  opens, for every reader and member); typecheck, lint, the production build.
+- The built app ran locally on made-up data: 21 pages for the troop leader, a unit's leader
+  and a unit's secretary, at 1280 and 390 pixels wide, with no error and nothing wider than
+  the screen; a filter, the pager and a search on the users page change the page without
+  reloading it; the progress bar shows on a click and goes when the page arrives; the
+  site's block folds and opens; the search finds a member by name.
+- Statements per page, counted in the local database's log over 44 page views: 1,384
+  before, 1,068 after.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

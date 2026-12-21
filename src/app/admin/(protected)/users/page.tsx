@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -62,7 +63,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       )}
 
       <Section title="بحث">
-        <form action="/admin/users" className="flex flex-wrap gap-3">
+        <Form action="/admin/users" className="flex flex-wrap gap-3">
           <input name="q" defaultValue={params.q ?? ""} placeholder="اسم المستخدم أو الاسم أو رقم العضوية" className={`${inputClass} max-w-sm`} />
           <select name="status" defaultValue={status} className={`${inputClass} max-w-[12rem]`}>
             <option value="active">الحسابات الفعّالة</option>
@@ -73,7 +74,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             <Search className="h-4 w-4" aria-hidden="true" />
             بحث
           </button>
-        </form>
+        </Form>
       </Section>
 
       <Section title={`الحسابات (${screen.total})`}>

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Plus, Search, TableProperties } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -5,6 +6,7 @@ import { getMembersScreen } from "@/modules/registry";
 import { ACTIVITY_STATUS_LABELS, departureReasonLabel, formatDay, MEMBERSHIP_STATUS_LABELS } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
 import { Badge, Empty, PageHeader, Pager, Section, Table, inputClass } from "../_registry/ui";
+import { AutoSubmit } from "../_registry/auto-submit";
 import { buttonClass } from "../_registry/buttons";
 
 export const dynamic = "force-dynamic";
@@ -67,10 +69,12 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       </PageHeader>
 
       <Section title="بحث وتصفية">
-        <form action="/admin/members" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <label className="block lg:col-span-2">
+        <Form action="/admin/members" className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+          <AutoSubmit />
+          <label className="relative col-span-2 block">
             <span className="sr-only">بحث</span>
-            <input name="q" defaultValue={params.q ?? ""} placeholder="الاسم أو رقم العضوية" className={inputClass} />
+            <Search className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink/35" aria-hidden="true" />
+            <input type="search" name="q" defaultValue={params.q ?? ""} placeholder="الاسم أو رقم العضوية" className={`${inputClass} pr-10`} />
           </label>
           <label className="block">
             <span className="sr-only">الوحدة</span>
@@ -102,57 +106,98 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
               {screen.can.seeFormer && <option value="all">الجميع</option>}
             </select>
           </label>
-          <div className="sm:col-span-2 lg:col-span-6">
-            <button type="submit" className={buttonClass("secondary")}>
+          <div>
+            <button type="submit" className={`${buttonClass("secondary")} w-full`}>
               <Search className="h-4 w-4" aria-hidden="true" />
               بحث
             </button>
           </div>
-        </form>
+        </Form>
       </Section>
 
       <Section title={`النتائج (${screen.total})`}>
         {screen.rows.length === 0 ? (
           <Empty>لا يوجد أعضاء مطابقون.</Empty>
         ) : (
-          <Table head={["الاسم", "رقم العضوية", "الوحدة", "المجموعات", "الحالة", ...(status === "current" ? [] : ["ترك"])]}>
-            {screen.rows.map((m) => (
-              <tr key={m.id} className="hover:bg-brand-purple-tint/40">
-                <td className="px-2 py-2.5">
-                  <Link href={`/admin/members/${m.id}`} className="font-semibold text-brand-purple hover:underline">
-                    {m.fullName}
+          <>
+            {/* Phones: one card per member. */}
+            <ul className="-mx-1 space-y-2 sm:hidden">
+              {screen.rows.map((m) => (
+                <li key={m.id}>
+                  <Link
+                    href={`/admin/members/${m.id}`}
+                    className="flex items-start gap-3 rounded-xl border border-brand-purple/10 p-3 transition active:bg-brand-purple-tint"
+                  >
+                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-purple-tint text-sm font-bold text-brand-purple">
+                      {m.fullName.trim().charAt(0)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-brand-ink">{m.fullName}</span>
+                        <StatusBadges m={m} />
+                      </span>
+                      <span className="mt-0.5 block text-xs text-brand-ink/55">
+                        <bdi dir="ltr">{m.memberCode}</bdi> · {m.unit?.title ?? "بلا وحدة"}
+                        {m.groups.length ? ` · ${m.groups.map((g) => g.name).join("، ")}` : ""}
+                      </span>
+                      {status !== "current" && m.left && (
+                        <span className="mt-1 block text-xs text-brand-ink/60">
+                          ترك: {m.left.place} — <bdi dir="ltr">{formatDay(m.left.date)}</bdi> · {departureReasonLabel(m.left.reason, m.left.level)}
+                        </span>
+                      )}
+                    </span>
                   </Link>
-                </td>
-                <td className="px-2 py-2.5 text-xs" dir="ltr">
-                  {m.memberCode}
-                </td>
-                <td className="px-2 py-2.5">{m.unit?.title ?? <span className="text-brand-ink/40">بلا وحدة</span>}</td>
-                <td className="px-2 py-2.5">{m.groups.map((g) => g.name).join("، ")}</td>
-                <td className="px-2 py-2.5">
-                  <div className="flex flex-wrap gap-1">
-                    {m.membershipStatus !== "ACTIVE" && (
-                      <Badge tone={m.membershipStatus === "ENDED" ? "gray" : "amber"}>{MEMBERSHIP_STATUS_LABELS[m.membershipStatus]}</Badge>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block">
+              <Table head={["الاسم", "رقم العضوية", "الوحدة", "المجموعات", "الحالة", ...(status === "current" ? [] : ["ترك"])]}>
+                {screen.rows.map((m) => (
+                  <tr key={m.id} className="hover:bg-brand-purple-tint/40">
+                    <td className="px-2 py-2.5">
+                      <Link href={`/admin/members/${m.id}`} className="font-semibold text-brand-purple hover:underline">
+                        {m.fullName}
+                      </Link>
+                    </td>
+                    <td className="px-2 py-2.5 text-xs" dir="ltr">
+                      {m.memberCode}
+                    </td>
+                    <td className="px-2 py-2.5">{m.unit?.title ?? <span className="text-brand-ink/40">بلا وحدة</span>}</td>
+                    <td className="px-2 py-2.5">{m.groups.map((g) => g.name).join("، ")}</td>
+                    <td className="px-2 py-2.5">
+                      <StatusBadges m={m} />
+                    </td>
+                    {status !== "current" && (
+                      <td className="px-2 py-2.5 text-sm">
+                        {m.left ? (
+                          <>
+                            {m.left.place} — <bdi dir="ltr">{formatDay(m.left.date)}</bdi>
+                            <span className="block text-xs text-brand-ink/60">{departureReasonLabel(m.left.reason, m.left.level)}</span>
+                          </>
+                        ) : null}
+                      </td>
                     )}
-                    {m.activityStatus && m.activityStatus !== "ACTIVE" && <Badge tone="gray">{ACTIVITY_STATUS_LABELS[m.activityStatus]}</Badge>}
-                    {m.membershipStatus === "ACTIVE" && (!m.activityStatus || m.activityStatus === "ACTIVE") && <Badge tone="green">فعّال</Badge>}
-                  </div>
-                </td>
-                {status !== "current" && (
-                  <td className="px-2 py-2.5 text-sm">
-                    {m.left ? (
-                      <>
-                        {m.left.place} — <bdi dir="ltr">{formatDay(m.left.date)}</bdi>
-                        <span className="block text-xs text-brand-ink/60">{departureReasonLabel(m.left.reason, m.left.level)}</span>
-                      </>
-                    ) : null}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </Table>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          </>
         )}
         <Pager page={screen.page} pageSize={screen.pageSize} total={screen.total} href={(p) => query({ page: String(p) })} />
       </Section>
     </div>
+  );
+}
+
+/** The member's membership and activity, as the list shows them. */
+function StatusBadges({ m }: { m: { membershipStatus: keyof typeof MEMBERSHIP_STATUS_LABELS; activityStatus: keyof typeof ACTIVITY_STATUS_LABELS | null } }) {
+  return (
+    <span className="flex shrink-0 flex-wrap gap-1">
+      {m.membershipStatus !== "ACTIVE" && (
+        <Badge tone={m.membershipStatus === "ENDED" ? "gray" : "amber"}>{MEMBERSHIP_STATUS_LABELS[m.membershipStatus]}</Badge>
+      )}
+      {m.activityStatus && m.activityStatus !== "ACTIVE" && <Badge tone="gray">{ACTIVITY_STATUS_LABELS[m.activityStatus]}</Badge>}
+      {m.membershipStatus === "ACTIVE" && (!m.activityStatus || m.activityStatus === "ACTIVE") && <Badge tone="green">فعّال</Badge>}
+    </span>
   );
 }

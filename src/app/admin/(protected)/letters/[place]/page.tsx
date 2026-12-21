@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Paperclip } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -112,7 +113,7 @@ export default async function RegisterPage({
           </Section>
         )}
 
-        <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+        <Form action="" className="mb-4 flex flex-wrap items-end gap-2">
           <input type="hidden" name="dir" value={incoming ? "in" : "out"} />
           <label className="text-sm font-semibold text-brand-ink/80">
             السنة
@@ -138,7 +139,7 @@ export default async function RegisterPage({
             عرض
           </button>
           {letters.length > 0 && <PrintButton />}
-        </form>
+        </Form>
 
         {letters.length === 0 ? (
           <Empty>

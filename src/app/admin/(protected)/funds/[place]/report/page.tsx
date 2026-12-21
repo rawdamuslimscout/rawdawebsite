@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getSiteSettings } from "@/lib/data";
@@ -59,7 +60,7 @@ export default async function FundReportPage({
               الشهر التالي
             </Link>
           )}
-          <form method="get" className="flex items-end gap-2">
+          <Form action="" className="flex items-end gap-2">
             <label className="text-sm font-semibold text-brand-ink/80">
               شهر آخر
               <input type="month" name="month" defaultValue={month.key} min={month.earliest} max={month.latest} className={`${inputClass} mt-1`} dir="ltr" />
@@ -67,7 +68,7 @@ export default async function FundReportPage({
             <button type="submit" className={buttonClass("secondary")}>
               عرض
             </button>
-          </form>
+          </Form>
         </nav>
       </div>
 

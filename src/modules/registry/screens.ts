@@ -252,6 +252,42 @@ const listScreenInput = z.object({
 
 export const MEMBERS_PAGE_SIZE = 25;
 
+const quickSearchInput = z.object({ search: textSchema(100).default("") });
+
+/**
+ * The page search (Ctrl+K, 15b): up to 8 members the reader may open, by
+ * name or member code, with general data only (the member list's own columns).
+ * The same scope as the member list, so it finds no one the list wouldn't.
+ */
+export async function searchMembersQuick(actor: Actor, input: z.input<typeof quickSearchInput>) {
+  const search = parseInput(quickSearchInput, input).search.trim();
+  return read(async (db) => {
+    const grants = await actorGrants(db, actor);
+    const visible = memberScopeWhere(grants, "members.read");
+    if (!visible || search.length < 2) return [];
+    const code = parseMemberCode(search);
+    const rows = await db.member.findMany({
+      where: { AND: [visible, code ? { memberCode: code } : { fullName: { contains: search, mode: "insensitive" } }] },
+      select: {
+        id: true,
+        memberCode: true,
+        fullName: true,
+        membershipStatus: true,
+        unitMemberships: { where: { endDate: null }, select: { unit: { select: { title: true } } }, take: 1 },
+      },
+      orderBy: [{ fullName: "asc" }, { id: "asc" }],
+      take: 8,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      memberCode: r.memberCode,
+      fullName: r.fullName,
+      ended: r.membershipStatus === "ENDED",
+      unit: r.unitMemberships[0]?.unit.title ?? null,
+    }));
+  });
+}
+
 /** The member list with the filters the reader can use and whether they may register members. */
 export async function getMembersScreen(actor: Actor, input: z.input<typeof listScreenInput> = {}) {
   const { unitId, groupId, status, search, page } = parseInput(listScreenInput, input);

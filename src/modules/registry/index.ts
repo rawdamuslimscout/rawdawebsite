@@ -167,6 +167,7 @@ export {
   getWorkspace,
   getMyAccount,
   getMembersScreen,
+  searchMembersQuick,
   getMemberScreen,
   getUnitsScreen,
   getUnitScreen,

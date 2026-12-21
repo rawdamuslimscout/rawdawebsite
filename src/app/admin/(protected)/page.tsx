@@ -1,58 +1,77 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, KeyRound, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
-import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
-import { getContentCounts } from "@/lib/admin-dashboard";
+import { ArrowLeft, Award, BarChart3, BellRing, Building2, CalendarCheck, CheckCircle2, CircleUser, ClipboardList, Globe, KeyRound, Mail, NotebookPen, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { countBadgeFollowUp, countEquipment, countFunds, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
 
-function Card({
-  href,
-  icon: Icon,
-  title,
-  description,
-  count,
-}: {
+type CardData = {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   description: string;
   count?: number | null;
-}) {
+};
+
+/** Something waiting for this user: the number first, then what it is. */
+function AttentionCard({ href, icon: Icon, title, description, count }: CardData) {
   return (
     <Link
       href={href}
-      className="flex items-center justify-between gap-3 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+      className="group flex items-start gap-4 rounded-2xl border border-amber-200/70 bg-gradient-to-l from-amber-50 to-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
     >
-      <span className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-purple-tint text-brand-purple">
-          <Icon className="h-5 w-5" />
-        </span>
-        <span>
-          <span className="block font-display text-base font-semibold text-brand-ink">{title}</span>
-          <span className="block text-xs leading-5 text-brand-ink/55">{description}</span>
-        </span>
+      <span className="flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100 px-2 font-display text-xl font-bold text-amber-800">
+        {count}
       </span>
-      {typeof count === "number" ? (
-        <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">{count}</span>
-      ) : (
-        <ArrowLeft className="h-4 w-4 shrink-0 text-brand-ink/30" />
-      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold text-brand-ink">
+          <Icon className="h-4 w-4 shrink-0 text-amber-700" />
+          {title}
+        </span>
+        <span className="mt-0.5 block text-xs leading-5 text-brand-ink/60">{description}</span>
+      </span>
+      <ArrowLeft className="mt-1 h-4 w-4 shrink-0 text-brand-ink/25 transition group-hover:-translate-x-0.5 group-hover:text-amber-700" aria-hidden="true" />
     </Link>
   );
 }
 
+/** A section of the portal. */
+function Tile({ href, icon: Icon, title, description, count }: CardData) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-start gap-3.5 rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-purple-tint text-brand-purple transition group-hover:bg-brand-purple group-hover:text-white">
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="font-display text-[15px] font-semibold text-brand-ink">{title}</span>
+          {typeof count === "number" && (
+            <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-0.5 text-xs font-bold text-brand-purple">{count}</span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-xs leading-5 text-brand-ink/55">{description}</span>
+      </span>
+    </Link>
+  );
+}
+
+const todayLabel = () =>
+  new Intl.DateTimeFormat("ar-LB-u-nu-latn", { timeZone: "Asia/Beirut", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+
 /**
- * The admin home: every signed-in user lands here and sees only the sections
- * their roles open (a member without roles sees their own account).
+ * The admin home: every signed-in user lands here. First what waits for them
+ * (only what their roles reach, and only when there is something), then the
+ * sections their roles open (a member without roles sees their own account).
+ * The public site's content has its own page since 15b (/admin/site).
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, letters, meetings, funds, equipment] = await Promise.all([
+  const [workspace, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, letters, meetings, funds, equipment] = await Promise.all([
     load(() => getWorkspace(actor)),
-    getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
     load(() => countBadgeFollowUp(actor)),
     load(() => countNewJoinApplications(actor)),
@@ -161,81 +180,68 @@ export default async function AdminHome() {
     can.roles && { href: "/admin/roles", icon: ShieldCheck, title: "الأدوار", description: "الأدوار وصلاحيات كلّ منها" },
     can.offices && { href: "/admin/offices", icon: SlidersHorizontal, title: "صلاحيات المهامّ", description: "ما يستطيعه كلّ صاحب مهمّة في مستواك" },
   ].filter((c): c is Exclude<typeof c, false> => Boolean(c));
-  const entries = Object.values(resourceRegistry).filter((r) => !r.navHidden);
+  // What waits for this user (a number) and the sections (no number, or the members' count).
+  const attention = registryCards.filter((c) => typeof c.count === "number" && c.href !== "/admin/members");
+  const tiles: CardData[] = [
+    ...registryCards.filter((c) => !attention.includes(c)),
+    ...(can.badges ? [{ href: "/admin/badges", icon: Award, title: "دليل الشارات", description: "شارات الهواية: أسماؤها وصورها ومتطلباتها" }] : []),
+    {
+      href: "/admin/me",
+      icon: CircleUser,
+      title: "حسابي",
+      description: workspace.hasMemberRecord ? "بياناتي في السجلّ، وحداتي ومهامّي، وكلمة المرور" : "بيانات الحساب وكلمة المرور",
+    },
+    ...(can.site ? [{ href: "/admin/site", icon: Globe, title: "محتوى الموقع العامّ", description: "الأخبار والأنشطة والصور وكلّ ما يظهر للزوّار" }] : []),
+  ];
+  const onlyAccount = registryCards.length === 0 && !can.site;
 
   return (
     <div>
-      <h1 className="font-display text-2xl font-bold text-brand-ink">أهلًا، {workspace.displayName}</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-brand-ink/65">
-        تظهر لك هنا الأقسام التي تسمح بها أدوارك في الفوج.
-      </p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-brand-turquoise-dark">{todayLabel()}</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-brand-ink sm:text-3xl">أهلًا، {workspace.displayName}</h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-brand-ink/60">ما ينتظرك أوّلًا، ثمّ الأقسام التي تفتحها لك أدوارك في الفوج.</p>
+        </div>
+      </header>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card
-          href="/admin/me"
-          icon={CircleUser}
-          title="حسابي"
-          description={workspace.hasMemberRecord ? "بياناتي في السجلّ، وحداتي ومهامّي، وكلمة المرور" : "بيانات الحساب وكلمة المرور"}
-        />
-        {registryCards.map((c) => (
-          <Card key={c.title} {...c} />
-        ))}
-        {can.badges && <Card href="/admin/badges" icon={Award} title="دليل الشارات" description="شارات الهواية: أسماؤها وصورها ومتطلباتها" />}
-      </div>
-
-      {registryCards.length === 0 && !contentCounts && (
-        <p className="mt-6 max-w-2xl rounded-xl bg-white p-4 text-sm leading-7 text-brand-ink/70 shadow-sm">
-          لا توجد لحسابك أدوار إدارية في الفوج. إن كنت قائدًا أو مسؤولًا وتحتاج إلى أحد الأقسام، اطلب من مسؤول الحسابات منحك
-          الدور المناسب.
-        </p>
-      )}
-
-      {contentCounts && (
-        <>
-          <h2 className="mt-10 font-display text-xl font-bold text-brand-ink">محتوى الموقع العامّ</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-brand-ink/65">
-            كلّ بطاقة تذكر لك أين يظهر هذا المحتوى في الموقع، والتغييرات تظهر مباشرة بعد الحفظ.
-          </p>
-          {[...contentCounts.values()].length > 0 && [...contentCounts.values()].every((c) => c === null) && (
-            <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
-              تعذّر الاتصال بقاعدة البيانات الآن. حدّث الصفحة بعد قليل، وإن استمرت المشكلة تواصل مع المطوّر.
+      {!onlyAccount && (
+        <section aria-labelledby="attention-title" className="mt-7">
+          <h2 id="attention-title" className="flex items-center gap-2 font-display text-lg font-bold text-brand-ink">
+            <BellRing className="h-5 w-5 text-amber-600" aria-hidden="true" />
+            ينتظرك
+          </h2>
+          {attention.length ? (
+            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {attention.map((c) => (
+                <AttentionCard key={c.title} {...c} />
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 flex items-center gap-2.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-800">
+              <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              لا شيء ينتظرك الآن.
             </p>
           )}
-          <div className="mt-4">
-            <Card href="/admin/site-settings" icon={Settings} title="إعدادات الموقع العامة" description="اسم الفوج، رقم الهاتف، العنوان، رابط إنستغرام، صور «عن الفوج»" />
-          </div>
-          {Object.entries(resourceGroups).map(([groupKey, groupLabel]) => {
-            const items = entries.filter((r) => r.group === groupKey);
-            if (items.length === 0) return null;
-            return (
-              <section key={groupKey} className="mt-8">
-                <h3 className="font-display text-lg font-bold text-brand-purple">{groupLabel}</h3>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((r) => {
-                    const count = contentCounts.get(r.key);
-                    return (
-                      <Link
-                        key={r.key}
-                        href={`/admin/${r.key}`}
-                        className="flex flex-col rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-display text-base font-semibold text-brand-ink">{r.label}</h4>
-                          {typeof count === "number" && (
-                            <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">
-                              {count}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-2 text-xs leading-5 text-brand-ink/55">{r.description}</p>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </>
+        </section>
+      )}
+
+      <section aria-labelledby="sections-title" className="mt-9">
+        <h2 id="sections-title" className="font-display text-lg font-bold text-brand-ink">
+          الأقسام
+        </h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {tiles.map((c) => (
+            <Tile key={c.href + c.title} {...c} />
+          ))}
+        </div>
+      </section>
+
+      {onlyAccount && (
+        <p className="mt-6 max-w-2xl rounded-2xl border border-brand-purple/10 bg-white p-4 text-sm leading-7 text-brand-ink/70 shadow-sm">
+          لا توجد لحسابك أدوار إدارية في الفوج. إن كنت قائدًا أو مسؤولًا وتحتاج إلى أحد الأقسام، اطلب من أمين سرّ الفوج منحك
+          الدور المناسب.
+        </p>
       )}
     </div>
   );
