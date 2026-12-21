@@ -214,6 +214,18 @@ test("publishing: its own permission, audited, the previous version kept", async
   await rejectsWith(updateField(editor, { fieldId: await fieldId("member.email"), isRequired: false }), "NO_DRAFT");
 });
 
+test("the published form is read once per version, frozen, and the new version is read at once (15a)", async () => {
+  // The first test read version 1; version 2 was published since: the next read is version 2.
+  const a = await loadConfig(prisma, "published");
+  assert.equal(a.number, 2);
+  assert.equal(await loadConfig(prisma, "published"), a, "the same version is not read twice");
+  assert.ok(Object.isFrozen(a) && Object.isFrozen(a.fields) && Object.isFrozen(a.fields[0]));
+  assert.throws(() => (a.fields as unknown as unknown[]).push(a.fields[0]), TypeError);
+  assert.throws(() => Object.assign(a.fields[0], { isRequired: !a.fields[0].isRequired }), TypeError);
+  // Inside a transaction the published version is still asked for each time.
+  assert.equal((await prisma.$transaction((tx) => loadConfig(tx, "published"))).versionId, a.versionId);
+});
+
 test("custom values: the sensitivity's permissions, types checked, conditions evaluated by the server", async () => {
   // A general field: members.write (the unit administrator of the member's unit).
   await setCustomFieldValues(unitAdminA, { memberId: mA, sectionKey: "general", values: { "custom.tshirt_size": "s", "custom.size_note": "أكمام قصيرة" } });

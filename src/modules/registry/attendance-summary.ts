@@ -45,11 +45,10 @@ const personOf = (grants: Grants, m: Resolved) => ({
  * every row at each of them is «غائب», among the rows the reader may see.
  */
 async function repeatedAbsences(db: Tx, grants: Grants, unitIds: readonly string[], today: Date) {
-  const meetings = new Map<string, { id: string; startDate: Date }[]>();
-  for (const unitId of unitIds) {
-    meetings.set(
-      unitId,
-      await db.scoutingActivity.findMany({
+  // One query per unit, all at once (each takes its own last meetings).
+  const held = await Promise.all(
+    unitIds.map((unitId) =>
+      db.scoutingActivity.findMany({
         where: {
           level: "UNIT",
           unitId,
@@ -62,8 +61,9 @@ async function repeatedAbsences(db: Tx, grants: Grants, unitIds: readonly string
         take: REPEATED_ABSENCE_MEETINGS,
         select: { id: true, startDate: true },
       }),
-    );
-  }
+    ),
+  );
+  const meetings = new Map<string, { id: string; startDate: Date }[]>(unitIds.map((unitId, i) => [unitId, held[i]]));
   const ids = [...meetings.values()].flat().map((m) => m.id);
   const rows = ids.length
     ? await db.attendanceRecord.findMany({

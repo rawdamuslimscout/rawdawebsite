@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { beirutToday } from "@/lib/beirut-day";
 import { withOfficeOptions } from "./office-options";
 import { FORMER_UNIT_READABLE, HEALTH_FOLLOWS, isCheckable, isPermission, type Checkable, type Permission } from "./permissions";
+import { isTransactionClient, perRender } from "./request-cache";
 
 /**
  * Authorization evaluation (docs/platform/04-authorization.md §3–4).
@@ -82,8 +83,17 @@ export async function loadOfficeChoices(db: Db, offices: readonly OfficePlace[])
   return (o: OfficePlace) => rows.filter((c) => c.positionId === o.positionId && c.groupId === o.groupId && (o.groupId !== null || c.unitId === o.unitId));
 }
 
-/** The active grants of an active user, or null (unknown or deactivated user: no access at all). */
-export async function loadGrants(db: Db, userId: string): Promise<Grants | null> {
+/**
+ * The active grants of an active user, or null (unknown or deactivated user: no access at all).
+ * Read once per server render on the shared client; inside a transaction, always from the database.
+ */
+export function loadGrants(db: Db, userId: string): Promise<Grants | null> {
+  return isTransactionClient(db) ? readGrants(db, userId) : readGrantsOnce(db, userId);
+}
+
+const readGrantsOnce = perRender((db: Db, userId: string) => readGrants(db, userId));
+
+async function readGrants(db: Db, userId: string): Promise<Grants | null> {
   if (typeof userId !== "string" || !userId) return null;
   const user = await db.user.findUnique({
     where: { id: userId },
@@ -197,12 +207,21 @@ export function evaluate(grants: Grants, permission: Checkable, target: Resolved
 
 /**
  * Resolves a member target from current data. Null when the member doesn't
- * exist. A transfer changes the result immediately: scope is never cached.
+ * exist. A transfer changes the result at once: inside a transaction it is
+ * always read, and outside one it is kept only for the rest of the same page's
+ * render, never from one request to the next.
  */
 export async function resolveTarget(db: Db, target: Target): Promise<ResolvedTarget | null> {
   if (target.kind !== "member") return target;
+  return isTransactionClient(db) ? readMemberTarget(db, target.memberId) : readMemberTargetOnce(db, target.memberId);
+}
+
+/** A member's placement, read once per server render on the shared client (as loadGrants). */
+const readMemberTargetOnce = perRender((db: Db, memberId: string) => readMemberTarget(db, memberId));
+
+async function readMemberTarget(db: Db, memberId: string): Promise<ResolvedTarget | null> {
   const member = await db.member.findUnique({
-    where: { id: target.memberId },
+    where: { id: memberId },
     select: {
       membershipStatus: true,
       unitMemberships: { select: { unitId: true, endDate: true, formerUnitMayView: true } },

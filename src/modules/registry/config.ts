@@ -191,6 +191,24 @@ async function versionId(db: Tx, which: "published" | "draft"): Promise<string |
   return v?.id ?? null;
 }
 
+/**
+ * The published versions already read, by id. A published version never
+ * changes (the database refuses: rf_config_version_guard, rf_config_row_guard,
+ * and the fields' and sections' identities are immutable), so which version is
+ * published is asked every time, and its content only once per server
+ * instance. Frozen, so no caller can change what the next one reads.
+ */
+const publishedById = new Map<string, ProfileConfig>();
+const KEEP_PUBLISHED = 4;
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value)) deepFreeze(v);
+  }
+  return value;
+}
+
 /** Loads one version: the published one (always exists), the draft (or null), or a given id. */
 export async function loadConfig(db: Tx, which: "published"): Promise<ProfileConfig>;
 export async function loadConfig(db: Tx, which: "draft" | { versionId: string }): Promise<ProfileConfig | null>;
@@ -200,6 +218,17 @@ export async function loadConfig(db: Tx, which: "published" | "draft" | { versio
     if (which === "published") fail("NOT_FOUND");
     return null;
   }
+  if (which !== "published") return readConfig(db, id);
+  const kept = publishedById.get(id);
+  if (kept) return kept;
+  const config = deepFreeze(await readConfig(db, id));
+  if (config.status !== "PUBLISHED") return config; // published and superseded meanwhile: not kept
+  if (publishedById.size >= KEEP_PUBLISHED) publishedById.clear();
+  publishedById.set(id, config);
+  return config;
+}
+
+async function readConfig(db: Tx, id: string): Promise<ProfileConfig> {
   const version = await db.profileSchemaVersion.findUnique({
     where: { id },
     select: {
