@@ -59,7 +59,7 @@ const UNIT_SECRETARY = "role_unit_secretary";
 let org: Org;
 let admin: Actor;
 let troopSecretary: { id: string; actor: Actor }; // gives badges to the whole troop
-let troopLeader: Actor; // reads every member, manages roles, gives no badge
+let troopLeader: Actor; // reads every member, manages roles and gives any of them (D126), gives no badge
 let unitLeaderA: Actor; // reads scouts A
 let unitSecA: Actor; // reads scouts A
 let unitSecB: Actor; // reads scouts B
@@ -125,7 +125,7 @@ test("the migration gives badges.manage to the troop secretary alone, and record
   assert.deepEqual(holders.map((h) => h.roleId), ["role_troop_secretary"]);
   const role = await prisma.role.findUniqueOrThrow({ where: { id: "role_troop_secretary" } });
   // 9a appends «وطلبات الانتساب» to the same sentence.
-  assert.match(role.description, /وأنشطة الفوج، وشارات الأعضاء[،.]/);
+  assert.match(role.description, /وأنشطة الفوج وحضورها، وشارات الأعضاء[،.]/);
   const logged = await prisma.auditLog.findMany({ where: { id: { startsWith: "audit_8b_" } } });
   assert.equal(logged.length, 1);
   assert.equal(logged[0].action, "role.permissions");
@@ -167,20 +167,19 @@ test("only the troop secretary gives badges; the leaders read them, others see n
   assert.ok(!choosable.includes(await badgeId("cubs.cyclist")));
 });
 
-test("«من يمنح الشارات»: the system administrator lets the unit leaders or secretaries give their unit's members badges", async () => {
+test("«من يمنح الشارات»: the troop leader lets the unit leaders or secretaries give their unit's members badges", async () => {
   assert.equal(await getBadgeSettings(troopSecretary.actor), null, "no roles.manage");
   const seen = await getBadgeSettings(troopLeader);
-  assert.equal(seen?.mayChange, false, "manages roles but doesn't hold badges.manage");
+  assert.equal(seen?.mayChange, true, "manages the roles, so gives what they don't hold themselves (D126)");
   assert.equal(seen?.troopSecretary?.gives, true);
   assert.deepEqual(seen?.givers.map((g) => [g.key, g.gives]), [["unit_leader", false], ["unit_secretary", false]]);
 
-  // No escalation: the troop leader may not confer a permission they don't hold.
-  await rejectsWith(setRolePermission(troopLeader, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), "PRIVILEGE_ESCALATION");
+  // Whoever doesn't manage the roles changes nothing.
   await rejectsWith(setRolePermission(troopSecretary.actor, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), "FORBIDDEN");
 
-  assert.deepEqual(await setRolePermission(admin, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), { changed: true });
-  assert.deepEqual(await setRolePermission(admin, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), { changed: false });
-  const now = await getBadgeSettings(admin);
+  assert.deepEqual(await setRolePermission(troopLeader, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), { changed: true });
+  assert.deepEqual(await setRolePermission(troopLeader, { roleId: UNIT_SECRETARY, permission: MANAGE, allowed: true }), { changed: false });
+  const now = await getBadgeSettings(troopLeader);
   assert.equal(now?.mayChange, true);
   assert.deepEqual(now?.givers.map((g) => [g.key, g.gives]), [["unit_leader", false], ["unit_secretary", true]]);
 

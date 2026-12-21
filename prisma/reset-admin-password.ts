@@ -1,6 +1,6 @@
 // Sets the password of a user account from SEED_ADMIN_USERNAME / SEED_ADMIN_PASSWORD
 // and signs out every existing session of that user (sessionVersion + 1). If the
-// account doesn't exist yet it is created as a system administrator (first setup).
+// account does not exist yet it is created with the troop leader role (first setup, D126).
 // A deactivated account stays deactivated.
 //
 //   SEED_ADMIN_USERNAME=... SEED_ADMIN_PASSWORD=... pnpm admin:reset-password
@@ -42,7 +42,7 @@ async function main() {
   }
   await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { username, displayName: username, passwordHash } });
-    const role = await tx.role.findUniqueOrThrow({ where: { key: "system_admin" }, select: { id: true } });
+    const role = await tx.role.findUniqueOrThrow({ where: { key: "troop_leader" }, select: { id: true } });
     const grant = await tx.roleAssignment.create({
       data: { userId: user.id, roleId: role.id, scopeType: "ORGANIZATION", note: "Created by admin:reset-password" },
     });
@@ -53,7 +53,7 @@ async function main() {
           action: "role.grant",
           resource: "user",
           targetId: user.id,
-          meta: JSON.stringify({ assignmentId: grant.id, role: "system_admin", scope: "ORGANIZATION", by: "script" }),
+          meta: JSON.stringify({ assignmentId: grant.id, role: "troop_leader", scope: "ORGANIZATION", by: "script" }),
         },
       ],
     });

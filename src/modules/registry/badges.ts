@@ -17,8 +17,8 @@ import { loadUnit } from "./structure";
  * Every account reads the catalogue (08 §5): names, pictures and
  * requirements are the Region's published guides, not members' data.
  * Whoever manages reference data (reference-data.manage at troop level:
- * the system administrator, the registry officer, the troop secretary and
- * the troop leader) corrects the text, withdraws and restores badges and
+ * the troop leader, the troop secretary and the registry officer, retired)
+ * corrects the text, withdraws and restores badges and
  * requirements, and adds the troop's own badges (D106, question 1). Nothing
  * is deleted, keys never change (the database refuses both). A unit uses
  * its stage's guide unless set to another, by whoever manages reference

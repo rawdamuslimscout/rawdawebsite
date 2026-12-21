@@ -13,22 +13,22 @@ import {
 import { positionTitle, type TitleUnit } from "@/modules/registry/structure";
 
 // What a level's leader may change in its offices (12-offices.md §4 and §10,
-// D115), and how an office is named in each stage. The database side is in
+// D115, D130), and how an office is named in each stage. The database side is in
 // tests/integration/offices.int.ts.
 
 const LEVELS: OfficeLevel[] = ["TROOP", "UNIT", "GROUP"];
 const treasurer = { key: "unit_treasurer", level: "UNIT" } as const;
 const training = { key: "troop_training_leader", level: "TROOP" } as const;
 
-test("the options never include health, accounts, roles, appointments or the options themselves", () => {
+test("the options never include health, roles, appointments, the options themselves or the site", () => {
   const never = [
-    "users.manage",
     "roles.manage",
     "audit.read",
     "offices.manage",
     "positions.manage",
     "appointments.manage",
     "members.export.health",
+    "site.content",
   ];
   for (const level of LEVELS) {
     const permissions = OFFICE_OPTIONS[level].map((o) => o.permission);
@@ -37,32 +37,35 @@ test("the options never include health, accounts, roles, appointments or the opt
       assert.ok(isPermission(o.permission), o.permission);
       assert.ok(!isProtected(o.permission), `${level}: ${o.permission} is health`);
       assert.ok(!never.includes(o.permission), `${level}: ${o.permission}`);
-      assert.match(o.label, /[؀-ۿ]/);
       if (o.needs) assert.ok(permissions.includes(o.needs), `${level}: ${o.permission} needs an option of the same level`);
     }
   }
-  // Restricted data, former members, the applications and every level's letters and minutes are the troop's: never an option of a unit or a group.
-  for (const p of ["members.restricted.read", "members.former.read", "applications.read", "site.content", "letters.oversee", "meetings.oversee"] as const) {
+  // Accounts, the forms, the import, the lists and former members are the troop's: never an option of a unit or a group (D127).
+  for (const p of ["users.manage", "profile-config.edit", "profile-config.publish", "imports.run", "reference-data.manage", "members.former.read", "members.former.manage"] as const) {
+    assert.ok(OFFICE_OPTIONS.TROOP.some((o) => o.permission === p), p);
     assert.ok(!OFFICE_OPTIONS.UNIT.some((o) => o.permission === p) && !OFFICE_OPTIONS.GROUP.some((o) => o.permission === p), p);
   }
+  // A group makes no groups.
+  assert.ok(OFFICE_OPTIONS.UNIT.some((o) => o.permission === "groups.manage"));
+  assert.ok(!OFFICE_OPTIONS.GROUP.some((o) => o.permission === "groups.manage"));
+  // Everything else is an option: who gives it must hold it there (offices.ts).
+  assert.ok(OFFICE_OPTIONS.UNIT.some((o) => o.permission === "records.write"));
+  assert.ok(OFFICE_OPTIONS.GROUP.some((o) => o.permission === "funds.manage"));
 });
 
-test("the leaders', secretaries' and council members' offices are fixed; every other one has its level's options", () => {
+test("the leaders' offices are fixed; every other one, secretaries and council members too, has its level's options", () => {
   for (const [key, level] of [
     ["troop_leader", "TROOP"],
-    ["troop_secretary", "TROOP"],
-    ["troop_council_member", "TROOP"],
     ["unit_leader", "UNIT"],
-    ["unit_secretary", "UNIT"],
-    ["unit_council_member", "UNIT"],
     ["group_leader", "GROUP"],
-    ["group_secretary", "GROUP"],
   ] as const) {
     assert.deepEqual(officeOptionsOf({ key, level }), [], key);
     // A stored row changes nothing there.
     assert.deepEqual([...withOfficeOptions({ key, level }, ["members.read"], [{ permission: "members.personal.read", allowed: true }])], ["members.read"]);
   }
   assert.equal(officeOptionsOf(treasurer), OFFICE_OPTIONS.UNIT);
+  assert.equal(officeOptionsOf({ key: "troop_secretary", level: "TROOP" }), OFFICE_OPTIONS.TROOP);
+  assert.equal(officeOptionsOf({ key: "unit_council_member", level: "UNIT" }), OFFICE_OPTIONS.UNIT);
   assert.equal(officeOptionsOf({ key: "custom-of-a-group", level: "GROUP" }), OFFICE_OPTIONS.GROUP);
 });
 
@@ -86,23 +89,23 @@ test("an office may do its role's permissions, with its leader's changes; unknow
         { permission: "courses.write", allowed: false },
         { permission: "reports.view", allowed: true },
         { permission: "members.health.read", allowed: true },
-        { permission: "users.manage", allowed: true },
+        { permission: "site.content", allowed: true },
         { permission: "not.a.permission", allowed: true },
-        { permission: "dashboard.view", allowed: false }, // not an option: stays
+        { permission: "dashboard.view", allowed: false },
       ]),
     ].sort(),
-    ["dashboard.view", "members.read", "reports.view"],
+    ["members.read", "reports.view"],
   );
+  // What never goes through an office stays as the role gives it.
+  assert.deepEqual([...withOfficeOptions(training, ["audit.read"], [{ permission: "audit.read", allowed: false }])], ["audit.read"]);
   // A unit's office never gets a troop's option.
-  assert.deepEqual([...withOfficeOptions(treasurer, [], [{ permission: "members.restricted.read", allowed: true }])], []);
+  assert.deepEqual([...withOfficeOptions(treasurer, [], [{ permission: "members.former.read", allowed: true }])], []);
 });
 
-test("giving an office takes its role and what was turned on in it, except the work its leader hands out", () => {
+test("giving an office takes its role and everything turned on in it", () => {
   const on = (permission: string) => ({ permission, allowed: true });
   const choices = [on("members.personal.read"), on("attendance.record"), on("activities.manage")];
-  assert.deepEqual([...neededToGive(treasurer, ["dashboard.view"], choices)].sort(), ["dashboard.view", "members.personal.read"]);
-  // In one's own office everything counts.
-  assert.deepEqual([...neededToGive(treasurer, ["dashboard.view"], choices, true)].sort(), [
+  assert.deepEqual([...neededToGive(treasurer, ["dashboard.view"], choices)].sort(), [
     "activities.manage",
     "attendance.record",
     "dashboard.view",

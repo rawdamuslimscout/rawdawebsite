@@ -33,7 +33,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
     <div>
       <PageHeader
         title="صلاحيات المهامّ"
-        subtitle="ما يستطيعه كلّ صاحب مهمّة في البوابة. تبدأ المهمّة بصلاحياتها الأصلية، ويزيد عليها القائد أو ينقص منها، لمستواه وحده. البيانات الصحية والحسابات والأدوار والتكليف ليست من هذه الخيارات."
+        subtitle="ما يستطيعه كلّ صاحب مهمّة في البوابة. تبدأ المهمّة بصلاحياتها الأصلية، ويزيد عليها القائد أو ينقص منها، لمستواه وحده: يعطي أو ينزع ما يملكه هو هنا (وعميد الفوج أيّ صلاحية)، ما عدا البيانات الصحية والأدوار والتكليف وسجلّ العمليات ومحتوى الموقع. صلاحيات القادة أنفسهم ثابتة."
       />
 
       {choice > 1 && (
@@ -102,21 +102,29 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
                   >
                     <fieldset>
                       <legend className="sr-only">{`صلاحيات «${p.title}»`}</legend>
-                      <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-                        {p.options.map((o) => {
-                          const disabled = !o.on && !o.mayTurnOn;
-                          return (
-                            <label key={o.permission} className={`flex items-start gap-2 text-sm leading-6 ${disabled ? "opacity-60" : ""}`}>
-                              <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-brand-purple" />
-                              <span>
-                                {o.label}
-                                {o.byDefault && <span className="text-xs text-brand-ink/50"> (من صلاحياتها الأصلية)</span>}
-                                {disabled && <span className="block text-xs text-brand-ink/60">لا تملكها أنت هنا، فلا يمكنك إعطاؤها.</span>}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
+                      {[...new Set(p.options.map((o) => o.group))].map((group) => (
+                        <div key={group} className="mb-4 last:mb-0">
+                          {group && <p className="mb-2 text-xs font-bold text-brand-ink/60">{group}</p>}
+                          <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                            {p.options
+                              .filter((o) => o.group === group)
+                              .map((o) => {
+                                const disabled = o.on ? !o.mayTurnOff : !o.mayTurnOn;
+                                return (
+                                  <label key={o.permission} className={`flex items-start gap-2 text-sm leading-6 ${disabled ? "opacity-60" : ""}`}>
+                                    {/* A box that can't be changed isn't sent: what is on stays on. */}
+                                    {disabled && o.on && <input type="hidden" name="on" value={o.permission} />}
+                                    <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-brand-purple" />
+                                    <span>
+                                      {o.label}
+                                      {o.byDefault && <span className="text-xs text-brand-ink/50"> (من صلاحياتها الأصلية)</span>}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      ))}
                     </fieldset>
                   </ActionForm>
                 </Disclosure>

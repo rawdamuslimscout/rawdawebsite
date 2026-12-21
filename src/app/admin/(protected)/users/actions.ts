@@ -17,7 +17,7 @@ import type { ActionResult } from "../_registry/types";
 
 /*
  * Account and role administration. Every rule (users.manage for the troop,
- * no escalation, never the last system administrator, the member link needs
+ * no escalation, never the last top account (D126), the member link needs
  * the right to that member's personal data) is enforced by the services and
  * the database; these only translate the forms.
  */

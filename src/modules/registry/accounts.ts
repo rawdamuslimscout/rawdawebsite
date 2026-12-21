@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ScopeType } from "@prisma/client";
 import { hashPassword } from "@/lib/password";
 import {
+  confersAny,
   holdsAllAtOrganization,
   holdsAt,
   isPermission,
@@ -38,14 +39,15 @@ const ORG = { kind: "organization" } as const;
  * role's permissions, and (de)activating an account that holds roles:
  *  - an "all permissions" role: only by someone who holds one for the troop;
  *  - a protected (health) permission: only with roles.grant.health (04 §5);
- *  - any other permission: only by someone who holds it for the whole troop.
- * Nobody can hand out, or take from others, more than they have themselves.
+ *  - any other permission: only by someone who holds it for the whole troop,
+ *    or who manages the roles for the whole troop (the troop leader, D126).
+ * Nobody else can hand out, or take from others, more than they have themselves.
  */
 function assertCanConfer(grants: Grants, role: { grantsAll: boolean }, permissions: Iterable<string>) {
   if (role.grantsAll && !holdsAllAtOrganization(grants)) fail("PRIVILEGE_ESCALATION");
   const list = [...permissions].filter(isPermission);
   if (list.some(isProtected) && !holdsAt(grants, "roles.grant.health", ORGANIZATION)) fail("HEALTH_GRANT_REQUIRED");
-  if (list.some((p) => !isProtected(p) && !holdsAt(grants, p, ORGANIZATION))) fail("PRIVILEGE_ESCALATION");
+  if (!confersAny(grants) && list.some((p) => !isProtected(p) && !holdsAt(grants, p, ORGANIZATION))) fail("PRIVILEGE_ESCALATION");
 }
 
 const roleWithPermissions = { include: { permissions: { select: { permission: true } } } } as const;
@@ -167,7 +169,7 @@ async function setUserActive(actor: Actor, input: z.input<typeof userStatusInput
     if (user.isActive === active) fail("STATUS_UNCHANGED");
     await assertCanManageHolder(tx, grants, user.id);
     // The database bumps the session version on deactivation (signs the user
-    // out everywhere) and refuses to leave the troop without a system administrator.
+    // out everywhere) and refuses to leave the troop without a top account (D126).
     const updated = await tx.user.update({
       where: { id: user.id },
       data: active ? { isActive: true } : { isActive: false, deactivatedById: actor.userId },
@@ -320,7 +322,7 @@ export async function revokeRole(actor: Actor, input: z.input<typeof revokeInput
     if (assignment.revokedAt) fail("ROLE_ALREADY_REVOKED");
     const permissions = permissionsOf(assignment.role);
     assertCanConfer(grants, assignment.role, permissions);
-    // The database refuses to revoke the last active system administrator.
+    // The database refuses to revoke the last active top account (D126).
     const revoked = await tx.roleAssignment.update({
       where: { id: assignment.id },
       data: { revokedAt: new Date(), revokedById: actor.userId, revokeReason: reason },

@@ -20,13 +20,18 @@ import { authSecret, LOGIN_PATH, SESSION_COOKIE_NAME, SESSION_COOKIE_SECURE, SES
  * - Absolute 8-hour lifetime (the session is never silently extended).
  *
  * Accounts live in the `User` table (docs/platform/04-authorization.md): a
- * deactivated user, or one without a password yet, can't sign in. Signing in
+ * deactivated user, or one without a password yet, can't sign in, and a failed
+ * sign-in says which of these it was (D128, the troop's choice). Signing in
  * only says who the user is; what they may do comes from their roles
  * (src/modules/access), checked on every request.
  */
 
 export const LOGIN_ERRORS = {
   invalid: "بيانات الدخول غير صحيحة",
+  noAccount: "لا يوجد حساب بهذا الاسم أو برقم العضوية هذا.",
+  wrongPassword: "كلمة المرور غير صحيحة.",
+  inactive: "هذا الحساب موقوف. راجع أمين سرّ الفوج.",
+  noPassword: "لم تُعيَّن كلمة مرور لهذا الحساب بعد. اطلب من أمين سرّ الفوج رابطًا لتعيينها.",
   missing: "الرجاء إدخال اسم المستخدم (أو رقم العضوية) وكلمة المرور",
   unavailable: "تعذّر الاتصال بالخدمة حاليًا. حاول بعد قليل.",
   misconfigured: "تسجيل الدخول غير مُعدّ على الخادم بعد (NEXTAUTH_SECRET مفقود).",
@@ -45,8 +50,9 @@ export type AuthorizedUser = { id: string; name: string; sessionVersion: number 
 
 /**
  * The sign-in decision, separate from NextAuth so it can be tested. Returns the
- * user on success, null for wrong credentials, and throws an Arabic message
- * (shown on the login page) when rate limited or the database is unreachable.
+ * user on success, and otherwise throws an Arabic message shown on the login
+ * page: what was wrong (no such account, a wrong password, a deactivated
+ * account, no password yet), a rate limit, or the database unreachable.
  */
 export async function authorizeCredentials(
   credentials: Record<string, unknown> | undefined,
@@ -115,14 +121,23 @@ export async function authorizeCredentials(
     throw new Error(LOGIN_ERRORS.unavailable);
   }
 
-  // Always run one hash comparison so response time doesn't reveal valid
-  // usernames, and answer a deactivated or not-yet-activated account exactly
-  // like a wrong password.
+  // Always run one hash comparison, so every answer takes the same time. The
+  // answer then says what was wrong (D128): the troop chose clear messages
+  // over hiding which accounts exist; the rate limits above still apply.
   const hash = account?.isActive ? account.passwordHash : null;
   const ok = await verifyPassword(password, hash ?? DUMMY_HASH);
   if (!account || !hash || !ok) {
-    await audit({ action: "login.failed", ip, meta: account && !account.isActive ? { reason: "inactive" } : undefined });
-    return null;
+    const reason = !account ? "no_account" : !account.isActive ? "inactive" : !account.passwordHash ? "no_password" : "wrong_password";
+    await audit({ action: "login.failed", ip, meta: { reason } });
+    throw new Error(
+      reason === "no_account"
+        ? LOGIN_ERRORS.noAccount
+        : reason === "inactive"
+          ? LOGIN_ERRORS.inactive
+          : reason === "no_password"
+            ? LOGIN_ERRORS.noPassword
+            : LOGIN_ERRORS.wrongPassword,
+    );
   }
 
   try {

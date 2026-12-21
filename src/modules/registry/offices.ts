@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PositionLevel, Prisma, ScopeType } from "@prisma/client";
 import { beirutToday } from "@/lib/beirut-day";
 import {
+  confersAny,
   evaluate,
   holdsAt,
   isProtected,
@@ -14,13 +15,13 @@ import {
   withNeeded,
   withOfficeOptions,
   type Grants,
-  type OfficeOptionDef,
   type Permission,
   type Target,
 } from "@/modules/access";
 import { actorGrants, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
+import { PERMISSION_GROUPS } from "./labels";
 import { loadUnit, positionTitle, TITLE_UNIT_SELECT, titleUnit, unitTerm } from "./structure";
 
 /**
@@ -37,9 +38,9 @@ import { loadUnit, positionTitle, TITLE_UNIT_SELECT, titleUnit, unitTerm } from 
  * linked to someone else.
  *
  * What an office may do is then set by the leader of its level
- * (offices.manage), from a fixed list (access/office-options.ts). What was
- * turned on in it counts for giving it, except the work a leader hands out
- * (neededToGive).
+ * (offices.manage): anything they hold there themselves, except what never
+ * goes through an office (access/office-options.ts, D130). What was turned on
+ * in it counts for giving it (neededToGive).
  */
 
 /** A place in the troop, not a member: no database lookup to evaluate. */
@@ -96,7 +97,7 @@ const appointmentTitle = (a: Appointment) => {
   return positionTitle(a.position, unit ? titleUnit(unit) : null);
 };
 const placeLabel = (a: Appointment) =>
-  a.groupMembership ? `${a.groupMembership.group.name} (${a.groupMembership.group.unit.title})` : (a.unitMembership?.unit.title ?? "الفوج كلّه");
+  a.groupMembership ? `${a.groupMembership.group.name} (${a.groupMembership.group.unit.title})` : (a.unitMembership?.unit.title ?? "الفوج");
 
 /** The stored choices of a position at one place. */
 async function choicesAt(db: Tx, positionId: string, place: Place) {
@@ -116,9 +117,9 @@ async function choicesAt(db: Tx, positionId: string, place: Place) {
 async function refusal(db: Tx, actor: Actor, grants: Grants, a: Appointment): Promise<"HEALTH_GRANT_REQUIRED" | "PRIVILEGE_ESCALATION" | null> {
   const place = placeOf(a);
   const role = a.position.role!.permissions.map((p) => p.permission);
-  const needed = [...neededToGive(a.position, role, await choicesAt(db, a.position.id, place), a.member.user?.id === actor.userId)];
+  const needed = [...neededToGive(a.position, role, await choicesAt(db, a.position.id, place))];
   if (needed.some(isProtected) && !holdsAt(grants, "roles.grant.health", ORGANIZATION)) return "HEALTH_GRANT_REQUIRED";
-  return needed.some((p) => !isProtected(p) && !evaluate(grants, p, place)) ? "PRIVILEGE_ESCALATION" : null;
+  return !confersAny(grants) && needed.some((p) => !isProtected(p) && !evaluate(grants, p, place)) ? "PRIVILEGE_ESCALATION" : null;
 }
 
 const SCOPE_OF_LEVEL: Record<PositionLevel, ScopeType> = { TROOP: "ORGANIZATION", UNIT: "UNIT", GROUP: "GROUP" };
@@ -377,19 +378,29 @@ export async function getOfficesScreen(actor: Actor, input: z.input<typeof offic
           const role = p.role?.permissions.map((x) => x.permission) ?? [];
           const now = withOfficeOptions(p, role, choices.filter((c) => c.positionId === p.id));
           const held = holders.filter((h) => h.position.id === p.id);
-          const own = held.some((h) => h.member.user?.id === actor.userId);
           return {
             id: p.id,
             title: positionTitle(p, unit),
             /** What a fixed office may do, in words. */
             roleDescription: p.role?.description || null,
-            options: officeOptionsOf(p).map((o) => ({
-              permission: o.permission,
-              label: o.label,
-              on: now.has(o.permission),
-              byDefault: role.includes(o.permission),
-              mayTurnOn: mayTurnOn(grants, place, o, own),
-            })),
+            // What is on now, and what the reader may turn on: the rest of the catalogue isn't theirs to give.
+            options: officeOptionsOf(p).flatMap((o) => {
+              const on = now.has(o.permission);
+              const may = mayTurnOn(grants, place, o.permission, role);
+              return on || may
+                ? [
+                    {
+                      permission: o.permission,
+                      label: OPTION_LABEL.get(o.permission)?.label ?? o.permission,
+                      group: OPTION_LABEL.get(o.permission)?.group ?? "",
+                      on,
+                      byDefault: role.includes(o.permission),
+                      mayTurnOn: may,
+                      mayTurnOff: mayChange(grants, place, o.permission),
+                    },
+                  ]
+                : [];
+            }),
             holders: held.map((h) => ({
               appointmentId: h.id,
               member: visible.has(h.memberId) ? { id: h.member.id, fullName: h.member.fullName } : null,
@@ -401,9 +412,19 @@ export async function getOfficesScreen(actor: Actor, input: z.input<typeof offic
   });
 }
 
-/** The work a leader hands out, or what they hold there themselves; in an office of their own, only the latter. */
-const mayTurnOn = (grants: Grants, place: Place, option: OfficeOptionDef, own: boolean) =>
-  (option.handedOut === true && !own) || evaluate(grants, option.permission, place);
+/**
+ * A leader changes in an office only what they hold there themselves; the
+ * troop leader, anything (D126, D130). So a unit's leader neither hands out
+ * nor takes away its treasurer's book.
+ */
+const mayChange = (grants: Grants, place: Place, permission: Permission) => evaluate(grants, permission, place) || confersAny(grants);
+
+/** Turning on: what the reader may change, or what the office's own role gives back. */
+const mayTurnOn = (grants: Grants, place: Place, permission: Permission, role: Iterable<string>) =>
+  [...role].includes(permission) || mayChange(grants, place, permission);
+
+/** Each permission's name and group, as the roles screen shows them. */
+const OPTION_LABEL = new Map(PERMISSION_GROUPS.flatMap((g) => g.permissions.map((p) => [p.key, { label: p.label, group: g.label }] as const)));
 
 const setOptionsInput = z.object({
   positionId: idSchema,
@@ -412,13 +433,13 @@ const setOptionsInput = z.object({
   /** For a group's offices. */
   groupId: idSchema.optional(),
   /** The options that are on; the others are off. */
-  on: z.array(z.string().trim().max(60)).max(50),
+  on: z.array(z.string().trim().max(60)).max(80),
 });
 
 /**
  * Sets what one office may do at one level, for that level only: whoever
- * holds offices.manage there. Turning off is always possible; turning on
- * follows mayTurnOn. Everyone holding the office there gets the change on
+ * holds offices.manage there. Turning on follows mayTurnOn, turning off
+ * mayChange. Everyone holding the office there gets the change on
  * their next request.
  */
 export async function setOfficeOptions(actor: Actor, input: z.input<typeof setOptionsInput>) {
@@ -467,21 +488,8 @@ export async function setOfficeOptions(actor: Actor, input: z.input<typeof setOp
     const added = options.filter((o) => wanted.has(o.permission) && !before.has(o.permission));
     const removed = options.filter((o) => !wanted.has(o.permission) && before.has(o.permission));
     if (!added.length && !removed.length) return { changed: false };
-
-    const own =
-      (await tx.officialAssignment.count({
-        where: {
-          positionId: position.id,
-          endDate: null,
-          member: { user: { is: { id: actor.userId } } },
-          ...(place.kind === "group"
-            ? { groupMembership: { groupId: place.groupId } }
-            : place.kind === "unit"
-              ? { unitMembership: { unitId: place.unitId } }
-              : {}),
-        },
-      })) > 0;
-    if (added.some((o) => !mayTurnOn(grants, place, o, own))) fail("OFFICE_OPTION_NOT_YOURS");
+    if (added.some((o) => !mayTurnOn(grants, place, o.permission, role))) fail("OFFICE_OPTION_NOT_YOURS");
+    if (removed.some((o) => !mayChange(grants, place, o.permission))) fail("OFFICE_OPTION_NOT_YOURS");
 
     // Only the differences from the role are kept: an option back to its default has no row.
     await tx.officeOption.deleteMany({ where: { positionId: position.id, ...at } });

@@ -60,8 +60,8 @@ export function WaitingAccess({ rows, showAccount = true }: { rows: Waiting[]; s
             {w.refused ? (
               <p className="text-xs leading-5 text-brand-ink/65">
                 {w.refused === "HEALTH_GRANT_REQUIRED"
-                  ? "يؤكّدها من يملك صلاحية منح الأدوار الصحية (مدير النظام)."
-                  : "يؤكّدها من يملك كلّ صلاحيات هذه المهمّة (مدير النظام)."}
+                  ? "يؤكّدها من يملك صلاحية منح الأدوار الصحية (عميد الفوج)."
+                  : "يؤكّدها من يملك كلّ صلاحيات هذه المهمّة (عميد الفوج)."}
               </p>
             ) : (
               <ActionForm

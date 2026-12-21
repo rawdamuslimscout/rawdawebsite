@@ -17,7 +17,7 @@ import { siteInfo, scoutStages, activities, values } from "../src/data/content";
 const prisma = new PrismaClient();
 
 async function main() {
-  // --- First user: a system administrator ---------------------------
+  // --- First user: the troop leader (D126) ---------------------------
   const username = (process.env.SEED_ADMIN_USERNAME || "admin").trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!password) {
@@ -32,15 +32,15 @@ async function main() {
     const passwordHash = await hashPassword(password);
     await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({ data: { username, displayName: username, passwordHash } });
-      const role = await tx.role.findUniqueOrThrow({ where: { key: "system_admin" }, select: { id: true } });
+      const role = await tx.role.findUniqueOrThrow({ where: { key: "troop_leader" }, select: { id: true } });
       await tx.roleAssignment.create({
-        data: { userId: user.id, roleId: role.id, scopeType: "ORGANIZATION", note: "First administrator (seed)" },
+        data: { userId: user.id, roleId: role.id, scopeType: "ORGANIZATION", note: "First troop leader (seed)" },
       });
       await tx.auditLog.create({
-        data: { action: "role.grant", resource: "user", targetId: user.id, meta: JSON.stringify({ role: "system_admin", by: "seed" }) },
+        data: { action: "role.grant", resource: "user", targetId: user.id, meta: JSON.stringify({ role: "troop_leader", by: "seed" }) },
       });
     });
-    console.log(`Admin user created: ${username} (system administrator)`);
+    console.log(`Admin user created: ${username} (troop leader)`);
   }
 
   // --- Site settings -------------------------------------------------

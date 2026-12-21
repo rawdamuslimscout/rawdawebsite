@@ -14,7 +14,7 @@ export default async function NoAccessPage() {
       <h1 className="mt-4 font-display text-xl font-bold text-brand-ink">لا تملك صلاحية لهذه الصفحة</h1>
       <p className="mt-3 text-sm leading-7 text-brand-ink/70">
         حسابك مسجَّل الدخول، لكنّ الأدوار الممنوحة له لا تشمل هذا القسم. إن كنت تحتاج إليه، اطلب من
-        مدير النظام في الفوج منحك الدور المناسب.
+        عميد الفوج أو أمين سرّه منحك الدور المناسب.
       </p>
       <Link
         href={SITE_URL}

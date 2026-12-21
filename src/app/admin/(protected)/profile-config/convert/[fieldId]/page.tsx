@@ -163,7 +163,7 @@ export default async function ConvertFieldPage({ params, searchParams }: { param
 
           <Section title="إنشاء الحقل الجديد">
             {!screen.can.convert ? (
-              <Empty>تغيير نوع الحقول المقيّدة يقوم به من يدير الأدوار (مدير النظام).</Empty>
+              <Empty>تغيير نوع الحقول المقيّدة يقوم به من يدير الأدوار (عميد الفوج).</Empty>
             ) : (
               <ActionForm
                 action={convertFieldAction.bind(null, source.id, dataType)}

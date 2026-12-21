@@ -50,7 +50,7 @@ let admin: Actor;
 let troopLeader: Actor;
 let secretary: Actor;
 let registry: Actor; // registry officer: members.export, not reports.export
-let unitLeader: Actor; // unit leader of scoutsA: reads P and H there, downloads nothing
+let unitLeader: Actor; // unit leader of scoutsA: reads P and H there, downloads their lists (D131)
 let statsOnly: Actor; // reads P, downloads with reports.export only
 let mixed: Actor; // reads the troop's general data, and P in scoutsA only
 let editor: Actor;
@@ -325,9 +325,9 @@ test("a cell the reader may not read on that member is «غير متاح», neve
 test("downloads: personal and restricted columns need members.export; general ones reports.export or members.export", async () => {
   const personal = { q: "10b", cols: "member.personalPhone,list.unit" };
   const general = { q: "10b", cols: "list.unit,member.gender" };
-  // A unit leader downloads nothing (D111, question 5).
-  assert.equal((await runReport(unitLeader, "members", general)).canExport, false);
-  await rejectsWith(exportReport(unitLeader, "members", general, "csv"), "FORBIDDEN");
+  // A unit's leader downloads their unit's lists (D131; D111 question 5 had said nothing).
+  assert.equal((await runReport(unitLeader, "members", general)).canExport, true);
+  assert.ok((await exportReport(unitLeader, "members", general, "csv")).body);
   // reports.export alone: the general list, not the personal one.
   assert.equal((await runReport(statsOnly, "members", general)).canExport, true);
   const p = await runReport(statsOnly, "members", personal);

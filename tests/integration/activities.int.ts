@@ -244,9 +244,11 @@ test("the sheet: the secretaries mark the members their role covers; the databas
   await rejectsWith(recordAttendance(unitSecB, { activityId: act.id, day, entries: [{ memberId: a2, status: "PRESENT" }] }), "FORBIDDEN");
   await rejectsWith(recordAttendance(groupSecA1, { activityId: act.id, day, entries: [{ memberId: a2, status: "PRESENT" }] }), "FORBIDDEN");
   await recordAttendance(groupSecA1, { activityId: act.id, day, entries: [{ memberId: a1, status: "LATE" }] });
-  for (const actor of [troopLeader, unitLeaderA, troopSecretary]) {
+  for (const actor of [troopLeader, unitLeaderA]) {
     await rejectsWith(recordAttendance(actor, { activityId: act.id, day, entries: [{ memberId: a1, status: "PRESENT" }] }), "FORBIDDEN");
   }
+  // The troop secretary may take anyone's attendance, when needed (D131).
+  await recordAttendance(troopSecretary, { activityId: act.id, day, entries: [{ memberId: a1, status: "LATE" }] });
   await recordAttendance(unitSecA, { activityId: act.id, day, entries: [{ memberId: s1, status: "ABSENT" }] });
 
   // Days: within the activity, and not after today.
@@ -358,8 +360,7 @@ test("a row stays with the unit it was recorded under: after a move, that unit a
 
 test("members with no unit are recorded at troop level; a troop activity's sheet shows each secretary their own units", async () => {
   const act = await createActivity(troopSecretary, { typeId: outing, level: "TROOP", unitIds: [org.scoutsA.id, org.scoutsB.id], startDate: d(-4) });
-  // The troop secretary does not take the units' attendance, only members with no unit.
-  await rejectsWith(recordAttendance(troopSecretary, { activityId: act.id, day: d(-4), entries: [{ memberId: a2, status: "PRESENT" }] }), "FORBIDDEN");
+  // The troop secretary takes the members' with no unit, and the units' too when needed (D131).
   await recordAttendance(troopSecretary, { activityId: act.id, day: d(-4), entries: [{ memberId: n1, status: "PRESENT" }] });
   assert.equal((await row(act.id, n1, d(-4))).unitId, null);
   await rejectsWith(recordAttendance(unitSecA, { activityId: act.id, day: d(-4), entries: [{ memberId: n1, status: "LATE" }] }), "FORBIDDEN");
@@ -539,13 +540,16 @@ test("the unit and group secretaries open their members' files: general, persona
   assert.equal((await getWorkspace(groupSecA1)).sections.members, true);
 });
 
-test("the secretary roles: granted only by whoever may grant health roles (the system administrator), at their own level", async () => {
+test("the secretary roles: granted only by whoever may grant health roles (the troop leader), at their own level", async () => {
   const roleId = async (key: string) => (await prisma.role.findUniqueOrThrow({ where: { key } })).id;
   const target = (await userWith("target7a")).id;
-  // The roles hold members.health.read (D104), protected: the troop leader may not grant them.
-  const leaderWithUsers = (await userWith("tlg7a", { role: "troop_leader", org: true })).actor;
-  await rejectsWith(grantRole(leaderWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
-  await rejectsWith(grantRole(leaderWithUsers, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id }), "HEALTH_GRANT_REQUIRED");
+  // The roles hold members.health.read (D104), protected: the troop secretary, who manages accounts (D127), may not grant them.
+  const secretaryWithUsers = (await userWith("tsg7a", { role: "troop_secretary", org: true })).actor;
+  await rejectsWith(grantRole(secretaryWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(grantRole(secretaryWithUsers, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id }), "HEALTH_GRANT_REQUIRED");
+  // The troop leader may (D126), though their own role doesn't take attendance.
+  const leader = (await userWith("tlg7a", { role: "troop_leader", org: true })).actor;
+  await grantRole(leader, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id });
   await rejectsWith(grantRole(admin, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "ORGANIZATION" }), "ROLE_SCOPE_NOT_ALLOWED");
   await rejectsWith(grantRole(admin, { userId: target, roleId: await roleId("group_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "ROLE_SCOPE_NOT_ALLOWED");
   await grantRole(admin, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsB.id });

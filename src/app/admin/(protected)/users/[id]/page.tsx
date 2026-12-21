@@ -124,7 +124,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
 
       <Section
         title="الأدوار"
-        description="الدور يحدّد ما يراه الحساب وما يعدّله، في الفوج كلّه أو في وحدة أو مجموعة. ما جاء مع مهمّة ينتهي بانتهائها؛ والباقي ممنوح يدويًّا ويبقى حتّى يُسحب."
+        description="الدور يحدّد ما يراه الحساب وما يعدّله، في الفوج أو في وحدة أو مجموعة صغيرة. ما جاء مع مهمّة ينتهي بانتهائها؛ والباقي ممنوح يدويًّا ويبقى حتّى يُسحب."
       >
         {active.length === 0 ? (
           <Empty>لا أدوار لهذا الحساب (يرى ملفّه فقط إن كان مرتبطًا بعضو).</Empty>
@@ -192,7 +192,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                   </Field>
                   <Field label="النطاق" hint="يجب أن يكون من النطاقات المذكورة بجانب الدور.">
                     <select name="scope" required className={inputClass}>
-                      <option value="ORGANIZATION">الفوج كلّه</option>
+                      <option value="ORGANIZATION">الفوج</option>
                       <optgroup label="وحدة">
                         {options.units.map((u) => (
                           <option key={u.id} value={`UNIT:${u.id}`}>
@@ -200,7 +200,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="مجموعة">
+                      <optgroup label="مجموعة صغيرة">
                         {options.groups.map((g) => (
                           <option key={g.id} value={`GROUP:${g.id}`}>
                             {g.label}

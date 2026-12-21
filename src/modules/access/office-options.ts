@@ -1,112 +1,85 @@
-import { isPermission, PROTECTED_PERMISSIONS, type Permission } from "./permissions";
+import { isPermission, PERMISSIONS, PROTECTED_PERMISSIONS, type Permission } from "./permissions";
 
 /**
  * What a level's leader may turn on or off for the offices of that level
- * (docs/platform/12-offices.md §4 and §10; D115, question 9). Each office
- * starts with its role's permissions; the stored choices (OfficeOption) are
- * only the differences. The list is closed: health, accounts, roles,
- * appointments and these options themselves are never in it (the database
- * refuses them too), so no stored row can give them.
+ * (docs/platform/12-offices.md §4 and §10; D115, D130). Each office starts
+ * with its role's permissions; the stored choices (OfficeOption) are only the
+ * differences. Since increment 14a the leader gives anything they hold there
+ * themselves (D130), except what never goes through an office (the database
+ * refuses it too): health, the roles, the offices and appointments, the
+ * audit log, and the public site, which is the media officer's (D129).
  */
 export type OfficeLevel = "TROOP" | "UNIT" | "GROUP";
 
 export type OfficeOptionDef = {
   permission: Permission;
-  label: string;
-  /**
-   * Work the level's leader hands out, whether or not they do it themselves
-   * (the secretariat's and the training leader's). Anything else is given
-   * only by someone who holds it there.
-   */
-  handedOut?: true;
   /** Comes with it: useless, or misleading, without. */
   needs?: Permission;
 };
 
-const GENERAL: OfficeOptionDef = { permission: "members.read", label: "البيانات العامة للأعضاء" };
-const PERSONAL: OfficeOptionDef = {
-  permission: "members.personal.read",
-  label: "البيانات الشخصية (تاريخ الميلاد، الهواتف، العائلة)",
-  needs: "members.read",
-};
-const REPORTS: OfficeOptionDef = { permission: "reports.view", label: "التقارير", needs: "members.read" };
-const ACTIVITIES: OfficeOptionDef = { permission: "activities.manage", label: "إنشاء الأنشطة وتعديلها وإلغاؤها", handedOut: true };
-const ATTENDANCE: OfficeOptionDef = { permission: "attendance.record", label: "تسجيل الحضور", handedOut: true };
-// The register of the office's own level (increment 12b1).
-const LETTERS: OfficeOptionDef = { permission: "letters.read", label: "الصادر والوارد (اطّلاع)" };
-const LETTERS_KEEPING: OfficeOptionDef = {
-  permission: "letters.manage",
-  label: "تسجيل الصادر والوارد وملفّاتهما",
-  handedOut: true,
-  needs: "letters.read",
-};
-// The minutes of the office's own level (increment 12b2). Approving them stays the leader's.
-const MEETINGS: OfficeOptionDef = { permission: "meetings.read", label: "محاضر الجلسات (اطّلاع)" };
-const MEETINGS_KEEPING: OfficeOptionDef = {
-  permission: "meetings.manage",
-  label: "كتابة المحاضر ورفع ملفّاتها ومتابعتها",
-  handedOut: true,
-  needs: "meetings.read",
-};
-
-export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
-  TROOP: [
-    GENERAL,
-    PERSONAL,
-    { permission: "members.restricted.read", label: "البيانات المقيّدة (رقم السجلّ ومحلّه)", needs: "members.read" },
-    { permission: "members.former.read", label: "الأعضاء السابقون", needs: "members.read" },
-    REPORTS,
-    { permission: "reports.export", label: "تنزيل التقارير", needs: "reports.view" },
-    { permission: "members.export", label: "تنزيل قوائم الأعضاء بالبيانات التي يطّلع عليها", needs: "members.read" },
-    { permission: "applications.read", label: "طلبات الانتساب (اطّلاع فقط)" },
-    { permission: "courses.write", label: "الدورات والدراسات ومن شارك فيها", handedOut: true, needs: "members.read" },
-    ACTIVITIES,
-    ATTENDANCE,
-    LETTERS,
-    { permission: "letters.oversee", label: "الصادر والوارد في الوحدات والمجموعات (اطّلاع)", needs: "letters.read" },
-    LETTERS_KEEPING,
-    MEETINGS,
-    { permission: "meetings.oversee", label: "محاضر الوحدات والمجموعات (اطّلاع)", needs: "meetings.read" },
-    MEETINGS_KEEPING,
-    { permission: "site.content", label: "محتوى الموقع العامّ" },
-  ],
-  UNIT: [
-    GENERAL,
-    PERSONAL,
-    REPORTS,
-    ACTIVITIES,
-    ATTENDANCE,
-    LETTERS,
-    LETTERS_KEEPING,
-    MEETINGS,
-    MEETINGS_KEEPING,
-    {
-      permission: "placement.manage",
-      label: "الانتساب داخل الوحدة: توزيع الأعضاء على المجموعات، وتسجيل ترك الوحدة",
-      needs: "members.read",
-    },
-  ],
-  GROUP: [GENERAL, PERSONAL, ACTIVITIES, ATTENDANCE, LETTERS, LETTERS_KEEPING, MEETINGS, MEETINGS_KEEPING],
-};
-
-/**
- * The leaders' and the secretaries' own offices keep their role as it is, and
- * a council member reads their council's minutes only (question 10).
- */
-const FIXED_POSITIONS: ReadonlySet<string> = new Set([
-  "troop_leader",
-  "troop_secretary",
-  "troop_council_member",
-  "unit_leader",
-  "unit_secretary",
-  "unit_council_member",
-  "group_leader",
-  "group_secretary",
+/** Never given through an office (also the OfficeOption_never CHECK). */
+export const NEVER_IN_OFFICES: ReadonlySet<Permission> = new Set<Permission>([
+  ...PROTECTED_PERMISSIONS,
+  "roles.manage",
+  "audit.read",
+  "offices.manage",
+  "positions.manage",
+  "appointments.manage",
+  "site.content",
 ]);
+
+/** Checked for the whole troop only: they would do nothing in a unit's or a group's office. */
+const TROOP_ONLY: ReadonlySet<Permission> = new Set<Permission>([
+  "users.manage",
+  "profile-config.edit",
+  "profile-config.publish",
+  "imports.run",
+  "reference-data.manage",
+  "members.former.read",
+  "members.former.manage",
+]);
+
+const NEEDS: Partial<Record<Permission, Permission>> = {
+  "members.write": "members.read",
+  "members.personal.read": "members.read",
+  "members.personal.write": "members.personal.read",
+  "members.restricted.read": "members.read",
+  "members.restricted.write": "members.restricted.read",
+  "members.former.read": "members.read",
+  "members.export": "members.read",
+  "reports.view": "members.read",
+  "reports.export": "reports.view",
+  "placement.manage": "members.read",
+  "courses.write": "members.read",
+  "letters.oversee": "letters.read",
+  "letters.manage": "letters.read",
+  "meetings.oversee": "meetings.read",
+  "meetings.manage": "meetings.read",
+  "funds.oversee": "funds.read",
+  "funds.manage": "funds.read",
+  "funds.audit": "funds.read",
+  "equipment.oversee": "equipment.read",
+  "equipment.manage": "equipment.read",
+};
+
+const optionsAt = (level: OfficeLevel): readonly OfficeOptionDef[] =>
+  PERMISSIONS.filter(
+    (p) => !NEVER_IN_OFFICES.has(p) && (level === "TROOP" || !TROOP_ONLY.has(p)) && !(level === "GROUP" && p === "groups.manage"),
+  ).map((p) => (NEEDS[p] ? { permission: p, needs: NEEDS[p] } : { permission: p }));
+
+/** Everything an office of each level may be given. Who gives it must hold it there (offices.ts). */
+export const OFFICE_OPTIONS: Record<OfficeLevel, readonly OfficeOptionDef[]> = {
+  TROOP: optionsAt("TROOP"),
+  UNIT: optionsAt("UNIT"),
+  GROUP: optionsAt("GROUP"),
+};
+
+/** The leaders' own offices keep their role as it is: nobody above them sets them (D130). */
+const FIXED_POSITIONS: ReadonlySet<string> = new Set(["troop_leader", "unit_leader", "group_leader"]);
 
 export type OfficePosition = { key: string; level: OfficeLevel };
 
-/** The options of a position: none for the fixed ones. */
+/** The options of a position: none for the leaders'. */
 export const officeOptionsOf = (position: OfficePosition): readonly OfficeOptionDef[] =>
   FIXED_POSITIONS.has(position.key) ? [] : OFFICE_OPTIONS[position.level];
 
@@ -127,7 +100,7 @@ export function withNeeded(position: OfficePosition, chosen: Iterable<Permission
 /**
  * What the position's holders may do at a level: the role's permissions with
  * the stored choices of that level. A choice outside the position's options
- * (an old row, a permission since withdrawn) changes nothing.
+ * (a permission since withdrawn, a leader's office) changes nothing.
  */
 export function withOfficeOptions(
   position: OfficePosition,
@@ -137,7 +110,7 @@ export function withOfficeOptions(
   const out = new Set([...rolePermissions].filter(isPermission));
   const options = new Set<string>(officeOptionsOf(position).map((o) => o.permission));
   for (const { permission, allowed } of choices) {
-    if (!options.has(permission) || !isPermission(permission) || PROTECTED_PERMISSIONS.has(permission)) continue;
+    if (!options.has(permission) || !isPermission(permission) || NEVER_IN_OFFICES.has(permission)) continue;
     if (allowed) out.add(permission);
     else out.delete(permission);
   }
@@ -146,17 +119,13 @@ export function withOfficeOptions(
 
 /**
  * What someone must hold to give this office, or to take over the account of
- * whoever has it: the role, and what was turned on in the office, except the
- * work its leader hands out. In one's `own` office that counts too, so nobody
- * gives themselves something through it.
+ * whoever has it: the role, and everything turned on in the office there.
  */
 export function neededToGive(
   position: OfficePosition,
   rolePermissions: Iterable<string>,
   choices: Iterable<{ permission: string; allowed: boolean }>,
-  own = false,
 ): Set<Permission> {
   const role = [...rolePermissions].filter(isPermission);
-  const handedOut = new Set(officeOptionsOf(position).flatMap((o) => (o.handedOut ? [o.permission] : [])));
-  return new Set([...role, ...[...withOfficeOptions(position, role, choices)].filter((p) => own || !handedOut.has(p))]);
+  return new Set([...role, ...withOfficeOptions(position, role, choices)]);
 }

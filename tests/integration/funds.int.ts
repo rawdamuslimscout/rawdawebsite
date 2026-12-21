@@ -201,7 +201,7 @@ test("each level's treasurer keeps its fund, and nobody another's", async () => 
   await rejectsWith(getFundBook(nobody, { place: A }), "FORBIDDEN");
 });
 
-test("a fund is read by its own level; the troop's leader, deputy and treasurer read every one; a unit's leader not its groups'", async () => {
+test("a fund is read by its own level; the troop's leader, deputy and treasurer read every one; a unit's leader its groups' too (D131)", async () => {
   const reads = async (actor: Actor) => {
     const open: string[] = [];
     for (const place of ["troop", A, B, G]) {
@@ -214,7 +214,8 @@ test("a fund is read by its own level; the troop's leader, deputy and treasurer 
     return open;
   };
   for (const actor of [admin, troopLeader, deputy, troopTreasurer]) assert.deepEqual(await reads(actor), ["troop", A, B, G]);
-  for (const actor of [leaderA, treasurerA]) assert.deepEqual(await reads(actor), [A]);
+  assert.deepEqual(await reads(leaderA), [A, G]);
+  assert.deepEqual(await reads(treasurerA), [A]);
   assert.deepEqual(await reads(treasurerB), [B]);
   for (const actor of [groupLeader, groupTreasurer]) assert.deepEqual(await reads(actor), [G]);
   for (const actor of [troopSec, council, secA, keeperA]) assert.deepEqual(await reads(actor), [], "the other offices read no fund");
@@ -246,12 +247,14 @@ test("a fund is read by its own level; the troop's leader, deputy and treasurer 
   assert.ok(await getFundEntryForm(treasurerA, A));
 });
 
-test("the funds are not an office's options: a unit's leader gives none of them", async () => {
+test("a unit's leader gives an office the reading of the funds they read, never the book or the audit (D130)", async () => {
   const leaderB = (await userWith("fu-lb", { role: "unit_leader", unitId: org.scoutsB.id })).actor;
   const quartermaster = await position("unit_quartermaster");
-  for (const permission of ["funds.read", "funds.manage", "funds.oversee", "funds.audit"]) {
-    await rejectsWith(setOfficeOptions(leaderB, { positionId: quartermaster.id, unitId: org.scoutsB.id, on: [permission] }), "UNKNOWN_PERMISSION");
-  }
+  const role = ["dashboard.view", "equipment.manage", "equipment.read", "letters.read", "meetings.read"];
+  const set = (on: string[]) => setOfficeOptions(leaderB, { positionId: quartermaster.id, unitId: org.scoutsB.id, on: [...role, ...on] });
+  for (const permission of ["funds.manage", "funds.audit"]) await rejectsWith(set([permission]), "OFFICE_OPTION_NOT_YOURS");
+  await set(["funds.oversee"]);
+  await set([]);
 });
 
 // ================================================================ an entry

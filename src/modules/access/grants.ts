@@ -140,6 +140,16 @@ export function holdsAt(grants: Grants, permission: Permission, scope: ScopeRef)
 export const holdsAllAtOrganization = (grants: Grants) =>
   grants.grants.some((g) => g.grantsAll && g.scope.type === "ORGANIZATION");
 
+/**
+ * Whether the user may give any permission, health aside, without holding it:
+ * whoever manages the roles for the whole troop (the troop leader, D126). The
+ * secretariat's, the fund's and the store's work stays out of the troop
+ * leader's own role (the leader only reads it), but the top account still
+ * appoints those who do it, as the system administrator did. Health keeps
+ * its own rule (roles.grant.health).
+ */
+export const confersAny = (grants: Grants) => holdsAt(grants, "roles.manage", ORGANIZATION);
+
 /** The decision, on an already resolved target. Pure, so it is unit-tested exhaustively. */
 export function evaluate(grants: Grants, permission: Permission, target: ResolvedTarget): boolean {
   if (!isPermission(permission)) return false; // unknown permission: fail closed
