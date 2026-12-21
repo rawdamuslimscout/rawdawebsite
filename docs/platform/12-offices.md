@@ -877,3 +877,26 @@ id, the days, the count of lines and of pieces), `.update`, `.cancel`, `.return`
 count of lines, how many were lost, how many came back in another condition),
 `equipment.stocktake` (the store, the day, the count of lines, how many were missing, the
 conditions changed); never a name, a note or a reason.
+
+## 24. Since 14a: what a leader may give an office (06 D130)
+
+The user's review of the rules (2026-12-21) replaces §4's and §10's fixed list of options:
+
+- **Only the leaders' own offices are fixed** (the troop's, a unit's, a group's leader).
+  Every other office, the secretaries' and the council members' included, has its level's
+  options.
+- **The options are every permission**, except what never goes through an office (the
+  database refuses it too): health, the roles, the offices and appointments, the audit log,
+  and the public site's content, which is the media officer's (D129). The troop's own work
+  (accounts, the form, the import, the lists, former members) is an option of the troop's
+  offices only, and a group makes no groups.
+- **A leader gives or takes away only what they hold there.** A unit's leader neither hands
+  out nor takes away its treasurer's book, its quartermaster's store or its secretary's
+  registers; the screen shows such a box ticked and locked. The troop leader, the top
+  account (D126), changes anything.
+- **Giving an office** (appointing someone to it, confirming its access, or managing its
+  holder's account) needs everything it takes there: its role and everything turned on in
+  it. The work a leader used to hand out without holding it no longer counts apart: an
+  office given it waits for the troop leader, as a secretary's does.
+- Nothing stored changes, except the site's content: an office that had it loses it, with a
+  log entry each (migration `20261224120000_roles_review`).

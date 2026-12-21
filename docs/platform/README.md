@@ -570,7 +570,31 @@ by `tests/field-conversion.test.ts` and `tests/integration/form-conversion.int.t
 a local copy of the app and rehearsed on a local copy of production's data, rollback and
 re-apply included; how it was applied is in the runbook (§4).
 
-**Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, then 2026-12-18):
+**Registry increment 14a, who does what (built 2026-12-21, waiting for the user's approval
+to go live):** migration `20261224120000_roles_review` (no table or column; role rows, one
+check and one guard replaced). From the user's review of every rule:
+- **no system administrator.** The troop leader is the top account: they give any role
+  (theirs too) and any office access but health, and confirm the offices whose work their own
+  role only reads (D126);
+- **the accounts** are the troop secretary's, within what they hold (D127);
+- **sign-in says what is wrong**: no such account, wrong password, suspended, no password
+  yet; the member code works without «RF» (D128);
+- **the site's content** is the media officer's, never an office's (D129);
+- **a leader gives an office anything they hold there**, and takes away only that; only the
+  leaders' own offices are fixed (D130);
+- the troop secretary takes attendance anywhere; a unit's secretary places members in its
+  groups; a unit's leader makes its groups and reads its groups' funds and stores; every
+  level's leader and secretary download their lists; scopes read «الفوج» and «مجموعة
+  صغيرة» (D131).
+
+Proven by `tests/office-options.test.ts` and the integration tests (authorization, offices,
+portal, auth, activities, funds, equipment, letters, member lists, badges); rehearsed on a
+local copy of production's data, rollback and re-apply included (runbook §4).
+
+**Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, 2026-12-18, then
+2026-12-21):
+- 14b: verification, document deletion, health export and health protection removed; former
+  members for the units' and groups' leaders;
 - the import (6), last.
 
 ## Decision log

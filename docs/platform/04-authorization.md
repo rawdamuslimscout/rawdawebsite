@@ -123,8 +123,9 @@ turned on or off in that office (`OfficeOption`, 12 §16).
   and `roles.grant.health` are **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
   health *read* (the troop's answer to question 9), and since 2026-12-11 the unit and group
   secretaries for their unit or group (06 D104); the grant of those roles is itself
-  audited, and the rules below still apply. A system administrator can grant them (to others or
-  to themselves), and that grant is a visible, audited act.
+  audited, and the rules below still apply. Whoever holds `roles.grant.health` (the system
+  administrator until 14a, the troop leader since, 06 D126) can grant them (to others or to
+  themselves), and that grant is a visible, audited act.
 * They can't be added to a role by `roles.manage` alone: changing which roles contain a
   health permission requires `roles.grant.health`.
 * **No escalation**: granting or revoking a role, changing a role's permissions, and
@@ -134,9 +135,14 @@ turned on or off in that office (`OfficeOption`, 12 §16).
   and ordinary roles, but can't hand out health access, can't make anyone a system
   administrator, and can't deactivate one. Since 12a, an office's access given by an
   appointment is weighed at the appointment's own place rather than the whole troop, and
-  what its leader turned on in it counts too (12 §16, 06 D116).
-* The database keeps at least one active system administrator at all times (revoking the
-  last grant or deactivating the last holder is refused, race-free).
+  what its leader turned on in it counts too (12 §16, 06 D116). **Since 14a (06 D126)**
+  whoever manages the roles for the whole troop (`roles.manage`: the troop leader) gives
+  any permission but health without holding it, as the system administrator did: they
+  appoint, and confirm the access of, the secretaries, treasurers and quartermasters whose
+  work their own role only reads. Everyone else stays within what they hold.
+* The database keeps at least one active top account at all times (revoking the last
+  grant or deactivating the last holder is refused, race-free): an "all permissions"
+  grant for the troop or, since 14a, the troop leader's role given by hand for the troop.
 * Every health read (profile view with the health tab, medical document access, an
   activity's health sheet, export) writes an audit entry: who, when, which member, and for
   exports the stated purpose (with the health section, increment 4; the health sheet since
@@ -150,7 +156,7 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 
 | Role | Scope | Permissions (summary) |
 |---|---|---|
-| مدير النظام (system administrator) | ORGANIZATION | `grantsAll` (all except 🔒) |
+| مدير النظام (system administrator), **retired** since 14a (06 D126): its holders were given the troop leader's role by hand | ORGANIZATION | `grantsAll` (all except 🔒) |
 | أمين السجل (registry officer), **retired** since 12a (06 D115): not granted any more | ORGANIZATION | members G/P/R read+write, create, archive, verify, export; placement; appointments; records; documents upload/verify; imports; reference data |
 | مسؤول وحدة (unit administrator) | UNIT | members G/P read+write in the unit, placement within the unit, documents upload, reports of the unit (records: the secretariat's since 2026-12-08, 06 D45) |
 | قائد مجموعة (group leader) | GROUP | members G read (attendance: the group's secretary, since 7a, 06 D100) |
@@ -172,6 +178,18 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 
 Today's admins become `User`s with the **same ids** (the audit trail and current sessions
 stay valid) and get the system administrator role; no one loses access at the switch.
+
+**Since increment 14a (06 D126–D131).** There is no system administrator: the troop leader
+is the top account. Their role keeps what it reads and manages, and gains
+`roles.grant.health` until 14b; they give any role (theirs too) and any office access but
+health (§5). The troop secretary manages the accounts (`users.manage`, within what they
+hold) and takes attendance anywhere (`attendance.record`). A unit's leader makes and
+archives its groups (`groups.manage`), reads its groups' funds and stores
+(`funds.oversee`, `equipment.oversee`) and downloads its members' lists
+(`members.export`). A unit's secretary places the unit's members in its groups
+(`placement.manage`); the unit's secretary and a group's leader and secretary see their
+level's reports (`reports.view`, and `dashboard.view` for the secretaries) and download its
+lists (`members.export`).
 
 As shipped (exact lists: the migration, checked by an integration test): the system
 administrator has "all permissions" plus `roles.grant.health`; the troop leader every

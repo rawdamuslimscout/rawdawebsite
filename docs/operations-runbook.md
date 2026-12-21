@@ -3225,6 +3225,84 @@ the migration first:
 
 No draft was started: production has no field of the troop's own to convert.
 
+### Applying increment 14a: who does what
+
+One migration, `20261224120000_roles_review` (06 D126–D131). No table or column changes. It:
+- gives the troop leader's role by hand, for the whole troop, to whoever holds the system
+  administrator's role and lacks it (production: nobody, its one holder has it already);
+- replaces `rf_keep_one_system_admin()`: at least one active account keeps an "all
+  permissions" grant or the troop leader's role given by hand, for the troop;
+- revokes the system administrator's grants, with a reason, and retires the role, renamed
+  «كلّ الصلاحيات (أُلغي)»;
+- adds 16 role permissions (the troop leader `roles.grant.health`; the troop secretary
+  `users.manage`, `attendance.record`; a unit's leader `groups.manage`, `funds.oversee`,
+  `equipment.oversee`, `members.export`; a unit's secretary `placement.manage`,
+  `members.export`, `reports.view`, `dashboard.view`; a group's leader `members.export`,
+  `reports.view`; a group's secretary those three);
+- deletes the offices' `site.content` options (production: none) and replaces the
+  `OfficeOption_never` check: `users.manage` leaves it, `site.content` enters it;
+- updates six roles' descriptions where they still read as shipped.
+
+Every change is in the log. Apply the migration first, then merge: the running release
+(13d) keeps working with it; until the merge the former administrator, now only the troop
+leader, gives only what they hold, as 13d's rule says. No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into
+   `../rawda-backups/<day>-before-roles-review-apply`, with `rollback-roles-review.sql` and
+   `checks-14a.cjs`.
+2. Read-only precheck (`checks-14a.cjs precheck`, counts and keys only). Expect: 48
+   applied, the last `20261223120000_field_conversion`; 3 accounts, one system
+   administrator, active, who also holds the troop leader's role by hand; no office option
+   of the site or the accounts; none of the 16 permissions there; no health change
+   request waiting.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-14a.cjs verify`): 49 applied; no live system administrator grant, the
+   role retired and renamed; every former holder a troop leader by hand; the guard and the
+   check replaced; the 16 permissions there; the log entries.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/users`, `mis…/admin/offices` and `mis…/login` (the
+   sign-in page's hint).
+
+Rollback (rehearsed), in one transaction: `rollback-roles-review.sql`, kept with the
+snapshot. It gives the system administrator's role back (name, description, not retired)
+and new grants of it to whoever the migration took it from, puts the guard back, revokes
+the troop leader's grants the migration gave, removes the 16 permissions (as its log
+entries list them), puts back the check and any site option it deleted, the descriptions
+where they still read as it left them, and removes the migration's entry. The record of
+grants is never deleted, so the grants and the log keep both steps. It refuses, and
+changes nothing, if an office was given the accounts since. Then promote the previous
+deployment (13d) on Vercel.
+
+**Rehearsal, 2026-12-21.** On local copies: production's 48 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-21-before-roles-review`,
+3320 rows in 132 tables, with the migrations' own besides):
+- the precheck and the verify scripts passed; no drift; 5 lines of the schema differ (the
+  check and the guard, before and after, and the migration's entry); rows changed only in
+  `AuditLog` (538 to 546), `RolePermission` (216 to 232), `Role` and `RoleAssignment`;
+- the rollback, on a second copy, gave back the schema and the migrations identical; only
+  `AuditLog` and `RoleAssignment` differ, which keep both steps; the system administrator
+  live again, the migration's troop leader grants revoked; re-applied without error;
+- the new code ran on the copy: the troop leader gives any role but the health ones, sees
+  the 8 offices and every screen, and the retired role listed as such; the troop secretary
+  manages accounts; the last top account cannot be deactivated (`RF_LAST_SYSTEM_ADMIN`);
+- with an office given the accounts on that copy, the rollback refused and changed nothing.
+
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-21:
+- 281 unit tests and 348 integration tests, rewritten where the rules changed; typecheck,
+  lint, the production build.
+- The built app ran locally on made-up data, in a browser and by request:
+  - sign-in: a wrong password and an unknown account each say what went wrong; the hint
+    «دون RF» shown;
+  - every page of the accounts, roles and offices as the troop leader; a troop secretary on
+    accounts and roles (the offices refused, as meant); a unit's leader on its offices,
+    funds and equipment; a group's leader on its offices and reports; a unit's secretary on
+    the reports and the home page;
+  - the roles page listing «كلّ الصلاحيات (أُلغي)»; the offices page's new wording; a unit's
+    leader sees each office's own work ticked and locked (7 boxes), the rest free; at a
+    computer's and a phone's width.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
