@@ -3303,6 +3303,25 @@ Checked before merging, 2026-12-21:
     leader sees each office's own work ticked and locked (7 boxes), the rest free; at a
     computer's and a phone's width.
 
+**Done on production, 2026-12-21**, with the user's approval ("go ahead, apply the migration
+20261224120000_roles_review, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-21-before-roles-review-apply` (read-only, 133 tables; with
+  the rollback, the checks and the compare);
+- precheck all as expected (48 applied; 3 accounts, all active; one system administrator,
+  active, already the troop leader by hand; no office option of the site or the accounts;
+  none of the 16 permissions; no health change request waiting);
+- applied at 10:23 UTC; verify all OK (49 applied; no live system administrator grant, the
+  role retired and renamed; its one former holder the troop leader by hand; the guard and
+  the check replaced; the 16 permissions there; the log entries); no drift;
+- compared with the backup: `AuditLog` 538 to 546, `Role` (7 rows: the retired role and six
+  descriptions), `RoleAssignment` (the grant revoked), `RolePermission` 216 to 232, and the
+  migration's entry; every other table identical; 133 tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`5eab601`, which also carried 13d's record), pushed at 10:24 UTC,
+  deployed by Vercel at 10:26 UTC;
+- signed out, `mis…/admin/users`, `mis…/admin/offices` and `mis…/admin/roles` go to the
+  sign-in page; `mis…/login` answers, its hint «دون RF» in the page's code; the home page
+  answers.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
