@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, FileX2, KeyRound, HeartPulse, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
+import { ArrowLeft, Award, BarChart3, Building2, CalendarCheck, CircleUser, ClipboardList, KeyRound, Mail, NotebookPen, Settings, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getContentCounts } from "@/lib/admin-dashboard";
 import { requireActor } from "@/lib/session";
-import { countBadgeFollowUp, countEquipment, countFunds, countHealthEdits, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
+import { countBadgeFollowUp, countEquipment, countFunds, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
 
 export const dynamic = "force-dynamic";
@@ -50,14 +50,13 @@ function Card({
  */
 export default async function AdminHome() {
   const actor = await requireActor();
-  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, healthEdits, letters, meetings, funds, equipment] = await Promise.all([
+  const [workspace, contentCounts, repeatedAbsences, badgeFollowUp, newApplications, waitingAccess, letters, meetings, funds, equipment] = await Promise.all([
     load(() => getWorkspace(actor)),
     getContentCounts(),
     load(() => countRepeatedAbsences(actor)),
     load(() => countBadgeFollowUp(actor)),
     load(() => countNewJoinApplications(actor)),
     load(() => countWaitingOfficeAccess(actor)),
-    load(() => countHealthEdits(actor)),
     load(() => countLetters(actor)),
     load(() => countMeetings(actor)),
     load(() => countFunds(actor)),
@@ -79,21 +78,6 @@ export default async function AdminHome() {
       count: newApplications.count,
     },
     can.applications && { href: "/admin/applications", icon: ClipboardList, title: "طلبات الانتساب", description: "الطلبات الواردة من الموقع، متابعتها، وفتح النموذج أو إغلاقه" },
-    // Health edits waiting for the troop secretary, and a unit secretary's refused ones (increment 12a2).
-    !!healthEdits?.toDecide && {
-      href: "/admin/health-edits",
-      icon: HeartPulse,
-      title: "تعديلات صحية تنتظر موافقتك",
-      description: "اقترحها أمناء سرّ الوحدات، ولا تسري قبل موافقتك",
-      count: healthEdits.toDecide,
-    },
-    !!healthEdits?.refused && {
-      href: "/admin/health-edits",
-      icon: HeartPulse,
-      title: "تعديلات صحية رُفضت",
-      description: "اقترحتها أنت، ولم يُقترح بعدها تعديل آخر. السبب في الملفّ الصحي للعضو",
-      count: healthEdits.refused,
-    },
     // Letters from other levels to number, and those waiting for a decision (increment 12b1).
     !!letters?.toRecord && {
       href: "/admin/letters",
@@ -165,7 +149,6 @@ export default async function AdminHome() {
     can.positions && { href: "/admin/positions", icon: Workflow, title: "المهامّ والمراحل", description: "قائمة المهامّ على مستوى الفوج ومصطلحات المراحل" },
     can.reports && { href: "/admin/reports", icon: BarChart3, title: "التقارير", description: "إحصاءات الفوج وقوائم المتابعة، للطباعة أو التنزيل" },
     can.profileConfig && { href: "/admin/profile-config", icon: Workflow, title: "استمارة الملف", description: "الحقول المطلوبة، الحقول والأقسام الإضافية، النشر" },
-    can.documentRetention && { href: "/admin/documents", icon: FileX2, title: "إتلاف الوثائق الطبية", description: "وثائق انتهت مدّة حفظها بعد انتهاء العضوية" },
     // Appointments whose access someone has to confirm (increment 12a).
     !!waitingAccess && {
       href: "/admin/users",

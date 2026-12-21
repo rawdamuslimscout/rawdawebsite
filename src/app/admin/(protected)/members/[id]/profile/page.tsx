@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 import { requireActor } from "@/lib/session";
-import { getMemberProfileScreen } from "@/modules/registry";
+import { getFieldResponses, getMemberProfileScreen } from "@/modules/registry";
 import { fieldName, formFacts, inFieldOrder, inSectionOrder, isAsked, NOT_ASKED, sectionName } from "@/modules/registry/form-view";
-import { ANSWER_LABELS, GRADUATION_STATUS_LABELS, MARITAL_STATUS_LABELS, PHONE_SOURCE_LABELS, WEEKDAY_LABELS } from "@/modules/registry/labels";
+import { ANSWER_LABELS, GRADUATION_STATUS_LABELS, MARITAL_STATUS_LABELS, PHONE_SOURCE_LABELS, RESPONSE_STATE_LABELS, WEEKDAY_LABELS } from "@/modules/registry/labels";
 import { load } from "../../../_registry/load";
 import { buttonClass } from "../../../_registry/buttons";
 import { ActionForm, Disclosure } from "../../../_registry/forms";
@@ -15,8 +15,10 @@ import {
   addContactAction,
   addEducationAction,
   addEmploymentAction,
+  clearResponseAction,
   linkSiblingAction,
   removeEntryAction,
+  setResponseAction,
   unlinkSiblingAction,
   updateAddressAction,
   updateContactAction,
@@ -177,7 +179,10 @@ export default async function MemberProfilePage({
   const { id } = await params;
   const query = await searchParams;
   const search = typeof query.sibling === "string" ? query.sibling : null;
-  const { member, form, personal, restricted, custom, options, siblings, can } = await load(() => getMemberProfileScreen(actor, id, { siblingSearch: search }));
+  const [{ member, form, personal, restricted, custom, options, siblings, can }, unanswered] = await Promise.all([
+    load(() => getMemberProfileScreen(actor, id, { siblingSearch: search })),
+    load(() => getFieldResponses(actor, id)),
+  ]);
   const m = member.id;
   const asked = (key: string) => isAsked(form, key);
   const name = (key: string) => fieldName(form, key);
@@ -513,8 +518,54 @@ export default async function MemberProfilePage({
 
       {!personal && !restricted && <Empty>بيانات الملف الشخصي لا تظهر لأدوارك.</Empty>}
 
+      {unanswered.length > 0 && <Unanswered memberId={m} fields={unanswered} />}
+
       {inSectionOrder(form, PROFILE_SECTIONS).map((key) => blocks[key])}
     </div>
+  );
+}
+
+/**
+ * The required fields of the whole file (any tab) that the reader may change, have no value, and accept
+ * «غير معروف» or «لا ينطبق» (D56): recorded or taken back here since 14b (D134). Entering a value clears it.
+ */
+function Unanswered({ memberId, fields }: { memberId: string; fields: Awaited<ReturnType<typeof getFieldResponses>> }) {
+  return (
+    <Section title="حقول مطلوبة بلا قيمة" description="إن لم تُعرف القيمة أو لم تنطبق على العضو، سجّل ذلك هنا. كتابة قيمة لاحقًا تلغيه.">
+      <ul className="space-y-2">
+        {fields.map((f) => (
+          <li key={f.key} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-brand-ink/80">{f.label}</span>
+            {f.section && <span className="text-xs text-brand-ink/50">({f.section})</span>}
+            <Badge tone={f.state === "missing" ? "red" : "purple"}>{f.state === "missing" ? "ناقص" : RESPONSE_STATE_LABELS[f.state]}</Badge>
+            {f.originalValue && <span className="text-xs text-brand-ink/55">(الأصل: {f.originalValue})</span>}
+            {f.state === "missing" ? (
+              <Disclosure label="غير معروف / لا ينطبق">
+                <ActionForm action={setResponseAction.bind(null, memberId, f.key)} submitLabel="تسجيل" success="سُجّلت الإجابة.">
+                  <Field label="الإجابة">
+                    <select name="state" className={inputClass} defaultValue={f.responses[0]}>
+                      {f.responses.map((r) => (
+                        <option key={r} value={r}>
+                          {RESPONSE_STATE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </ActionForm>
+              </Disclosure>
+            ) : (
+              <ActionForm
+                action={clearResponseAction.bind(null, memberId, f.key)}
+                submitLabel="إلغاء الإجابة"
+                variant="secondary"
+                success="أُلغيت الإجابة."
+                className=""
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

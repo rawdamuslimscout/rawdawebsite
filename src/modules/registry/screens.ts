@@ -7,8 +7,8 @@ import {
   memberScopeWhere,
   ORGANIZATION,
   PERMISSIONS,
-  PROTECTED_PERMISSIONS,
   roleGrants,
+  type Checkable,
   type Grants,
   type Permission,
   type Target,
@@ -19,7 +19,6 @@ import { assertCanManageHolder } from "./accounts";
 import { listBadgeGuides, unitBadgeGuide } from "./badges";
 import { idSchema, parseInput, read, textSchema, type Tx } from "./common";
 import { fail, RegistryError } from "./errors";
-import { seesHealthEdits } from "./health-edits";
 import { seesLetters } from "./letter-screens";
 import { readsLetters } from "./letters";
 import { seesMeetings } from "./meeting-screens";
@@ -51,7 +50,7 @@ type Place = Exclude<Target, { kind: "member" }>;
 const ORG: Place = { kind: "organization" };
 const unitTarget = (unitId: string): Place => ({ kind: "unit", unitId });
 const groupTarget = (unitId: string, groupId: string): Place => ({ kind: "group", unitId, groupId });
-const canAt = (grants: Grants, permission: Permission, target: Place) => evaluate(grants, permission, target);
+const canAt = (grants: Grants, permission: Checkable, target: Place) => evaluate(grants, permission, target);
 
 /** Units the reader may see with `permission` (troop scope: all of them). */
 async function unitsWhere(db: Tx, grants: Grants, permission: Permission) {
@@ -99,14 +98,10 @@ export async function getWorkspace(actor: Actor) {
         offices: managesOffices(grants),
         site: holdsAt(grants, "site.content", ORGANIZATION),
         profileConfig: holdsAt(grants, "profile-config.edit", ORGANIZATION) || holdsAt(grants, "profile-config.publish", ORGANIZATION),
-        // Purging retained medical documents (each row is checked on its member).
-        documentRetention: grants.grants.some((g) => roleGrants(g, "documents.purge")),
         /** The badge catalogue (increment 8a): every account reads it (08 §5). */
         badges: true,
         /** Online join applications (increment 9a): their readers, for the whole troop (D109). */
         applications: holdsAt(grants, "applications.read", ORGANIZATION),
-        /** «التعديلات الصحية» (increment 12a2): the troop secretary, and the units' secretaries while they may propose. */
-        healthEdits: await seesHealthEdits(db, grants),
         /** «الصادر والوارد» (increment 12b1): the registers of the levels the reader reads. */
         letters: await seesLetters(db, grants),
         /** «محاضر الجلسات» (increment 12b2): the bodies whose minutes the reader reads. */
@@ -251,8 +246,6 @@ const listScreenInput = z.object({
   unitId: idSchema.optional(),
   groupId: idSchema.optional(),
   status: z.enum(["current", "former", "all"]).default("current"),
-  /** The file's verification status (02 §9). */
-  verification: z.enum(["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"]).optional(),
   search: textSchema(100).default(""),
   page: z.number().int().min(1).max(10_000).default(1),
 });
@@ -261,17 +254,20 @@ export const MEMBERS_PAGE_SIZE = 25;
 
 /** The member list with the filters the reader can use and whether they may register members. */
 export async function getMembersScreen(actor: Actor, input: z.input<typeof listScreenInput> = {}) {
-  const { unitId, groupId, status, verification, search, page } = parseInput(listScreenInput, input);
+  const { unitId, groupId, status, search, page } = parseInput(listScreenInput, input);
   return read(async (db) => {
     const grants = await actorGrants(db, actor);
     const visible = memberScopeWhere(grants, "members.read");
     if (!visible) fail("FORBIDDEN");
+    // «السابقون»: whom the reader sees only because they left: the troop's members whose membership ended, or
+    // those who left the reader's unit or group (14b, D133).
+    const mine = memberScopeWhere(grants, "members.read", { current: true }) ?? { id: { in: [] } };
     const filters: Prisma.MemberWhereInput[] = [visible];
-    if (status === "current") filters.push({ membershipStatus: { not: "ENDED" } });
-    if (status === "former") filters.push({ membershipStatus: "ENDED" });
-    if (unitId) filters.push({ unitMemberships: { some: { unitId, endDate: null } } });
-    if (groupId) filters.push({ groupMemberships: { some: { groupId, endDate: null } } });
-    if (verification) filters.push({ registryStatus: verification });
+    if (status === "current") filters.push(mine);
+    if (status === "former") filters.push({ NOT: mine });
+    const now = status === "current" ? { endDate: null } : {};
+    if (unitId) filters.push({ unitMemberships: { some: { unitId, ...now } } });
+    if (groupId) filters.push({ groupMemberships: { some: { groupId, ...now } } });
     if (search) {
       const code = parseMemberCode(search);
       filters.push(code ? { memberCode: code } : { fullName: { contains: search, mode: "insensitive" } });
@@ -288,9 +284,14 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
           gender: true,
           membershipStatus: true,
           activityStatus: true,
-          registryStatus: true,
-          unitMemberships: { where: { endDate: null }, select: { unit: { select: { id: true, title: true } } } },
-          groupMemberships: { where: { endDate: null }, select: { group: { select: { id: true, name: true } } } },
+          unitMemberships: {
+            select: { endDate: true, endReason: true, formerUnitMayView: true, unit: { select: { id: true, title: true } } },
+            orderBy: [{ startDate: "desc" }, { id: "desc" }],
+          },
+          groupMemberships: {
+            select: { endDate: true, endReason: true, group: { select: { id: true, name: true, unitId: true } } },
+            orderBy: [{ startDate: "desc" }, { id: "desc" }],
+          },
         },
         orderBy: [{ fullName: "asc" }, { id: "asc" }],
         take: MEMBERS_PAGE_SIZE,
@@ -298,6 +299,11 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
       }),
       unitsWhere(db, grants, "members.read"),
     ]);
+    // In «الكل», a departure is shown only for those the reader no longer sees as current.
+    const stillMine =
+      status === "all" && rows.length
+        ? new Set((await db.member.findMany({ where: { AND: [mine, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id))
+        : null;
     const groups = await db.scoutGroup.findMany({
       where: { isActive: true, unitId: { in: units.map((u) => u.id) } },
       select: { id: true, name: true, unitId: true },
@@ -320,19 +326,42 @@ export async function getMembersScreen(actor: Actor, input: z.input<typeof listS
       pageSize: MEMBERS_PAGE_SIZE,
       rows: rows.map(({ unitMemberships, groupMemberships, ...m }) => ({
         ...m,
-        unit: unitMemberships[0]?.unit ?? null,
-        groups: groupMemberships.map((gm) => gm.group),
+        unit: unitMemberships.find((um) => um.endDate === null)?.unit ?? null,
+        groups: groupMemberships.filter((gm) => gm.endDate === null).map((gm) => ({ id: gm.group.id, name: gm.group.name })),
+        left: status === "current" || stillMine?.has(m.id) ? null : departureSeen(grants, unitMemberships, groupMemberships),
       })),
       filters: { units, groups: allGroups },
       can: {
         create: holdsAt(grants, "members.create", ORGANIZATION),
         createWithBirthDate: holdsAt(grants, "members.personal.write", ORGANIZATION),
-        seeFormer: holdsAt(grants, "members.former.read", ORGANIZATION) || grants.grants.some((g) => g.scope.type === "UNIT"),
+        seeFormer: grants.grants.some((g) => roleGrants(g, "members.former.read") || g.scope.type === "UNIT"),
         /** «قائمة الأعضاء» with chosen columns (10b), under «التقارير»: whoever holds reports.view; the report checks its own scope. */
         listReport: grants.grants.some((g) => roleGrants(g, "reports.view")),
       },
     };
   });
+}
+
+type Left = { endDate: Date | null; endReason: string | null };
+
+/**
+ * Why a former member is on the reader's list (D133): the latest departure the
+ * reader sees, from a unit, then from a group, with its date and reason (for
+ * the troop's readers, the last placement of a membership that ended).
+ */
+function departureSeen(
+  grants: Grants,
+  units: readonly (Left & { formerUnitMayView: boolean; unit: { id: string; title: string } })[],
+  groups: readonly (Left & { group: { id: string; name: string; unitId: string } })[],
+) {
+  const reads = (place: Place) => canAt(grants, "members.read", place);
+  const latest = <T extends Left>(rows: readonly T[]) =>
+    rows.filter((r) => r.endDate !== null).sort((a, b) => b.endDate!.getTime() - a.endDate!.getTime())[0];
+  const unit = latest(units.filter((um) => reads(unitTarget(um.unit.id))));
+  if (unit) return { place: unit.unit.title, level: "unit" as const, date: unit.endDate!, reason: unit.endReason };
+  const group = latest(groups.filter((gm) => reads(groupTarget(gm.group.unitId, gm.group.id))));
+  if (group) return { place: group.group.name, level: "group" as const, date: group.endDate!, reason: group.endReason };
+  return null;
 }
 
 /**
@@ -347,7 +376,7 @@ export async function getMemberScreen(actor: Actor, memberId: string) {
     if (!exists) fail("MEMBER_NOT_FOUND");
     const target = memberTarget(id);
     const grants = await authorize(db, actor, "members.read", target);
-    const may = (p: Permission) => allowed(db, grants, p, target);
+    const may = (p: Checkable) => allowed(db, grants, p, target);
     const personal = await may("members.personal.read");
     const record = await loadMemberRecord(db, id, personal);
     const ended = record.member.membershipStatus === "ENDED";
@@ -824,7 +853,6 @@ export async function getUserScreen(actor: Actor, userId: string) {
         revokeReason: ra.revokeReason,
         grantedBy: ra.grantedById ? (names.get(ra.grantedById) ?? null) : null,
         revokedBy: ra.revokedById ? (names.get(ra.revokedById) ?? null) : null,
-        protected: ra.role.permissions.some((p) => PROTECTED_PERMISSIONS.has(p.permission as Permission)),
         revocable: ra.revokedAt === null && confers(ra.role),
       })),
       liveLink: live,
@@ -852,10 +880,7 @@ function canConfer(grants: Grants, role: { grantsAll: boolean; permissions: { pe
   const any = confersAny(grants);
   for (const { permission } of role.permissions) {
     if (!PERMISSIONS.includes(permission as Permission)) continue;
-    const p = permission as Permission;
-    if (PROTECTED_PERMISSIONS.has(p) ? !holdsAt(grants, "roles.grant.health", ORGANIZATION) : !any && !holdsAt(grants, p, ORGANIZATION)) {
-      return false;
-    }
+    if (!any && !holdsAt(grants, permission as Permission, ORGANIZATION)) return false;
   }
   return true;
 }
@@ -889,10 +914,8 @@ export async function getRolesScreen(actor: Actor) {
       can: {
         manageRoles,
         // Which permissions the reader may add or remove (04 §5): the ones they hold for the troop, or any for whoever
-        // manages the roles for the troop (D126); protected ones with roles.grant.health.
-        confer: PERMISSIONS.filter((p) =>
-          PROTECTED_PERMISSIONS.has(p) ? holdsAt(grants, "roles.grant.health", ORGANIZATION) : held.has(p) || confersAny(grants),
-        ),
+        // manages the roles for the troop (D126).
+        confer: PERMISSIONS.filter((p) => held.has(p) || confersAny(grants)),
       },
     };
   });

@@ -54,9 +54,6 @@ export type DocumentMimeType = keyof typeof DOCUMENT_TYPES;
 export const isDocumentMimeType = (value: unknown): value is DocumentMimeType =>
   typeof value === "string" && Object.prototype.hasOwnProperty.call(DOCUMENT_TYPES, value);
 
-/** Medical documents are purged 2 years after the membership ended (the database checks it too). */
-export const HEALTH_RETENTION_YEARS = 2;
-
 // ------------------------------------------------------------ file fields (5b)
 
 /** The core field of the identity PDF (02 §4, section 1): every identity bundle belongs to it (database). */

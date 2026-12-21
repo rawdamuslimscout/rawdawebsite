@@ -5,7 +5,6 @@ import {
   confersAny,
   evaluate,
   holdsAt,
-  isProtected,
   loadOfficeChoices,
   memberScopeWhere,
   neededToGive,
@@ -111,15 +110,14 @@ async function choicesAt(db: Tx, positionId: string, place: Place) {
 
 /**
  * Why these grants don't allow giving this access there, or null: everything
- * it takes (neededToGive) must be held at that place or above, and health
- * needs roles.grant.health (04 §5).
+ * it takes (neededToGive) must be held at that place or above, unless the
+ * actor is the troop leader (D126, D130).
  */
-async function refusal(db: Tx, actor: Actor, grants: Grants, a: Appointment): Promise<"HEALTH_GRANT_REQUIRED" | "PRIVILEGE_ESCALATION" | null> {
+async function refusal(db: Tx, actor: Actor, grants: Grants, a: Appointment): Promise<"PRIVILEGE_ESCALATION" | null> {
   const place = placeOf(a);
   const role = a.position.role!.permissions.map((p) => p.permission);
   const needed = [...neededToGive(a.position, role, await choicesAt(db, a.position.id, place))];
-  if (needed.some(isProtected) && !holdsAt(grants, "roles.grant.health", ORGANIZATION)) return "HEALTH_GRANT_REQUIRED";
-  return !confersAny(grants) && needed.some((p) => !isProtected(p) && !evaluate(grants, p, place)) ? "PRIVILEGE_ESCALATION" : null;
+  return !confersAny(grants) && needed.some((p) => !evaluate(grants, p, place)) ? "PRIVILEGE_ESCALATION" : null;
 }
 
 const SCOPE_OF_LEVEL: Record<PositionLevel, ScopeType> = { TROOP: "ORGANIZATION", UNIT: "UNIT", GROUP: "GROUP" };
@@ -147,7 +145,6 @@ async function give(tx: Tx, actor: Actor, a: Appointment) {
     scope: SCOPE_OF_LEVEL[a.level],
     unitId,
     groupId,
-    protected: role.permissions.some((p) => isProtected(p.permission)),
     appointmentId: a.id,
   });
 }
@@ -233,7 +230,6 @@ export async function waitingOfficeAccess(db: Tx, actor: Actor, grants: Grants, 
       place: placeLabel(a),
       startDate: a.startDate,
       roleName: a.position.role!.nameAr,
-      health: a.position.role!.permissions.some((p) => isProtected(p.permission)),
       user: { id: user.id, displayName: user.displayName, username: user.username },
       member: names.has(a.memberId) ? { id: a.member.id, fullName: a.member.fullName, memberCode: a.member.memberCode } : null,
       givenByHand: byHand.some(

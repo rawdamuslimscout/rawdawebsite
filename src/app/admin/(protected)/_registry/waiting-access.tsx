@@ -9,11 +9,10 @@ type Waiting = {
   title: string;
   place: string;
   startDate: Date;
-  health: boolean;
   user: { id: string; displayName: string; username: string };
   member: { id: string; fullName: string } | null;
   givenByHand: boolean;
-  refused: "HEALTH_GRANT_REQUIRED" | "PRIVILEGE_ESCALATION" | null;
+  refused: "PRIVILEGE_ESCALATION" | null;
 };
 
 /**
@@ -29,7 +28,6 @@ export function WaitingAccess({ rows, showAccount = true }: { rows: Waiting[]; s
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge>{w.title}</Badge>
             <span className="text-brand-ink/70">{w.place}</span>
-            {w.health && <Badge tone="amber">يشمل البيانات الصحية</Badge>}
             <span className="text-xs text-brand-ink/50">
               منذ <bdi dir="ltr">{formatDay(w.startDate)}</bdi>
             </span>
@@ -59,9 +57,7 @@ export function WaitingAccess({ rows, showAccount = true }: { rows: Waiting[]; s
           <div className="mt-2">
             {w.refused ? (
               <p className="text-xs leading-5 text-brand-ink/65">
-                {w.refused === "HEALTH_GRANT_REQUIRED"
-                  ? "يؤكّدها من يملك صلاحية منح الأدوار الصحية (عميد الفوج)."
-                  : "يؤكّدها من يملك كلّ صلاحيات هذه المهمّة (عميد الفوج)."}
+                يؤكّدها من يملك كلّ صلاحيات هذه المهمّة (عميد الفوج).
               </p>
             ) : (
               <ActionForm

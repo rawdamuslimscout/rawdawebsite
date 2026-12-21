@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { runReport, type ReportColumn, type ReportFilters, type ReportKey, type ReportTable } from "@/modules/registry";
-import { formatDay, REGISTRY_STATUS_LABELS } from "@/modules/registry/labels";
+import { formatDay } from "@/modules/registry/labels";
 import type { Cell } from "@/lib/sheet-files";
 import { buttonClass } from "../../_registry/buttons";
 import { load } from "../../_registry/load";
@@ -20,7 +20,6 @@ const FORM: Record<ReportKey, { date?: string; period?: "year" | "days"; unit?: 
   troop: { date: "اليوم" },
   movement: { period: "year" },
   "moving-up": { date: "العمر في", unit: true },
-  files: { unit: true },
   positions: { unit: true },
   attendance: { period: "days", unit: true },
   applications: { period: "year" },
@@ -86,7 +85,6 @@ function TableView({ table, memberHref }: { table: ReportTable; memberHref: (id:
   );
 }
 
-const VERIFICATION = ["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"] as const;
 const CLASS_TAG = { P: "شخصية", R: "مقيّدة" } as const;
 
 /**
@@ -128,16 +126,6 @@ function ListFilters({ report, choosing }: { report: Awaited<ReturnType<typeof r
           <option value="current">الأعضاء الحاليّون</option>
           {report.options.seeFormer && <option value="former">الأعضاء السابقون</option>}
           {report.options.seeFormer && <option value="all">الجميع</option>}
-        </select>
-      </Field>
-      <Field label="حالة الملفّ">
-        <select name="verification" defaultValue={f.verification ?? ""} className={inputClass}>
-          <option value="">كلّ الحالات</option>
-          {VERIFICATION.map((v) => (
-            <option key={v} value={v}>
-              {REGISTRY_STATUS_LABELS[v]}
-            </option>
-          ))}
         </select>
       </Field>
       {/* Open until columns are chosen; then the list comes first (a phone would scroll past every box). */}

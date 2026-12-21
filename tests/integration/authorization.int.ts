@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { isPermission, isProtected, PERMISSIONS, userCan } from "@/modules/access";
+import { isPermission, PERMISSIONS, userCan } from "@/modules/access";
 import {
   appoint,
   archiveGroup,
@@ -232,17 +232,20 @@ test("#9 personal data needs its own permission, to read and to change", async (
   await rejectsWith(updateMemberBasics(unitAdminA, { memberId: mB1.id, dateOfBirth: "2014-01-01" }), "FORBIDDEN");
 });
 
-test("#9 a transfer takes the member out of the old unit's and group's view at once", async () => {
+test("#9 a transfer takes the member out of the old unit's and group's members at once; their leaders keep them as former (D133)", async () => {
   const mover = await placed("منقول", org.scoutsA.id, gA1);
   await getMemberRecord(unitLeaderA, mover.id);
   await getMemberRecord(groupLeaderA1, mover.id);
+  await getMemberRecord(unitAdminA, mover.id);
   await rejectsWith(getMemberRecord(viewerB, mover.id), "FORBIDDEN");
 
   await transferToUnit(admin, { memberId: mover.id, toUnitId: org.scoutsB.id, date: "2026-04-01" });
 
-  await rejectsWith(getMemberRecord(unitLeaderA, mover.id), "FORBIDDEN");
-  await rejectsWith(getMemberRecord(groupLeaderA1, mover.id), "FORBIDDEN");
-  assert.equal(await listed(unitLeaderA, mover), false);
+  await rejectsWith(getMemberRecord(unitAdminA, mover.id), "FORBIDDEN");
+  assert.equal(await listed(unitLeaderA, mover, "current"), false);
+  assert.equal(await listed(groupLeaderA1, mover, "current"), false);
+  assert.equal(await listed(unitLeaderA, mover, "former"), true);
+  assert.equal(await userCan(prisma, unitLeaderA.userId, "members.health.read", asMember(mover.id)), false);
   await getMemberRecord(viewerB, mover.id);
   assert.equal(await listed(viewerB, mover), true);
 });
@@ -259,7 +262,7 @@ test("#9 lists and single reads agree for every reader and every member", async 
   }
 });
 
-test("former members: the troop leader and secretary see them; the registry officer and the old unit don't, unless the troop opens that departure", async () => {
+test("former members: the troop's leader and secretary see who left the troop; a unit's or group's leader who left it (D133); others only a departure the troop opens", async () => {
   const leaver = await placed("غادر الفوج", org.scoutsA.id, gA1, "2011-06-06");
   await endMembership(admin, { memberId: leaver.id, effectiveOn: "2026-05-01", endReason: "WITHDREW" });
 
@@ -267,23 +270,31 @@ test("former members: the troop leader and secretary see them; the registry offi
   await getMemberRecord(troopLeader, leaver.id);
   await getMemberRecord(admin, leaver.id);
   await rejectsWith(getMemberRecord(officer, leaver.id), "FORBIDDEN");
-  await rejectsWith(getMemberRecord(unitLeaderA, leaver.id), "FORBIDDEN");
   assert.equal(await listed(secretary, leaver, "former"), true);
   assert.equal(await listed(officer, leaver, "former"), false);
-  assert.equal(await listed(unitLeaderA, leaver, "former"), false);
 
-  // Only the troop decides, per departure.
-  await rejectsWith(setFormerUnitVisibility(officer, { unitMembershipId: leaver.unitMembershipId, visible: true }), "FORBIDDEN");
-  await rejectsWith(setFormerUnitVisibility(unitLeaderA, { unitMembershipId: leaver.unitMembershipId, visible: true }), "FORBIDDEN");
-  await setFormerUnitVisibility(secretary, { unitMembershipId: leaver.unitMembershipId, visible: true });
-
+  // The unit's and the group's leaders: read only, as when the member was theirs; never health data.
   const seen = await getMemberRecord(unitLeaderA, leaver.id);
   assert.equal(seen.access.personal, true);
   assert.equal(await listed(unitLeaderA, leaver, "former"), true);
-  assert.equal(await userCan(prisma, unitLeaderA.userId, "members.health.read", asMember(leaver.id)), false, "never health");
+  assert.equal(await listed(unitLeaderA, leaver, "current"), false);
+  await getMemberRecord(groupLeaderA1, leaver.id);
+  assert.equal(await listed(groupLeaderA1, leaver, "former"), true);
+  for (const leader of [unitLeaderA, groupLeaderA1]) {
+    assert.equal(await userCan(prisma, leader.userId, "members.health.read", asMember(leaver.id)), false, "never health");
+    assert.equal(await userCan(prisma, leader.userId, "members.write", asMember(leaver.id)), false, "read only");
+  }
   await rejectsWith(changeMembershipStatus(unitLeaderA, { memberId: leaver.id, toStatus: "ACTIVE", effectiveOn: "2026-06-01" }), "FORBIDDEN");
-  await rejectsWith(getMemberRecord(groupLeaderA1, leaver.id), "FORBIDDEN");
   await rejectsWith(getMemberRecord(viewerB, leaver.id), "FORBIDDEN");
+
+  // Whoever else works in the unit sees them only when the troop opens that departure; only the troop decides.
+  await rejectsWith(getMemberRecord(unitAdminA, leaver.id), "FORBIDDEN");
+  await rejectsWith(setFormerUnitVisibility(officer, { unitMembershipId: leaver.unitMembershipId, visible: true }), "FORBIDDEN");
+  await rejectsWith(setFormerUnitVisibility(unitLeaderA, { unitMembershipId: leaver.unitMembershipId, visible: true }), "FORBIDDEN");
+  await setFormerUnitVisibility(secretary, { unitMembershipId: leaver.unitMembershipId, visible: true });
+  await getMemberRecord(unitAdminA, leaver.id);
+  assert.equal(await userCan(prisma, unitAdminA.userId, "members.health.read", asMember(leaver.id)), false, "never health");
+  assert.equal(await userCan(prisma, unitAdminA.userId, "members.personal.write", asMember(leaver.id)), false, "read only");
 
   // Re-admission is for those who see former members.
   await rejectsWith(changeMembershipStatus(officer, { memberId: leaver.id, toStatus: "ACTIVE", effectiveOn: "2026-06-01" }), "FORBIDDEN");
@@ -291,31 +302,28 @@ test("former members: the troop leader and secretary see them; the registry offi
   await getMemberRecord(officer, leaver.id); // a current member again (not placed yet: troop level)
 });
 
-// ------------------------------------------------- protected permissions
+// ------------------------------------------------------------ health data
 
-test("health data: 'all permissions' can't read it; the unit leader (own unit) and the secretary can", async () => {
-  const can = (actor: Actor, memberId: string) => userCan(prisma, actor.userId, "members.health.read", asMember(memberId));
-  assert.equal(await can(admin, mA1.id), false);
-  assert.equal(await can(troopLeader, mA1.id), false);
-  assert.equal(await can(officer, mA1.id), false);
-  assert.equal(await can(unitLeaderA, mA1.id), true);
+test("health data goes with the file (D132): read by whoever opens it, edited by whoever edits its personal data", async () => {
+  const can = (actor: Actor, memberId: string, p: "members.health.read" | "members.health.write" = "members.health.read") =>
+    userCan(prisma, actor.userId, p, asMember(memberId));
+  for (const actor of [admin, troopLeader, officer, secretary, unitLeaderA, unitAdminA, groupLeaderA1]) assert.equal(await can(actor, mA1.id), true);
   assert.equal(await can(unitLeaderA, mB1.id), false);
-  assert.equal(await can(unitAdminA, mA1.id), false);
-  assert.equal(await can(secretary, mB1.id), true);
+  assert.equal(await can(groupLeaderA1, mA2.id), false);
   assert.equal(await can(secretary, mU.id), true);
+  for (const actor of [admin, troopLeader, officer, secretary, unitAdminA]) assert.equal(await can(actor, mA1.id, "members.health.write"), true);
+  for (const actor of [unitLeaderA, groupLeaderA1, viewerB]) assert.equal(await can(actor, mA1.id, "members.health.write"), false);
 });
 
-test("only roles.grant.health confers health permissions, and nobody but the troop leader can grant more than they hold", async () => {
+test("nobody but the troop leader grants more than they hold; health is no right of its own to grant (D132)", async () => {
   // The troop secretary manages accounts (D127)…
   const target = await createUser(secretary, { username: "new-unit-leader", displayName: "قائد جديد" });
   await grantRole(secretary, { userId: target.id, roleId: await roleId("viewer"), scopeType: "UNIT", unitId: org.scoutsA.id });
-  // …within what they hold: not the site, not the roles…
+  // …within what they hold: not the site, not a unit leader's offices and stores…
   await rejectsWith(grantRole(secretary, { userId: target.id, roleId: await roleId("site_editor"), scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
-  // …nor roles that carry health data.
-  await rejectsWith(grantRole(secretary, { userId: target.id, roleId: await roleId("unit_leader"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
-  await rejectsWith(grantRole(secretary, { userId: target.id, roleId: await roleId("troop_secretary"), scopeType: "ORGANIZATION" }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(grantRole(secretary, { userId: target.id, roleId: await roleId("unit_leader"), scopeType: "UNIT", unitId: org.scoutsA.id }), "PRIVILEGE_ESCALATION");
   // The troop leader is the top account (D126): they give any role, the secretariat's too, though their own role
-  // only reads its work (2026-12-08), and the health roles (roles.grant.health, until 14b).
+  // only reads its work (2026-12-08).
   const scoutingRecords = await createRole(admin, { nameAr: "السجلّ الكشفي", scopeTypes: ["ORGANIZATION"], permissions: ["members.read", "records.write"] });
   await grantRole(troopLeader, { userId: target.id, roleId: scoutingRecords.id, scopeType: "ORGANIZATION" });
   assert.equal(await userCan(prisma, troopLeader.userId, "records.write", { kind: "organization" }), false);
@@ -326,36 +334,32 @@ test("only roles.grant.health confers health permissions, and nobody but the tro
   }
   await rejectsWith(grantRole(troopLeader, { userId: troopLeader.userId, roleId: await roleId("system_admin"), scopeType: "ORGANIZATION" }), "ROLE_RETIRED");
   assert.equal(await userCan(prisma, officer.userId, "members.create", { kind: "organization" }), true, "kept by whoever holds it");
-  // Whoever manages the roles without roles.grant.health can't put health into a role, or take it out.
-  const rolesOnly = (await userWith("roles-only")).actor;
-  await grantRole(admin, { userId: rolesOnly.userId, roleId: (await createRole(admin, { nameAr: "إدارة الأدوار", scopeTypes: ["ORGANIZATION"], permissions: ["roles.manage"] })).id, scopeType: "ORGANIZATION" });
+  // The permissions 14b removed are no longer a role's to carry.
   const viewerPermissions = (await listRoles(admin)).find((r) => r.key === "viewer")!.permissions;
-  await rejectsWith(setRolePermissions(rolesOnly, { roleId: await roleId("viewer"), permissions: [...viewerPermissions, "members.health.read"] }), "HEALTH_GRANT_REQUIRED");
-  const unitLeaderPermissions = (await listRoles(admin)).find((r) => r.key === "unit_leader")!.permissions;
-  await rejectsWith(
-    setRolePermissions(rolesOnly, { roleId: await roleId("unit_leader"), permissions: unitLeaderPermissions.filter((p) => p !== "members.health.read") }),
-    "HEALTH_GRANT_REQUIRED",
-  );
-  await rejectsWith(createRole(rolesOnly, { nameAr: "اطّلاع صحي", scopeTypes: ["ORGANIZATION"], permissions: ["members.health.read"] }), "HEALTH_GRANT_REQUIRED");
+  for (const gone of ["members.health.read", "roles.grant.health", "members.verify", "documents.purge"]) {
+    await assert.rejects(setRolePermissions(admin, { roleId: await roleId("viewer"), permissions: [...viewerPermissions, gone] }));
+    await assert.rejects(createRole(admin, { nameAr: `دور ${gone}`, scopeTypes: ["ORGANIZATION"], permissions: [gone] }));
+  }
   // A registry officer can't hand out what they don't hold.
   const officerAccount = await prisma.user.findUniqueOrThrow({ where: { id: officer.userId } });
   await grantRole(admin, { userId: officerAccount.id, roleId: (await createRole(admin, { nameAr: "إدارة الحسابات", scopeTypes: ["ORGANIZATION"], permissions: ["users.manage"] })).id, scopeType: "ORGANIZATION" });
   await rejectsWith(grantRole(officer, { userId: target.id, roleId: await roleId("site_editor"), scopeType: "ORGANIZATION" }), "PRIVILEGE_ESCALATION");
 
-  // The troop leader holds roles.grant.health: the grant is visible and audited.
+  // The troop leader grants a unit's leader: visible and audited, the unit's health data with it.
   const grant = await grantRole(troopLeader, { userId: target.id, roleId: await roleId("unit_leader"), scopeType: "UNIT", unitId: org.scoutsA.id });
   const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: "role.grant", targetId: target.id, meta: { contains: grant.id } } });
-  assert.equal(JSON.parse(entry.meta).protected, true);
+  assert.equal(JSON.parse(entry.meta).protected, undefined);
   assert.equal(await userCan(prisma, target.id, "members.health.read", asMember(mA1.id)), true);
   // Revoking it needs the same right, and takes effect on the next request.
-  await rejectsWith(revokeRole(secretary, { assignmentId: grant.id }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(revokeRole(secretary, { assignmentId: grant.id }), "PRIVILEGE_ESCALATION");
+  assert.equal(await userCan(prisma, target.id, "positions.manage", { kind: "unit", unitId: org.scoutsA.id }), true);
   await revokeRole(troopLeader, { assignmentId: grant.id, reason: "انتهت المهمة" });
-  assert.equal(await userCan(prisma, target.id, "members.health.read", asMember(mA1.id)), false);
+  assert.equal(await userCan(prisma, target.id, "positions.manage", { kind: "unit", unitId: org.scoutsA.id }), false);
   await rejectsWith(revokeRole(admin, { assignmentId: grant.id }), "ROLE_ALREADY_REVOKED");
   // Nor can anyone without "all permissions" deactivate whoever still holds that old role.
   await rejectsWith(deactivateUser(troopLeader, { userId: admin.userId }), "PRIVILEGE_ESCALATION");
   // The secretary can't take over the troop leader's account.
-  await rejectsWith(deactivateUser(secretary, { userId: troopLeader.userId }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(deactivateUser(secretary, { userId: troopLeader.userId }), "PRIVILEGE_ESCALATION");
 });
 
 test("roles: catalog only, granted at their own scopes, never twice, history kept", async () => {
@@ -526,19 +530,10 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     assert.equal(role.grantsAll, role.key === "system_admin");
   }
   const get = (key: string) => roles.get(key)!;
-  const withProtected = [...roles.values()].filter((r) => r.permissions.some(isProtected)).map((r) => r.key).sort();
-  // The unit and group secretaries read their members' health data too (the user, 2026-12-11; D104).
-  assert.deepEqual(withProtected, [
-    "group_secretary",
-    "health_officer",
-    "system_admin",
-    "troop_leader",
-    "troop_secretary",
-    "unit_leader",
-    "unit_secretary",
-  ]);
-  assert.deepEqual(get("system_admin").permissions, ["roles.grant.health"]);
-  // Everything except the protected permissions and what is the secretariat's: the scouting records
+  // Health has no permission of its own since 14b (D132): it goes with the file. The retired system administrator's role
+  // keeps «all permissions» and nothing else.
+  assert.deepEqual(get("system_admin").permissions, []);
+  // Everything except what is the secretariat's: the scouting records
   // (2026-12-08), the activities and the attendance (increment 7a, D100), the members' badges (8b, D108),
   // processing join applications (9a, D109: the troop leader keeps reading them), keeping the letters (12b1, D118: the
   // troop leader reads every register) and writing the minutes (12b2, D119; nobody approves them, D120); and the training leader's: courses.write (D115);
@@ -557,11 +552,7 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     "funds.audit",
     "equipment.manage",
   ]);
-  // The troop leader grants the health roles too, until health stops being protected (14b; D126).
-  assert.deepEqual(
-    [...get("troop_leader").permissions].sort(),
-    [...PERMISSIONS.filter((p) => !isProtected(p) && !secretariat.has(p)), "roles.grant.health"].sort(),
-  );
+  assert.deepEqual([...get("troop_leader").permissions].sort(), PERMISSIONS.filter((p) => !secretariat.has(p)).sort());
   // The activities are created by the secretaries (troop, unit, group); attendance is taken by them too, the troop's when needed (D131).
   assert.deepEqual(
     [...roles.values()].filter((r) => r.permissions.includes("activities.manage")).map((r) => r.key).sort(),
@@ -571,12 +562,12 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("attendance.record")).map((r) => r.key).sort(),
     ["group_secretary", "troop_secretary", "unit_secretary"],
   );
-  // ...and they open their members' files: general, personal (emergency contacts included) and health (D104).
-  // Health data is edited by the troop secretary (D115, question 8) — and by whoever still holds the retired role.
-  assert.deepEqual(
-    [...roles.values()].filter((r) => r.permissions.includes("members.health.write")).map((r) => r.key).sort(),
-    ["health_officer", "troop_secretary"],
-  );
+  // ...and they open their members' files: general and personal (emergency contacts included), with their health data (D104, D132).
+  // Health data is edited by whoever edits personal data (D132).
+  const holds = (p: string) => [...roles.values()].filter((r) => r.permissions.includes(p)).map((r) => r.key).sort();
+  assert.deepEqual(holds("members.personal.write"), ["registry_officer", "troop_leader", "troop_secretary", "unit_admin"]);
+  // Former members: the troop's leaders and secretary; a unit's or group's leader, those who left it (D133).
+  assert.deepEqual(holds("members.former.read"), ["deputy_troop_leader", "group_leader", "troop_leader", "troop_secretary", "unit_leader"]);
   // The leader of each level sets what its offices may do (D115, question 9).
   assert.deepEqual(
     [...roles.values()].filter((r) => r.permissions.includes("offices.manage")).map((r) => r.key).sort(),
@@ -657,18 +648,16 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     "letters.read",
     "meetings.manage",
     "meetings.read",
-    "members.health.read",
     "members.personal.read",
     "members.read",
   ];
-  // A unit's secretary alone also proposes health edits, while the troop secretary's setting allows it (D115 question 8, D117), reads its groups' letters and minutes (D120),
+  // A unit's secretary also reads its groups' letters and minutes (D120),
   // and places the unit's members in its groups (D131). Both see their level's reports and download its lists (D131).
   const reportsAndLists = ["dashboard.view", "members.export", "reports.view"];
   assert.deepEqual(
     [...get("unit_secretary").permissions].sort(),
-    [...secretaryOfUnitOrGroup, ...reportsAndLists, "letters.oversee", "meetings.oversee", "members.health.propose", "placement.manage"].sort(),
+    [...secretaryOfUnitOrGroup, ...reportsAndLists, "letters.oversee", "meetings.oversee", "placement.manage"].sort(),
   );
-  assert.deepEqual([...roles.values()].filter((r) => r.permissions.includes("members.health.propose")).map((r) => r.key), ["unit_secretary"]);
   assert.deepEqual([...get("group_secretary").permissions].sort(), [...secretaryOfUnitOrGroup, ...reportsAndLists].sort());
   // Accounts are the troop secretary's, and the troop leader's (D127); a unit's leader makes its groups (D131).
   assert.deepEqual(holding("users.manage"), ["troop_leader", "troop_secretary"]);
@@ -694,7 +683,6 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
     [...roles.values()].filter((r) => r.permissions.includes("applications.read")).map((r) => r.key).sort(),
     ["deputy_troop_leader", "troop_leader", "troop_secretary"],
   );
-  assert.ok(get("unit_leader").permissions.includes("members.health.read"));
   assert.ok(get("unit_leader").permissions.includes("members.personal.read"), "emergency contacts (question 11)");
   assert.deepEqual(get("unit_leader").scopeTypes, ["UNIT"]);
   assert.deepEqual(get("group_leader").scopeTypes, ["GROUP"]);
@@ -719,9 +707,6 @@ test("the shipped roles match 04-authorization §6 and the catalog", async () =>
       "meetings.read",
       "members.former.manage",
       "members.former.read",
-      "members.health.read",
-      // Editing health data (D115, question 8).
-      "members.health.write",
       // Downloading the statistics and reports (10a, D111 question 6).
       "reports.export",
       // The accounts (D127).

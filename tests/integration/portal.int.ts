@@ -145,10 +145,10 @@ test("setting a password ends open sessions; links of a deactivated account don'
 });
 
 test("no escalation: a link (a way into the account) needs the same rights as managing its roles and seeing its member", async () => {
-  // The troop secretary manages accounts (D127) but holds neither "all permissions" nor the right to grant health.
+  // The troop secretary manages accounts (D127) but holds neither "all permissions" nor everything the troop leader does.
   const secretary: Actor = { userId: secretaryId };
   await rejectsWith(issueAccountLink(secretary, { userId: adminId }), "PRIVILEGE_ESCALATION");
-  await rejectsWith(issueAccountLink(secretary, { userId: troopLeader.userId }), "HEALTH_GRANT_REQUIRED");
+  await rejectsWith(issueAccountLink(secretary, { userId: troopLeader.userId }), "PRIVILEGE_ESCALATION");
   // The troop leader gives any role, and so reaches the secretary's account (D126); not the old "all permissions".
   await rejectsWith(issueAccountLink(troopLeader, { userId: adminId }), "PRIVILEGE_ESCALATION");
   assert.ok(await issueAccountLink(troopLeader, { userId: secretaryId }));
@@ -284,12 +284,13 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   await rejectsWith(getRolesScreen(unitLeaderA), "FORBIDDEN");
   const roles = await getRolesScreen(troopLeader);
   assert.equal(roles.can.manageRoles, true);
-  // The troop leader confers anything, health too until 14b (D126); the secretary what they hold (D127).
-  assert.ok(roles.can.confer.includes("members.health.read") && roles.can.confer.includes("records.write"));
+  // The troop leader confers anything (D126); the secretary what they hold (D127). Health is no right of its own (D132).
+  assert.ok(roles.can.confer.includes("site.content") && roles.can.confer.includes("records.write"));
   const secretaryRoles = await getRolesScreen({ userId: secretaryId });
-  assert.ok(!secretaryRoles.can.confer.includes("members.health.read") && !secretaryRoles.can.confer.includes("site.content"));
+  assert.ok(!secretaryRoles.can.confer.includes("site.content"));
   assert.ok(secretaryRoles.can.confer.includes("records.write"));
-  assert.ok((await getRolesScreen(admin)).can.confer.includes("members.health.read"));
+  assert.ok((await getRolesScreen(admin)).can.confer.includes("site.content"));
+  assert.ok(!(roles.can.confer as string[]).some((p) => p.startsWith("members.health")));
 
   // The navigation.
   assert.deepEqual((await getWorkspace(admin)).sections, {
@@ -303,15 +304,12 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     offices: true,
     site: true,
     profileConfig: true,
-    documentRetention: true,
     badges: true,
     applications: true,
     letters: true,
     meetings: true,
     funds: true,
     equipment: true,
-    // Health edits are the troop secretary's and the units' secretaries' (12a2): the system administrator holds no health permission.
-    healthEdits: false,
     reports: true,
   });
   assert.deepEqual((await getWorkspace(groupLeaderA1)).sections, {
@@ -325,7 +323,6 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     offices: true, // their group's (D115)
     site: false,
     profileConfig: false,
-    documentRetention: false,
     badges: true,
     letters: true, // their group's (12b1)
     meetings: true, // and its meetings' minutes (12b2)
@@ -333,7 +330,6 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     equipment: true, // and its store (12d)
     // Join applications are read for the whole troop only (9a).
     applications: false,
-    healthEdits: false,
     // A group's leader sees its reports since 14a (D131).
     reports: true,
   });

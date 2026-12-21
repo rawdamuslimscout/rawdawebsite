@@ -504,8 +504,7 @@ test("the unit and group secretaries open their members' files: general, persona
   // A member of group A1 (a1 has moved to unit B by now), and a2: unit A, no group.
   const g1 = await member("غسان 7a", org.scoutsA.id, gA1.id);
   await addEmergencyContact(admin, { memberId: g1, fullName: "والد أحمد 7a", relationship: "أب", phone: "+96170000071" });
-  const healthOfficer = (await userWith("ho7a", { role: "health_officer", org: true })).actor;
-  await updateHealthProfile(healthOfficer, { memberId: g1, bloodType: "O_POS" });
+  await updateHealthProfile(admin, { memberId: g1, bloodType: "O_POS" });
 
   // The unit secretary: the unit's members, groups or none.
   for (const memberId of [g1, a2]) {
@@ -540,14 +539,13 @@ test("the unit and group secretaries open their members' files: general, persona
   assert.equal((await getWorkspace(groupSecA1)).sections.members, true);
 });
 
-test("the secretary roles: granted only by whoever may grant health roles (the troop leader), at their own level", async () => {
+test("the secretary roles: granted by the troop secretary, who manages accounts (D127), or the troop leader (D126), at their own level", async () => {
   const roleId = async (key: string) => (await prisma.role.findUniqueOrThrow({ where: { key } })).id;
   const target = (await userWith("target7a")).id;
-  // The roles hold members.health.read (D104), protected: the troop secretary, who manages accounts (D127), may not grant them.
+  // Health data is no right of its own since 14b (D132): the troop secretary holds all these roles carry.
   const secretaryWithUsers = (await userWith("tsg7a", { role: "troop_secretary", org: true })).actor;
-  await rejectsWith(grantRole(secretaryWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id }), "HEALTH_GRANT_REQUIRED");
-  await rejectsWith(grantRole(secretaryWithUsers, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id }), "HEALTH_GRANT_REQUIRED");
-  // The troop leader may (D126), though their own role doesn't take attendance.
+  await grantRole(secretaryWithUsers, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "UNIT", unitId: org.scoutsA.id });
+  // The troop leader may too (D126), though their own role doesn't take attendance.
   const leader = (await userWith("tlg7a", { role: "troop_leader", org: true })).actor;
   await grantRole(leader, { userId: target, roleId: await roleId("group_secretary"), scopeType: "GROUP", groupId: gA1.id });
   await rejectsWith(grantRole(admin, { userId: target, roleId: await roleId("unit_secretary"), scopeType: "ORGANIZATION" }), "ROLE_SCOPE_NOT_ALLOWED");

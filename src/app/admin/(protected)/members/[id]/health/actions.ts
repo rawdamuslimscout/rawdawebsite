@@ -1,14 +1,13 @@
 "use server";
 
-import { approveHealthChange, proposeHealthChange, refuseHealthChange, updateHealthProfile, withdrawHealthChange } from "@/modules/registry";
+import { updateHealthProfile } from "@/modules/registry";
 import { registryAction, text } from "../../../_registry/action";
 import type { ActionResult } from "../../../_registry/types";
 
 /*
- * The health page's actions. Who may save, propose, approve, refuse or take
- * back is decided by the services from stored data; what is bound here only
- * names the record shown, and the state of it the page showed (`seen`), so
- * that nobody changes or approves what they didn't see.
+ * The health page's action. Who may save is decided by the service from
+ * stored data; what is bound here only names the record shown, and the state
+ * of it the page showed (`seen`), so that nobody changes what they didn't see.
  */
 
 type Answer = "YES" | "NO" | "UNKNOWN" | "NOT_PROVIDED";
@@ -31,40 +30,11 @@ const answersOf = (form: FormData) => ({
   medicationAllergiesDetails: text(form, "medicationAllergiesDetails"),
 });
 
-const changed = (memberId: string) => ({ revalidate: [`/admin/members/${memberId}/health`, "/admin/health-edits", "/admin"] });
+const changed = (memberId: string) => ({ revalidate: [`/admin/members/${memberId}/health`] });
 
 export async function updateHealthAction(memberId: string, seen: string, form: FormData): Promise<ActionResult> {
   return registryAction(async (actor) => {
     await updateHealthProfile(actor, { memberId, seen, ...answersOf(form) });
-    return undefined;
-  }, changed(memberId));
-}
-
-/** A unit's secretary sends a change; `replaces` is the waiting one the form started from. */
-export async function proposeHealthAction(memberId: string, seen: string, replaces: string | null, form: FormData): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await proposeHealthChange(actor, { memberId, seen, replaces, ...answersOf(form) });
-    return undefined;
-  }, changed(memberId));
-}
-
-export async function withdrawHealthAction(memberId: string, requestId: string): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await withdrawHealthChange(actor, { requestId });
-    return undefined;
-  }, changed(memberId));
-}
-
-export async function approveHealthAction(memberId: string, requestId: string, seen: string): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await approveHealthChange(actor, { requestId, seen });
-    return undefined;
-  }, changed(memberId));
-}
-
-export async function refuseHealthAction(memberId: string, requestId: string, form: FormData): Promise<ActionResult> {
-  return registryAction(async (actor) => {
-    await refuseHealthChange(actor, { requestId, reason: text(form, "reason") });
     return undefined;
   }, changed(memberId));
 }

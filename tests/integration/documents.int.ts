@@ -7,12 +7,9 @@ import {
   createMember,
   endMembership,
   finishDocumentUpload,
-  getDocumentRetentionScreen,
   getMemberDocumentsScreen,
   openDocument,
   placeInUnit,
-  purgeDocument,
-  reviewDocument,
   startDocumentUpload,
   withdrawDocument,
   type Actor,
@@ -52,13 +49,12 @@ class MemoryStore implements DocumentStore {
 const store = new MemoryStore();
 
 let org: Org;
-let admin: Actor; // system_admin: everything but health
-let registry: Actor; // upload P/R, verify, read P/R
-let secretary: Actor; // registry + health (read and, since D115, write): adds and verifies medical documents
-let unitAdminA: Actor; // upload P for unit A only
-let groupLeader: Actor; // general data only
-let medic: Actor; // health officer + registry officer: can upload medical documents
-let purger: Actor; // troop leader (purge, former members) + troop secretary (health read)
+let admin: Actor; // system_admin: everything
+let registry: Actor; // upload P/R (and health, with personal data since 14b), read P/R
+let secretary: Actor; // the troop's file: every class
+let unitAdminA: Actor; // upload P (and health) for unit A only
+let groupLeader: Actor; // reads; uploads nothing
+let purger: Actor; // troop leader + troop secretary: reads former members' files
 let mA: string;
 let mB: string;
 
@@ -107,7 +103,6 @@ before(async () => {
   registry = (await userWith("ro5a", { role: "registry_officer", org: true })).actor;
   secretary = (await userWith("ts5a", { role: "troop_secretary", org: true })).actor;
   unitAdminA = (await userWith("ua5a", { role: "unit_admin", unitId: org.scoutsA.id })).actor;
-  medic = (await userWith("md5a", { role: "health_officer", org: true }, { role: "registry_officer", org: true })).actor;
   purger = (await userWith("pg5a", { role: "troop_leader", org: true }, { role: "troop_secretary", org: true })).actor;
   mA = await member("سامر أ", org.scoutsA.id);
   mB = await member("نادر ب", org.scoutsB.id);
@@ -162,12 +157,12 @@ test("classes: identity documents are restricted at least, medical ones health; 
   await rejectsWith(start(unitAdminA, mA, pdf(), { category: "IDENTITY_BUNDLE" }), "FORBIDDEN");
   await rejectsWith(start(unitAdminA, mB, pdf(), { category: "STUDY_CERTIFICATE" }), "FORBIDDEN");
   await upload(unitAdminA, mA, pdf(), { category: "STUDY_CERTIFICATE" });
-  // Medical documents need the health write permission AND documents.upload: the troop secretary has both (D115, question 8).
-  await rejectsWith(start(registry, mA, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
-  await rejectsWith(start(unitAdminA, mA, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
+  // Medical documents: whoever edits the member's personal data and uploads documents (14b, D132).
+  await rejectsWith(start(unitAdminA, mB, pdf(), { category: "MEDICAL" }), "FORBIDDEN");
+  await upload(unitAdminA, mA, pdf(), { category: "MEDICAL" });
+  await upload(registry, mA, pdf(), { category: "MEDICAL" });
   const medical = (await upload(secretary, mA, pdf(), { category: "MEDICAL" })).documentId;
   assert.equal((await doc(medical)).sensitivity, "HEALTH");
-  await upload(medic, mA, pdf(), { category: "MEDICAL" });
   await rejectsWith(start(groupLeader, mA, pdf(), { category: "OTHER_OFFICIAL" }), "FORBIDDEN");
 });
 
@@ -227,20 +222,21 @@ test("reading: each class only to its readers; health lists and every opening ar
   const m = await member("ليث ق", org.scoutsA.id);
   const cert = (await upload(registry, m, pdf(), { category: "TRAINING_CERTIFICATE" })).documentId;
   const identity = (await upload(registry, m, pdf(), { category: "IDENTITY_BUNDLE" })).documentId;
-  const medical = (await upload(medic, m, pdf(), { category: "MEDICAL" })).documentId;
+  const medical = (await upload(secretary, m, pdf(), { category: "MEDICAL" })).documentId;
   const ids = async (actor: Actor) => (await getMemberDocumentsScreen(actor, m)).documents.map((d) => d.id).sort();
 
-  assert.deepEqual(await ids(unitAdminA), [cert]);
-  assert.deepEqual(await ids(registry), [cert, identity].sort());
+  // Health documents go with the file (14b, D132); identity ones stay restricted.
+  assert.deepEqual(await ids(unitAdminA), [cert, medical].sort());
+  assert.deepEqual(await ids(registry), [cert, identity, medical].sort());
   assert.deepEqual(await ids(secretary), [cert, identity, medical].sort());
   await rejectsWith(getMemberDocumentsScreen(groupLeader, m), "FORBIDDEN");
 
   const healthReads = () => prisma.auditLog.count({ where: { action: "member.health.documents.read", targetId: m } });
   const n = await healthReads();
-  await getMemberDocumentsScreen(registry, m);
-  assert.equal(await healthReads(), n, "no health document shown, no health read");
-  await getMemberDocumentsScreen(secretary, m);
-  assert.equal(await healthReads(), n + 1);
+  await getMemberDocumentsScreen(unitAdminA, m);
+  assert.equal(await healthReads(), n + 1, "a health document shown: logged, whoever reads");
+  await getMemberDocumentsScreen(registry, mB);
+  assert.equal(await healthReads(), n + 1, "another member's, without health documents");
 
   // Opening: a 60-second link (the stand-in shows its parameters), after an audit entry.
   const url = await openDocument(registry, { memberId: m, documentId: identity, inline: true });
@@ -251,40 +247,25 @@ test("reading: each class only to its readers; health lists and every opening ar
   assert.match(access.meta ?? "", new RegExp(identity));
   // Without the class's permission the document doesn't exist for the reader.
   await rejectsWith(openDocument(unitAdminA, { memberId: m, documentId: identity }), "DOCUMENT_NOT_FOUND");
-  await rejectsWith(openDocument(registry, { memberId: m, documentId: medical }), "DOCUMENT_NOT_FOUND");
+  await openDocument(unitAdminA, { memberId: m, documentId: medical });
   await rejectsWith(openDocument(registry, { memberId: mB, documentId: identity }), "DOCUMENT_NOT_FOUND");
   await openDocument(secretary, { memberId: m, documentId: medical });
 });
 
-test("review: once, by someone other than the uploader, with a reason to reject; health documents by health readers", async () => {
+test("no review (14b, D134): an upload is «مرفوعة» at once, and the screen offers no review", async () => {
   const m = await member("وسيم ر", org.scoutsA.id);
   const a = (await upload(registry, m, pdf(), { category: "LEADERSHIP_DEGREE" })).documentId;
-  await rejectsWith(reviewDocument(registry, { memberId: m, documentId: a, decision: "VERIFIED" }), "DOCUMENT_FOUR_EYES");
-  await rejectsWith(reviewDocument(unitAdminA, { memberId: m, documentId: a, decision: "VERIFIED" }), "FORBIDDEN");
-  await rejectsWith(reviewDocument(admin, { memberId: m, documentId: a, decision: "REJECTED" }), "REJECTION_REASON_REQUIRED");
-  await reviewDocument(admin, { memberId: m, documentId: a, decision: "VERIFIED" });
   const d = await doc(a);
-  assert.deepEqual([d.reviewStatus, d.reviewedById], ["VERIFIED", admin.userId]);
-  assert.ok(d.reviewedAt);
-  await rejectsWith(reviewDocument(secretary, { memberId: m, documentId: a, decision: "REJECTED", note: "x" }), "DOCUMENT_REVIEWED");
-
-  const med = (await upload(medic, m, pdf(), { category: "MEDICAL" })).documentId;
-  await rejectsWith(reviewDocument(admin, { memberId: m, documentId: med, decision: "VERIFIED" }), "DOCUMENT_NOT_FOUND");
-  await reviewDocument(secretary, { memberId: m, documentId: med, decision: "REJECTED", note: "الصورة غير واضحة" });
-  const audit = (await lastAudit("member.document.review"))!;
-  assert.doesNotMatch(audit.meta ?? "", /واضحة/, "the note stays out of the audit log");
-
-  // The screen offers the review to others, never to the uploader.
-  const fresh = (await upload(registry, m, pdf(), { category: "APPOINTMENT" })).documentId;
-  const mine = (await getMemberDocumentsScreen(registry, m)).documents.find((x) => x.id === fresh)!;
-  assert.deepEqual([mine.can.review, mine.can.reviewBlocked], [false, "FOUR_EYES"]);
-  assert.equal((await getMemberDocumentsScreen(secretary, m)).documents.find((x) => x.id === fresh)!.can.review, true);
+  assert.deepEqual([d.reviewStatus, d.reviewedById, d.reviewedAt], ["PENDING", null, null]);
+  for (const reader of [registry, secretary]) {
+    const row = (await getMemberDocumentsScreen(reader, m)).documents.find((x) => x.id === a)!;
+    assert.deepEqual(Object.keys(row.can).sort(), ["open", "replace", "withdraw"]);
+  }
 });
 
 test("replacement: a newer scan of the same category, at least as sensitive, once; the old one stays as history", async () => {
   const m = await member("مازن س", org.scoutsA.id);
   const old = (await upload(registry, m, pdf(), { category: "IDENTITY_BUNDLE" })).documentId;
-  await reviewDocument(admin, { memberId: m, documentId: old, decision: "REJECTED", note: "ناقصة الإقامة" });
   await rejectsWith(start(registry, m, pdf(), { category: "OTHER_OFFICIAL", replacesId: old }), "DOCUMENT_REPLACE_INVALID");
   await rejectsWith(start(unitAdminA, m, pdf(), { category: "IDENTITY_BUNDLE", replacesId: old }), "FORBIDDEN");
   const newer = (await upload(registry, m, pdf(), { category: "IDENTITY_BUNDLE", replacesId: old })).documentId;
@@ -298,15 +279,14 @@ test("replacement: a newer scan of the same category, at least as sensitive, onc
   // Withdrawing the replacement makes the earlier one current again, and replaceable.
   await withdrawDocument(registry, { memberId: m, documentId: newer, reason: "ملف عضو آخر" });
   assert.equal((await getMemberDocumentsScreen(registry, m)).documents.find((d) => d.id === old)!.state, "current");
-  // The class may go up, only for those who may write it (the registry officer can't write HEALTH).
-  await rejectsWith(start(registry, m, pdf(), { category: "IDENTITY_BUNDLE", replacesId: old, sensitivity: "HEALTH" }), "FORBIDDEN");
-  await upload(registry, m, pdf(), { category: "IDENTITY_BUNDLE", replacesId: old });
+  // The class may go up, for those who may write it: health with personal data since 14b (D132).
+  assert.equal((await doc((await upload(registry, m, pdf(), { category: "IDENTITY_BUNDLE", replacesId: old, sensitivity: "HEALTH" })).documentId)).sensitivity, "HEALTH");
 });
 
-test("withdrawal: before verification only, the file is deleted, the row stays with who, when and why", async () => {
+test("withdrawal: the file is deleted, the row stays with who, when and why; one verified before 14b is kept", async () => {
   const m = await member("كريم ت", org.scoutsA.id);
   const verified = (await upload(registry, m, pdf(), { category: "STUDY_CERTIFICATE" })).documentId;
-  await reviewDocument(admin, { memberId: m, documentId: verified, decision: "VERIFIED" });
+  await prisma.$executeRaw`UPDATE "MemberDocument" SET "reviewStatus" = 'VERIFIED', "reviewedById" = ${admin.userId}, "reviewedAt" = now() WHERE "id" = ${verified}`;
   await rejectsWith(withdrawDocument(registry, { memberId: m, documentId: verified, reason: "خطأ" }), "DOCUMENT_VERIFIED_KEPT");
 
   const wrong = (await upload(unitAdminA, m, pdf(), { category: "STUDY_CERTIFICATE" })).documentId;
@@ -326,44 +306,18 @@ test("withdrawal: before verification only, the file is deleted, the row stays w
   assert.ok(!store.objects.has(key));
   await rejectsWith(openDocument(registry, { memberId: m, documentId: wrong }), "DOCUMENT_PURGED");
   await rejectsWith(withdrawDocument(unitAdminA, { memberId: m, documentId: wrong, reason: "مرة ثانية" }), "DOCUMENT_PURGED");
-  await rejectsWith(reviewDocument(admin, { memberId: m, documentId: wrong, decision: "VERIFIED" }), "DOCUMENT_PURGED");
   const row = (await getMemberDocumentsScreen(registry, m)).documents.find((x) => x.id === wrong)!;
   assert.deepEqual([row.state, row.can.open], ["withdrawn", false]);
 });
 
-test("retention: medical documents only, 2 years after the membership ended, by a purger who reads health data", async () => {
+test("no purge (14b, D134): medical documents stay after the membership ended, for whoever reads the file", async () => {
   const gone = await member("فادي ق", org.rovers.id, "2019-09-01");
-  const recent = await member("هادي ك", org.rovers.id, "2019-09-01");
-  const med = (await upload(medic, gone, pdf(), { category: "MEDICAL" })).documentId;
-  const cert = (await upload(registry, gone, pdf(), { category: "SCOUTING_DEGREE" })).documentId;
-  const medRecent = (await upload(medic, recent, pdf(), { category: "MEDICAL" })).documentId;
-
-  await rejectsWith(purgeDocument(purger, { memberId: gone, documentId: med, reason: "انتهت مدّة الحفظ" }), "DOCUMENT_RETAINED");
+  const med = (await upload(secretary, gone, pdf(), { category: "MEDICAL" })).documentId;
   await endMembership(admin, { memberId: gone, effectiveOn: "2024-06-01", endReason: "WITHDREW" });
-  await endMembership(admin, { memberId: recent, effectiveOn: "2026-06-01", endReason: "WITHDREW" });
-
-  const screen = await getDocumentRetentionScreen(purger);
-  assert.ok(screen.rows.some((r) => r.documentId === med));
-  assert.ok(!screen.rows.some((r) => r.documentId === medRecent || r.documentId === cert));
-  assert.doesNotMatch(JSON.stringify(screen.rows), /scan|originalName|title/);
-  await rejectsWith(getDocumentRetentionScreen(registry), "FORBIDDEN");
-  // The troop leader alone purges but doesn't read health data: no rows, and no purge.
-  const leaderOnly = (await userWith("tl5a", { role: "troop_leader", org: true })).actor;
-  assert.equal((await getDocumentRetentionScreen(leaderOnly)).rows.length, 0);
-  await rejectsWith(purgeDocument(leaderOnly, { memberId: gone, documentId: med, reason: "x" }), "DOCUMENT_NOT_FOUND");
-
-  await rejectsWith(purgeDocument(purger, { memberId: gone, documentId: cert, reason: "x" }), "DOCUMENT_RETAINED");
-  await rejectsWith(purgeDocument(purger, { memberId: recent, documentId: medRecent, reason: "x" }), "DOCUMENT_RETAINED");
-  const key = (await doc(med)).storageKey;
-  await purgeDocument(purger, { memberId: gone, documentId: med, reason: "انتهت مدّة الحفظ" });
+  await openDocument(purger, { memberId: gone, documentId: med });
   const d = await doc(med);
-  assert.ok(d.purgedAt && !d.withdrawnAt);
-  assert.equal(d.purgedById, purger.userId);
-  assert.ok(!store.objects.has(key));
-  assert.ok(store.objects.has((await doc(cert)).storageKey), "the scouting record is kept");
-  await rejectsWith(purgeDocument(purger, { memberId: gone, documentId: med, reason: "x" }), "DOCUMENT_PURGED");
-  const audit = (await lastAudit("member.document.purge"))!;
-  assert.doesNotMatch(audit.meta ?? "", /scan|مدّة/);
+  assert.deepEqual([d.purgedAt, d.withdrawnAt], [null, null]);
+  assert.ok(store.objects.has(d.storageKey));
 });
 
 test("the database keeps documents and their rules even against direct SQL", async () => {

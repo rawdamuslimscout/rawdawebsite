@@ -44,14 +44,9 @@ const ITEMS: { label: string; field?: HealthField; cell: (l: HealthLine) => Reac
   { label: "جهات الاتصال في الطوارئ", cell: (l) => <Contacts value={l.contacts} /> },
 ];
 
-/** A cell of the sheet; an answer with a proposed change that waits says so under it (increment 12a2). */
+/** A cell of the sheet. */
 function Cell({ item, line }: { item: (typeof ITEMS)[number]; line: HealthLine }) {
-  return (
-    <>
-      {item.cell(line)}
-      {item.field && line.waiting.includes(item.field) && <span className="block text-xs font-semibold text-amber-800">تعديل ينتظر الموافقة</span>}
-    </>
-  );
+  return <>{item.cell(line)}</>;
 }
 
 function Who({ line }: { line: HealthLine }) {
@@ -65,11 +60,10 @@ function Who({ line }: { line: HealthLine }) {
         </bdi>
       </span>
       {place && <span className="block text-xs text-brand-ink/60">{place}</span>}
-      {(line.addedByName || !line.filled || line.waiting.length > 0) && (
+      {(line.addedByName || !line.filled) && (
         <span className="mt-1 flex flex-wrap gap-1">
           {line.addedByName && <Badge tone="gray">أُضيف بالاسم</Badge>}
           {!line.filled && <Badge tone="amber">القسم الصحي لم يُملأ</Badge>}
-          {line.waiting.length > 0 && <Badge tone="amber">تعديل صحي ينتظر الموافقة</Badge>}
         </span>
       )}
     </>
@@ -172,9 +166,9 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                 {lines.map((l) => (
                   <li key={l.memberId} className="rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm">
                     <Who line={l} />
-                    {/* A section never filled: only its badge, what waits, and the contacts. */}
+                    {/* A section never filled: only its badge and the contacts. */}
                     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
-                      {items.filter((it) => l.filled || !it.field || l.waiting.includes(it.field)).map((it) => (
+                      {items.filter((it) => l.filled || !it.field).map((it) => (
                         <div key={it.label} className="contents">
                           <dt className="pt-0.5 text-xs font-semibold text-brand-ink/55">{it.label}</dt>
                           <dd className="text-brand-ink">
@@ -230,12 +224,6 @@ export default async function HealthSheetPage({ params, searchParams }: { params
               {apart > 0 && <li>لم يُدرَج من الموقوفين وغير الناشطين والمسافرين: {apart}.</li>}
               {others > 0 && <li>أعضاء آخرون في هذا اليوم لا يشملهم دورك في البيانات الصحية: {others}. يفتح ورقتهم من يقرأ بياناتهم.</li>}
               <li>«نعم» بالأحمر: يُنتبه له. «—»: لم يُذكر في الملفّ.</li>
-              {lines.some((l) => l.waiting.length > 0) && (
-                <li>
-                  «تعديل ينتظر الموافقة»: اقترح أمين سرّ الوحدة تغيير هذه الإجابة ولم يوافق عليه أمين سرّ الفوج بعد. المكتوب هنا هو الحالي، والمقترح في الملفّ الصحي
-                  للعضو: يُراجَع قبل الاعتماد عليه.
-                </li>
-              )}
               {withheld && <li>«غير متاح»: جهات الاتصال بيانات شخصية لا يشملها دورك لهذا العضو.</li>}
               <li>لا تُنزَّل هذه الورقة ملفًّا. تُطبع من المتصفّح، ويُسجَّل كلّ فتح لها لكلّ عضو فيها.</li>
             </ul>

@@ -1,4 +1,4 @@
-import { holdsAt, ORGANIZATION, type Permission } from "@/modules/access";
+import { holdsAt, ORGANIZATION, type Checkable } from "@/modules/access";
 import { allowed, authorize, type Actor } from "./access";
 import { idSchema, parseInput, read, type Tx } from "./common";
 import { keepsCourses } from "./course-lists";
@@ -267,7 +267,7 @@ export async function getMemberScoutingScreen(actor: Actor, memberId: string) {
     if (!exists) fail("MEMBER_NOT_FOUND");
     const target = memberTarget(id);
     const grants = await authorize(db, actor, "members.read", target);
-    const may = (p: Permission) => allowed(db, grants, p, target);
+    const may = (p: Checkable) => allowed(db, grants, p, target);
     const [writeG, writeRecords, readP, readR, readH, upload, writeP, writeR, writeH] = await Promise.all([
       may("members.write"),
       may("records.write"),

@@ -15,16 +15,13 @@ import {
   getConfigPreview,
   getDraftReview,
   getMemberExtraScreen,
-  getMemberVerificationScreen,
   getMyAccount,
   getProfileConfigScreen,
   placeInUnit,
   publishDraft,
-  runReport,
   setCategories,
   setCustomFieldValues,
   startDraft,
-  submitForReview,
   transferToUnit,
   updateField,
   updateSection,
@@ -45,7 +42,6 @@ import { createOrg, position, rejectsWith, sqlRejects, userWith, type Org } from
 
 let org: Org;
 let admin: Actor;
-let secretary: Actor;
 let sectionId: string;
 let sectionKey: string;
 let identityRequired: boolean;
@@ -58,7 +54,6 @@ const coreSectionId = async (key: string) => (await prisma.profileSection.findUn
 const draftId = async () => (await prisma.profileSchemaVersion.findFirstOrThrow({ where: { status: "DRAFT" } })).id;
 const publishedId = async () => (await prisma.profileSchemaVersion.findFirstOrThrow({ where: { status: "PUBLISHED" } })).id;
 const stored = (memberId: string, key: string) => prisma.customFieldValue.count({ where: { memberId, field: { key } } });
-const status = async (memberId: string) => (await prisma.member.findUniqueOrThrow({ where: { id: memberId } })).registryStatus;
 const sqlCategory = async (memberId: string) => {
   const [row] = await prisma.$queryRawUnsafe<{ stage: string | null; leader: boolean }[]>(`SELECT rf_member_stage($1) AS stage, rf_member_is_leader($1) AS leader`, memberId);
   return { stageId: row.stage, leader: row.leader };
@@ -73,16 +68,9 @@ async function member(name: string, unitId: string | null, positionKey?: string)
   return m.id;
 }
 
-/** A section's review written as the database takes it (four eyes, the last edit seen), as 13a's tests do. */
-async function reviewed(memberId: string, key: string) {
-  const seen = await prisma.sectionState.findUnique({ where: { memberId_sectionKey: { memberId, sectionKey: key } } });
-  await prisma.sectionReview.create({ data: { memberId, sectionKey: key, decision: "VERIFIED", reviewerId: secretary.userId, seenEditAt: seen?.lastEditedAt ?? null } });
-}
-
 before(async () => {
   org = await createOrg("p13c");
   admin = org.actor;
-  secretary = (await userWith("ts13c", { role: "troop_secretary", org: true })).actor;
   // Not yet in the published version of a new database: a draft adds it, required.
   identityRequired = (await loadConfig(prisma, "published"))!.fields.find((f) => f.key === "member.identityDocument")?.isRequired ?? true;
 });
@@ -222,8 +210,6 @@ test("13c: outside their categories a section or field isn't asked of a member; 
   await rejectsWith(addWoodBadge(admin, { memberId: rover, levelId: "wb_preparatory" }), "FIELD_NOT_ASKED");
   await rejectsWith(addExternalPosition(admin, { memberId: rover, title: "مفوّض" }), "FIELD_NOT_ASKED");
   assert.deepEqual((await memberSectionKeys(prisma, rover)).filter((k) => k === sectionKey || k === "leadership"), [sectionKey]);
-  const verification = await getMemberVerificationScreen(admin, rover);
-  assert.ok(verification.sections.some((s) => s.key === sectionKey) && !verification.sections.some((s) => s.key === "leadership"));
 
   // حسابي: what the member is asked, never a field outside their categories.
   const user = await userWith("me13c", { role: "viewer", org: true });
@@ -258,45 +244,23 @@ test("13c: outside their categories a section or field isn't asked of a member; 
   assert.equal(await prisma.externalPosition.count({ where: { memberId: roverLeader } }), 1);
 });
 
-test("13c: a file is verified once every section asked of its member is; the database agrees; publishing a change of categories refreshes it", async () => {
+test("13c: publishing a change of categories: what a member is no longer asked is kept, read only", async () => {
   const rover = await member("جوّال ثانٍ", org.rovers.id);
   const chief = await member("مساعد العشيرة", org.rovers.id, "assistant_moaawen");
-  const scout = await member("كشّاف ثانٍ", org.scoutsB.id);
   await setCustomFieldValues(admin, { memberId: rover, sectionKey, values: { [keys.trip]: "YES" } });
-  for (const id of [rover, chief, scout]) await submitForReview(admin, { memberId: id });
-
   const roverKeys = await memberSectionKeys(prisma, rover);
   const chiefKeys = await memberSectionKeys(prisma, chief);
   assert.ok(roverKeys.includes(sectionKey) && !roverKeys.includes("leadership"));
   assert.ok(chiefKeys.includes(sectionKey) && chiefKeys.includes("leadership"));
-  for (const [id, sections] of [
-    [rover, roverKeys],
-    [chief, chiefKeys],
-  ] as const) {
-    for (const key of sections.slice(0, -1)) await reviewed(id, key);
-    await sqlRejects(`UPDATE "Member" SET "registryStatus" = 'VERIFIED' WHERE "id" = $1`, /RF_MEMBER_NOT_VERIFIED/, id);
-    await reviewed(id, sections.at(-1)!);
-    await prisma.member.update({ where: { id }, data: { registryStatus: "VERIFIED" } });
-  }
-
-  // The open files: the scout's pending sections never name what isn't asked of them.
-  const files = await runReport(admin, "files");
-  const row = files.tables[0].rows.find((r) => r[0] === "كشّاف ثانٍ ١٣ج")!;
-  assert.ok(row && !String(row[5]).includes("الرحلات"));
-  assert.ok(!files.tables[0].rows.some((r) => r[0] === "جوّال ثانٍ ١٣ج"), "verified");
 
   // The leadership section asked of everyone again, the trips only of leaders.
   await startDraft(admin);
   await setCategories(admin, { sectionId: await coreSectionId("leadership") });
   await setCategories(admin, { fieldId: await fieldId(keys.trip), leaders: true });
   const impact = (await getDraftReview(admin)).impact;
-  assert.ok(impact.filesBackToReview >= 1, "the rover's file: leadership now asked of them");
   assert.ok(impact.hiddenValues >= 1, "the rover's answer about trips: no longer asked of them");
   await publishDraft(admin, { notes: "13c leadership for all" });
-  assert.equal(await status(rover), "PENDING_REVIEW");
-  assert.equal(await status(chief), "VERIFIED");
+  assert.ok((await memberSectionKeys(prisma, rover)).includes("leadership"));
   const trip = (await getMemberExtraScreen(admin, rover)).sections.find((s) => s.key === sectionKey)!.fields.find((f) => f.key === keys.trip)!;
   assert.deepEqual([trip.value, trip.canEdit, trip.outside], [["YES"], false, true], "kept, read only");
-  await reviewed(rover, "leadership");
-  await prisma.member.update({ where: { id: rover }, data: { registryStatus: "VERIFIED" } });
 });

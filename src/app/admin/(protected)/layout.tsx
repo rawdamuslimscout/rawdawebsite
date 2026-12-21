@@ -40,8 +40,6 @@ export default async function AdminLayout({
         ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
         // Online join applications (increment 9a).
         ...(can.applications ? [{ href: "/admin/applications", label: "طلبات الانتساب" }] : []),
-        // Health edits proposed by the units' secretaries, and the troop secretary's setting (increment 12a2).
-        ...(can.healthEdits ? [{ href: "/admin/health-edits", label: "التعديلات الصحية" }] : []),
         // The secretariat's letters (increment 12b1).
         ...(can.letters ? [{ href: "/admin/letters", label: "الصادر والوارد" }] : []),
         // The councils' minutes (increment 12b2).
@@ -59,7 +57,6 @@ export default async function AdminLayout({
         // Reports and downloads (increment 10a).
         ...(can.reports ? [{ href: "/admin/reports", label: "التقارير" }] : []),
         ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف" }] : []),
-        ...(can.documentRetention ? [{ href: "/admin/documents", label: "إتلاف الوثائق الطبية" }] : []),
       ],
     },
     {

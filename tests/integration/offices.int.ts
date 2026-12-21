@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { beirutToday } from "@/lib/beirut-day";
-import { userCan, type Permission, type Target } from "@/modules/access";
+import { userCan, type Checkable, type Target } from "@/modules/access";
 import {
   addCourseParticipation,
   addRankRecord,
@@ -68,7 +68,7 @@ async function person(name: string, at: { unitId?: string; groupId?: string } = 
   const user = account ? await createUser(admin, { username: `office-${randomUUID().slice(0, 8)}`, displayName: name, memberId: member.id }) : null;
   return { id: member.id, groupMembershipId: gm?.id ?? "", userId: user?.id ?? "", actor: { userId: user?.id ?? "" } as Actor };
 }
-const can = (p: { userId: string }, permission: Permission, target: Target) => userCan(prisma, p.userId, permission, target);
+const can = (p: { userId: string }, permission: Checkable, target: Target) => userCan(prisma, p.userId, permission, target);
 const liveGrants = (userId: string) =>
   prisma.roleAssignment.findMany({ where: { userId, revokedAt: null }, select: { id: true, role: { select: { key: true } }, scopeType: true, unitId: true, groupId: true, officialAssignmentId: true } });
 const grantOf = (appointmentId: string) => prisma.roleAssignment.findMany({ where: { officialAssignmentId: appointmentId }, orderBy: { grantedAt: "asc" } });
@@ -132,7 +132,7 @@ test("an appointment gives its office's access at its own place, at once when th
 test("otherwise it waits: whoever may give all of it confirms, nobody else", async () => {
   const p = await person("أمين سرّ الفرقة");
   const before = (await countWaitingOfficeAccess(admin))!;
-  // A unit's secretary reads health data: the unit leader appoints them, the access waits.
+  // A unit's secretary keeps the unit's letters and minutes, which its leader doesn't: the unit leader appoints them, the access waits.
   const a = await appoint(unitLeaderA, { memberId: p.id, positionId: pos.unit_secretary, startDate: START });
   assert.equal(a.access, "WAITING");
   assert.deepEqual(await liveGrants(p.userId), []);
@@ -140,22 +140,20 @@ test("otherwise it waits: whoever may give all of it confirms, nobody else", asy
   assert.equal(await countWaitingOfficeAccess(admin), before + 1);
   assert.equal(await countWaitingOfficeAccess(unitLeaderA), null, "not an account administrator");
 
-  // The troop secretary, who manages the accounts (D127), sees it waiting, and why they can't confirm it themselves.
+  // The troop secretary, who manages the accounts (D127), sees it waiting, and may confirm it: health is no right of its own since 14b (D132).
   const listed = (await getUsersScreen(secretary)).waiting.find((w) => w.appointmentId === a.id)!;
   assert.equal(listed.title, "أمين سرّ الفرقة");
   assert.equal(listed.place, org.scoutsA.title);
-  assert.equal(listed.health, true);
+  assert.ok(!("health" in listed));
   assert.equal(listed.member?.id, p.id);
-  assert.equal(listed.refused, "HEALTH_GRANT_REQUIRED");
+  assert.equal(listed.refused, null);
   assert.equal((await getUserScreen(troopLeader, p.userId)).waiting.find((w) => w.appointmentId === a.id)?.refused, null);
   assert.equal((await getMemberScreen(unitLeaderA, p.id)).officeAccess[a.id], "WAITING");
 
   await rejectsWith(confirmOfficeAccess(unitLeaderA, { appointmentId: a.id }), "FORBIDDEN");
   await rejectsWith(confirmOfficeAccess(p.actor, { appointmentId: a.id }), "FORBIDDEN");
-  await rejectsWith(confirmOfficeAccess(secretary, { appointmentId: a.id }), "HEALTH_GRANT_REQUIRED");
   assert.deepEqual(await liveGrants(p.userId), []);
-  // The troop leader confirms it (D126).
-  await confirmOfficeAccess(troopLeader, { appointmentId: a.id });
+  await confirmOfficeAccess(secretary, { appointmentId: a.id });
   assert.equal(await can(p, "members.health.read", { kind: "member", memberId: p.id }), true);
   await rejectsWith(confirmOfficeAccess(troopLeader, { appointmentId: a.id }), "OFFICE_ACCESS_NONE");
   await rejectsWith(confirmOfficeAccess(troopLeader, { appointmentId: "no-such-appointment" }), "OFFICE_ACCESS_NONE");
@@ -257,8 +255,8 @@ test("it applies from the appointment's first day", async () => {
 test("revoked by hand, it waits again while the appointment lasts", async () => {
   const p = await person("سحب يدوي");
   const a = await appoint(admin, { memberId: p.id, positionId: pos.unit_secretary, startDate: START });
-  await rejectsWith(revokeRole(secretary, { assignmentId: (await grantOf(a.id))[0].id }), "HEALTH_GRANT_REQUIRED");
-  await revokeRole(troopLeader, { assignmentId: (await grantOf(a.id))[0].id, reason: "تجربة" });
+  // The troop secretary, who manages the accounts (D127), may take it back: health is no right of its own since 14b (D132).
+  await revokeRole(secretary, { assignmentId: (await grantOf(a.id))[0].id, reason: "تجربة" });
   assert.equal(await can(p, "members.read", unitA()), false);
   assert.equal((await getMemberScreen(admin, p.id)).officeAccess[a.id], "WAITING");
   await confirmOfficeAccess(admin, { appointmentId: a.id });
@@ -296,7 +294,7 @@ test("the unit's leader sets its offices, for their unit only, from the list", a
   await rejectsWith(set(groupLeaderA1, []), "FORBIDDEN");
   await rejectsWith(set(secretary, []), "FORBIDDEN");
   await rejectsWith(set(mine.actor, []), "FORBIDDEN");
-  for (const p of ["members.health.read", "users.manage", "offices.manage", "site.content", "members.former.read", "nonsense"]) {
+  for (const p of ["members.health.read", "users.manage", "offices.manage", "site.content", "members.former.manage", "nonsense"]) {
     await rejectsWith(set(admin, [p]), "UNKNOWN_PERMISSION");
   }
   // Only the leaders' own offices are fixed (D130): a secretary's or a council member's has options.

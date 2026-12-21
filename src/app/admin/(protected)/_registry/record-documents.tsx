@@ -2,7 +2,7 @@ import { FILE_FIELD_STATE_LABELS } from "@/modules/registry/labels";
 import type { RecordKind } from "@/modules/registry/document-rules";
 import { Badge } from "./ui";
 
-const TONE = { none: "gray", pending: "amber", verified: "green", rejected: "red" } as const;
+const TONE = { none: "gray", pending: "green", verified: "green", rejected: "red" } as const;
 
 export type RecordDocumentsState = { state: keyof typeof TONE; count: number };
 

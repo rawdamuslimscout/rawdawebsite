@@ -13,24 +13,20 @@ import {
   getMemberExtraScreen,
   getMemberHealthScreen,
   getMemberScoutingScreen,
-  getMemberVerificationScreen,
   joinGroup,
   placeInUnit,
   publishDraft,
-  reviewSection,
   setAccessRules,
   setConditions,
   setCustomFieldValues,
   startDraft,
-  submitForReview,
   updateField,
   updateOption,
-  updatePersonalDetails,
   updateSection,
   type Actor,
 } from "@/modules/registry";
 import { loadConfig } from "@/modules/registry/config";
-import { createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
+import { completionOf, createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
 
 // Increment 4d: the configurable profile. Version 1 carries increment 4c's
 // rules; changes go to a draft, are validated, show their impact and are
@@ -242,17 +238,17 @@ test("custom values: the sensitivity's permissions, types checked, conditions ev
   assert.ok(!entry.meta.includes(large));
   assert.equal((await prisma.sectionState.findUniqueOrThrow({ where: { memberId_sectionKey: { memberId: mA, sectionKey: "general" } } })).lastEditedById, unitAdminA.userId);
 
-  // Health: only the health permissions; read on the audited health page.
-  await rejectsWith(setCustomFieldValues(unitAdminA, { memberId: mA, sectionKey: "health", values: { "custom.food_allergy": "فول سوداني" } }), "FORBIDDEN");
-  await setCustomFieldValues(health, { memberId: mA, sectionKey: "health", values: { "custom.food_allergy": "فول سوداني" } });
+  // Health follows the file (14b, D132): whoever edits personal data edits it; read on the audited health page.
+  await rejectsWith(setCustomFieldValues(groupLeaderA1, { memberId: mA, sectionKey: "health", values: { "custom.food_allergy": "فول سوداني" } }), "FORBIDDEN");
+  await rejectsWith(setCustomFieldValues(health, { memberId: mA, sectionKey: "health", values: { "custom.food_allergy": "فول سوداني" } }), "FORBIDDEN");
+  await setCustomFieldValues(unitAdminA, { memberId: mA, sectionKey: "health", values: { "custom.food_allergy": "فول سوداني" } });
   const healthPage = await getMemberHealthScreen(secretary, mA);
   assert.deepEqual(healthPage.custom.fields.map((f) => f.value), [["فول سوداني"]]);
   const extra = await getMemberExtraScreen(registry, mA);
   assert.ok(!JSON.stringify(extra).includes("فول"), "health values never leave the health page");
 
   // A required custom field counts in completion.
-  const general = (await getMemberVerificationScreen(registry, mA)).sections.find((s) => s.key === "general")!;
-  assert.equal(general.required.find((f) => f.key === "custom.tshirt_size")?.state, "value");
+  assert.equal((await completionOf(mA, "general")).find((f) => f.key === "custom.tshirt_size")?.state, "value");
 });
 
 test("access rules only narrow: a listed role still needs the sensitivity's permission", async () => {
@@ -301,35 +297,17 @@ test("the database refuses values in the wrong column, a second single option, a
   await sqlRejects(`DELETE FROM "FieldOption" WHERE "id" = $1`, /RF_HISTORY_DELETE_FORBIDDEN|foreign key/, small.id);
 });
 
-test("a section the troop adds: on its own page, verified like the others, and required for a verified file", async () => {
+test("a section the troop adds: on its own page, its edits recorded like the others'", async () => {
   await startDraft(editor);
   const section = await createSection(editor, { labelAr: "النقل إلى النشاطات" });
   assert.match(section.key, /^custom_\d+$/);
   await createField(editor, { sectionId: section.id, keyName: "bus_route", dataType: "TEXT", labelAr: "خطّ الباص" });
-  // A member whose file was verified under version 3 (here: by hand in the database, all sections verified).
-  const verified = await createMember(admin, { fullName: "سامر ف", gender: "MALE" });
-  await updatePersonalDetails(unitAdminA, { memberId: verified.id, placeOfBirth: "طرابلس" }).catch(() => undefined);
-  await prisma.member.update({ where: { id: verified.id }, data: { registryStatus: "PENDING_REVIEW" } });
-  for (const key of (await loadConfig(prisma, "published")).sections.filter((s) => s.isEnabled).map((s) => s.key)) {
-    const seen = await prisma.sectionState.findUnique({ where: { memberId_sectionKey: { memberId: verified.id, sectionKey: key } } });
-    await prisma.sectionReview.create({ data: { memberId: verified.id, sectionKey: key, decision: "VERIFIED", reviewerId: secretary.userId, seenEditAt: seen?.lastEditedAt ?? null } });
-  }
-  await prisma.member.update({ where: { id: verified.id }, data: { registryStatus: "VERIFIED" } });
-
-  const review = await getDraftReview(admin);
-  assert.ok(review.impact.filesBackToReview >= 1);
   await publishDraft(admin, {});
-  assert.equal((await prisma.member.findUniqueOrThrow({ where: { id: verified.id } })).registryStatus, "PENDING_REVIEW", "a new section makes it pending again");
+  assert.ok((await loadConfig(prisma, "published")).sections.some((s) => s.key === section.key && s.labelAr === "النقل إلى النشاطات"));
 
   await setCustomFieldValues(unitAdminA, { memberId: mA, sectionKey: section.key, values: { "custom.bus_route": "الميناء" } });
   const extra = await getMemberExtraScreen(groupLeaderA1, mA);
   assert.deepEqual(extra.sections.map((s) => [s.key, s.fields.map((f) => f.value)]), [[section.key, [["الميناء"]]]]);
-  const page = await getMemberVerificationScreen(registry, mA);
-  assert.ok(page.sections.some((s) => s.key === section.key && s.label === "النقل إلى النشاطات"));
-  await submitForReview(unitAdminA, { memberId: mA }).catch(() => undefined);
-  const seen = await prisma.sectionState.findUniqueOrThrow({ where: { memberId_sectionKey: { memberId: mA, sectionKey: section.key } } });
-  await reviewSection(registry, { memberId: mA, sectionKey: section.key, decision: "VERIFIED", seenEditAt: seen.lastEditedAt });
-  const last = await prisma.sectionReview.findFirstOrThrow({ where: { memberId: mA, sectionKey: section.key } });
-  assert.equal(last.schemaVersionId, (await loadConfig(prisma, "published")).versionId, "the review names the configuration it was made under");
-  await sqlRejects(`UPDATE "Member" SET "registryStatus" = 'VERIFIED' WHERE "id" = $1`, /RF_MEMBER_NOT_VERIFIED/, verified.id);
+  const state = await prisma.sectionState.findUniqueOrThrow({ where: { memberId_sectionKey: { memberId: mA, sectionKey: section.key } } });
+  assert.equal(state.lastEditedById, unitAdminA.userId);
 });

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   isPermission,
-  isProtected,
   neededToGive,
   OFFICE_OPTIONS,
   officeOptionsOf,
@@ -27,7 +26,6 @@ test("the options never include health, roles, appointments, the options themsel
     "offices.manage",
     "positions.manage",
     "appointments.manage",
-    "members.export.health",
     "site.content",
   ];
   for (const level of LEVELS) {
@@ -35,16 +33,18 @@ test("the options never include health, roles, appointments, the options themsel
     assert.equal(new Set(permissions).size, permissions.length, `${level}: no option twice`);
     for (const o of OFFICE_OPTIONS[level]) {
       assert.ok(isPermission(o.permission), o.permission);
-      assert.ok(!isProtected(o.permission), `${level}: ${o.permission} is health`);
+      assert.ok(!o.permission.startsWith("members.health"), `${level}: ${o.permission} is health`);
       assert.ok(!never.includes(o.permission), `${level}: ${o.permission}`);
       if (o.needs) assert.ok(permissions.includes(o.needs), `${level}: ${o.permission} needs an option of the same level`);
     }
   }
-  // Accounts, the forms, the import, the lists and former members are the troop's: never an option of a unit or a group (D127).
-  for (const p of ["users.manage", "profile-config.edit", "profile-config.publish", "imports.run", "reference-data.manage", "members.former.read", "members.former.manage"] as const) {
+  // Accounts, the forms, the import, the lists and managing former members are the troop's: never an option of a unit or a group (D127).
+  for (const p of ["users.manage", "profile-config.edit", "profile-config.publish", "imports.run", "reference-data.manage", "members.former.manage"] as const) {
     assert.ok(OFFICE_OPTIONS.TROOP.some((o) => o.permission === p), p);
     assert.ok(!OFFICE_OPTIONS.UNIT.some((o) => o.permission === p) && !OFFICE_OPTIONS.GROUP.some((o) => o.permission === p), p);
   }
+  // Reading those who left is an option at every level since 14b (D133).
+  for (const level of LEVELS) assert.ok(OFFICE_OPTIONS[level].some((o) => o.permission === "members.former.read"), level);
   // A group makes no groups.
   assert.ok(OFFICE_OPTIONS.UNIT.some((o) => o.permission === "groups.manage"));
   assert.ok(!OFFICE_OPTIONS.GROUP.some((o) => o.permission === "groups.manage"));
@@ -99,7 +99,7 @@ test("an office may do its role's permissions, with its leader's changes; unknow
   // What never goes through an office stays as the role gives it.
   assert.deepEqual([...withOfficeOptions(training, ["audit.read"], [{ permission: "audit.read", allowed: false }])], ["audit.read"]);
   // A unit's office never gets a troop's option.
-  assert.deepEqual([...withOfficeOptions(treasurer, [], [{ permission: "members.former.read", allowed: true }])], []);
+  assert.deepEqual([...withOfficeOptions(treasurer, [], [{ permission: "members.former.manage", allowed: true }])], []);
 });
 
 test("giving an office takes its role and everything turned on in it", () => {

@@ -98,3 +98,13 @@ export async function sqlRejects(sql: string, pattern: RegExp, ...values: unknow
 }
 
 export const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+
+/**
+ * A member's required fields and their state, as the form asks them (what the
+ * verification page listed before 14b, D134): every class read.
+ */
+export async function completionOf(memberId: string, section?: string) {
+  const { loadCompletion } = await import("@/modules/registry/completion");
+  const items = await loadCompletion(prisma, memberId, { P: true, R: true, H: true });
+  return section ? items.filter((i) => i.section === section) : items;
+}

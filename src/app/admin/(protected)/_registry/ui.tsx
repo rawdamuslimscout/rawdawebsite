@@ -185,7 +185,7 @@ export function MemberTabs({
   show,
 }: {
   memberId: string;
-  current: "record" | "scouting" | "attendance" | "badges" | "profile" | "health" | "extra" | "documents" | "verification";
+  current: "record" | "scouting" | "attendance" | "badges" | "profile" | "health" | "extra" | "documents";
   show: { profile: boolean; health: boolean };
 }) {
   // The record and the scouting profile are general data: whoever opens the member reads both.
@@ -202,7 +202,6 @@ export function MemberTabs({
     // Documents are personal, restricted or health data: shown to those who read one of those classes.
     // Opened as a full page load: only that page's security policy lets the browser send files to storage.
     ...(show.profile || show.health ? [{ key: "documents", label: "الوثائق", href: `/admin/members/${memberId}/documents`, fullLoad: true }] : []),
-    { key: "verification", label: "التحقّق", href: `/admin/members/${memberId}/verification` },
   ];
   if (tabs.length < 2) return null;
   return (

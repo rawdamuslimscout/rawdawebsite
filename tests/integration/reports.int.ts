@@ -13,7 +13,6 @@ import {
   joinGroup,
   placeInUnit,
   runReport,
-  submitForReview,
   type Actor,
   type ReportResult,
   type ReportTable,
@@ -102,7 +101,6 @@ before(async () => {
   const group = await createGroup(admin, { unitId: org.scoutsA.id, name: "طليعة 10a" });
   await joinGroup(admin, { memberId: s3, groupId: group.id, startDate: d(-3) });
   groupViewer = (await userWith("gv10", { role: "viewer", groupId: group.id })).actor;
-  await submitForReview(admin, { memberId: leader });
 });
 
 after(async () => {
@@ -137,9 +135,9 @@ test("who sees «التقارير»: reports.view in any scope; each report as t
   await rejectsWith(runReport(editor, "troop"), "FORBIDDEN");
 
   const keys = (groups: Awaited<ReturnType<typeof getReportsIndex>>) => groups.flatMap((g) => g.reports.map((r) => r.key));
-  const all = ["troop", "movement", "members", "moving-up", "files", "positions", "attendance", "applications"];
-  assert.deepEqual(keys(await getReportsIndex(troopLeader)), all);
-  // Readers of health data also find the activity's health sheet (10c), which opens from the activity.
+  const all = ["troop", "movement", "members", "moving-up", "positions", "attendance", "applications"];
+  // Readers of health data (since 14b, D132: of the file) also find the activity's health sheet (10c), which opens from the activity.
+  assert.deepEqual(keys(await getReportsIndex(troopLeader)), [...all, "health-sheet"]);
   assert.deepEqual(keys(await getReportsIndex(secretary)), [...all, "health-sheet"]);
   // The applications are the troop's (applications.read at troop level): not a unit leader's.
   assert.deepEqual(keys(await getReportsIndex(unitLeader)), [...all.filter((k) => k !== "applications"), "health-sheet"]);
@@ -194,7 +192,7 @@ test("scope: a unit leader counts their unit's current members; a group's viewer
   assert.equal(cell(table(g, "حسب الوحدة"), org.scoutsA.title, "المجموع"), 1, "s3 only");
   // A unit outside their scope can't be asked for.
   await rejectsWith(runReport(unitLeader, "moving-up", { unit: org.cubs.id }), "FORBIDDEN");
-  await rejectsWith(runReport(groupViewer, "files", { unit: org.scoutsB.id }), "FORBIDDEN");
+  await rejectsWith(runReport(groupViewer, "moving-up", { unit: org.scoutsB.id }), "FORBIDDEN");
 });
 
 test("the year's movement: joined, ended with its reason, suspended, reactivated, in the unit of the day", async () => {
@@ -221,7 +219,7 @@ test("the year's movement: joined, ended with its reason, suspended, reactivated
   const old = await runReport(troopLeader, "movement", { year: String(scoutingYearOf(today) - 3) });
   assert.equal(cell(table(old, "حسب الوحدة"), A, "انتسبوا"), 0);
 
-  // A unit leader doesn't read former members: the ended membership isn't counted for them.
+  // A unit leader's reports cover the members theirs today (14b's former members are on the members' page): the ended membership isn't counted for them.
   const mine = await runReport(unitLeader, "movement", { from: d(-30), to: d(0) });
   assert.equal(cell(table(mine, "حسب الوحدة"), A, "انتهت عضويتهم"), 0);
   assert.ok(mine.notes.some((n) => n.includes("الأعضاء السابقين")));
@@ -247,24 +245,6 @@ test("moving up: ages on the next scouting year's first day, compared with the u
   const scouts = await runReport(troopLeader, "moving-up", { unit: org.scoutsA.id });
   const row = table(scouts, "خارج أعمار مرحلتهم").rows.find((x) => x[0] === "يوسف 10a");
   assert.ok(row && typeof row[7] === "string" && row[7].length > 0);
-});
-
-test("files to complete: drafts, and each sent file's sections by state, health only for its readers", async () => {
-  const r = await runReport(troopLeader, "files", { unit: org.scoutsA.id });
-  const files = table(r, "الملفّات غير الموثّقة");
-  assert.deepEqual([...firstCells(files)].sort(), ["نادر 10a", "وسيم 10a", "يوسف 10a"].sort());
-  assert.equal(cell(files, "وسيم 10a", "حالة الملفّ"), "مسودّة");
-  assert.equal(cell(files, "يوسف 10a", "حالة الملفّ"), "بانتظار المراجعة");
-  const pending = String(cell(files, "يوسف 10a", "أقسام بانتظار التحقّق"));
-  assert.match(pending, /المعلومات الشخصية/);
-  assert.doesNotMatch(pending, /الوضع الصحي/, "the troop leader doesn't read health data");
-  const forSecretary = await runReport(secretary, "files", { unit: org.scoutsA.id });
-  assert.match(String(cell(table(forSecretary, "الملفّات غير الموثّقة"), "يوسف 10a", "أقسام بانتظار التحقّق")), /الوضع الصحي/);
-  const byUnit = table(r, "حسب الوحدة");
-  assert.deepEqual(firstCells(byUnit), [org.scoutsA.title]);
-  assert.equal(cell(byUnit, org.scoutsA.title, "مسودّة"), 2);
-  assert.equal(cell(byUnit, org.scoutsA.title, "بانتظار المراجعة"), 1);
-  assert.equal(cell(byUnit, org.scoutsA.title, "المجموع"), 3);
 });
 
 test("positions: who holds what since when, and the positions nobody holds", async () => {
@@ -313,7 +293,7 @@ test("attendance and applications: the existing summaries, in reports", async ()
 test("downloads: reports.export over the rows; Excel with «معلومات», CSV per table; logged without a value", async () => {
   await rejectsWith(exportReport(unitLeader, "troop", {}, "xlsx"), "FORBIDDEN");
   await rejectsWith(exportReport(unitLeader, "attendance", { unit: org.scoutsA.id }, "csv"), "FORBIDDEN");
-  await rejectsWith(exportReport(groupViewer, "files", {}, "xlsx"), "FORBIDDEN");
+  await rejectsWith(exportReport(groupViewer, "moving-up", {}, "xlsx"), "FORBIDDEN");
   await rejectsWith(exportReport(editor, "troop", {}, "xlsx"), "FORBIDDEN");
 
   const before = await prisma.auditLog.count({ where: { action: "report.export" } });

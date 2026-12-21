@@ -13,7 +13,6 @@ import {
   MARITAL_STATUS_LABELS,
   MEMBERSHIP_STATUS_LABELS,
   PHONE_SOURCE_LABELS,
-  REGISTRY_STATUS_LABELS,
   RESPONSE_STATE_LABELS,
 } from "./labels";
 import { joinedOn } from "./report-rules";
@@ -57,13 +56,12 @@ const OWN: Omit<ListColumn, "cls" | "field">[] = [
   { key: "list.positions", label: "المهامّ", kind: "text" },
   { key: "list.membershipStatus", label: "وضع العضوية", kind: "text" },
   { key: "list.activityStatus", label: "النشاط", kind: "text" },
-  { key: "list.registryStatus", label: "حالة الملفّ", kind: "text" },
   { key: "list.joinedOn", label: "تاريخ الانتساب إلى الفوج", kind: "date" },
   { key: "list.age", label: "العمر بالسنوات", kind: "number" },
 ];
 
 /** The columns when none is chosen: those of the «الأعضاء» screen. */
-export const DEFAULT_COLUMNS = ["list.unit", "member.gender", "list.membershipStatus", "list.registryStatus"];
+export const DEFAULT_COLUMNS = ["list.unit", "member.gender", "list.membershipStatus"];
 
 /** The most columns in one list. */
 export const MAX_COLUMNS = 60;
@@ -232,7 +230,6 @@ export async function memberListRows(
       gender: true,
       membershipStatus: true,
       activityStatus: true,
-      registryStatus: true,
       createdAt: true,
       // Personal and restricted columns only when chosen (each cell is checked below).
       dateOfBirth: has("member.dateOfBirth") || has("list.age"),
@@ -251,7 +248,7 @@ export async function memberListRows(
       previousTroopId: has("member.previousTroop"),
       previousTroopOther: has("member.previousTroop"),
       unitMemberships: { select: { unitId: true, startDate: true, endDate: true, formerUnitMayView: true }, orderBy: [{ startDate: "asc" }] },
-      groupMemberships: { where: { endDate: null }, select: { groupId: true } },
+      groupMemberships: { select: { groupId: true, endDate: true } },
     },
   });
   const ids = members.map((m) => m.id);
@@ -471,15 +468,13 @@ export async function memberListRows(
         case "list.stage":
           return stage?.labelAr ?? null;
         case "list.groups":
-          return joined(m.groupMemberships.map((g) => groupName.get(g.groupId)), "، ");
+          return joined(m.groupMemberships.filter((g) => g.endDate === null).map((g) => groupName.get(g.groupId)), "، ");
         case "list.positions":
           return joined((byAssignment.get(m.id) ?? []).map((a) => positionTitle(a.position, titles)), "، ");
         case "list.membershipStatus":
           return MEMBERSHIP_STATUS_LABELS[m.membershipStatus];
         case "list.activityStatus":
           return m.activityStatus ? ACTIVITY_STATUS_LABELS[m.activityStatus] : null;
-        case "list.registryStatus":
-          return REGISTRY_STATUS_LABELS[m.registryStatus];
         case "list.joinedOn":
           return joinedOn(m.unitMemberships, m.createdAt);
         case "list.age":

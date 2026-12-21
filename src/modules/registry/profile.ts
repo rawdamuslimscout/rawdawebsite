@@ -560,8 +560,8 @@ export async function storeHealth(
 }
 
 /**
- * The health profile (class H, protected). Needs members.health.write on the
- * member. A YES needs its details text, which is kept only while the answer
+ * The health profile (class H). Needs members.health.write on the member (since
+ * 14b, whoever writes their personal data, D132). A YES needs its details text, which is kept only while the answer
  * stays YES (also a database rule). The audit entry names the changed fields, never
  * their values: no medical data is copied into the log.
  */

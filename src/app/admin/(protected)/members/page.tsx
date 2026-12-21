@@ -2,50 +2,46 @@ import Link from "next/link";
 import { Plus, Search, TableProperties } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { getMembersScreen } from "@/modules/registry";
-import { ACTIVITY_STATUS_LABELS, MEMBERSHIP_STATUS_LABELS, REGISTRY_STATUS_LABELS } from "@/modules/registry/labels";
+import { ACTIVITY_STATUS_LABELS, departureReasonLabel, formatDay, MEMBERSHIP_STATUS_LABELS } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
 import { Badge, Empty, PageHeader, Pager, Section, Table, inputClass } from "../_registry/ui";
 import { buttonClass } from "../_registry/buttons";
 
 export const dynamic = "force-dynamic";
 
-type Params = { q?: string; unit?: string; group?: string; status?: string; verification?: string; page?: string };
-
-const VERIFICATION = ["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"] as const;
-type Verification = (typeof VERIFICATION)[number];
-const REGISTRY_TONE = { DRAFT: "gray", PENDING_REVIEW: "amber", CHANGES_REQUESTED: "red", VERIFIED: "green", ARCHIVED: "gray" } as const;
+type Params = { q?: string; unit?: string; group?: string; status?: string; page?: string };
 
 /**
  * The member list. The reader's scope is part of the database query: a unit
  * leader sees their unit, a group leader their groups, the troop everyone.
- * Filters come from the address bar and only narrow that set.
+ * Filters come from the address bar and only narrow that set. «السابقون»: for
+ * the troop, those whose membership ended; for a unit's or a group's leader,
+ * those who left it, with when and why (14b, D133).
  */
 export default async function MembersPage({ searchParams }: { searchParams: Promise<Params> }) {
   const actor = await requireActor();
   const params = await searchParams;
   const status = params.status === "former" || params.status === "all" ? params.status : "current";
   const page = Math.max(1, Math.min(10_000, Number.parseInt(params.page ?? "1", 10) || 1));
-  const verification = (VERIFICATION as readonly string[]).includes(params.verification ?? "") ? (params.verification as Verification) : undefined;
   const screen = await load(() =>
     getMembersScreen(actor, {
       search: (params.q ?? "").slice(0, 100),
       unitId: params.unit || undefined,
       groupId: params.group || undefined,
       status,
-      verification,
       page,
     }),
   );
   const query = (overrides: Partial<Params>) => {
     const next = new URLSearchParams();
-    const merged = { q: params.q, unit: params.unit, group: params.group, status: params.status, verification: params.verification, ...overrides };
+    const merged = { q: params.q, unit: params.unit, group: params.group, status: params.status, ...overrides };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, v);
     const s = next.toString();
     return s ? `/admin/members?${s}` : "/admin/members";
   };
   // The same filters, for «قائمة الأعضاء» (10b): columns to choose, print and download.
   const listQuery = new URLSearchParams(
-    Object.entries({ q: params.q, unit: params.unit, group: params.group, status: params.status, verification: params.verification }).filter(
+    Object.entries({ q: params.q, unit: params.unit, group: params.group, status: params.status }).filter(
       (e): e is [string, string] => !!e[1],
     ),
   ).toString();
@@ -54,7 +50,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     <div>
       <PageHeader
         title="الأعضاء"
-        subtitle="تظهر لك الأعضاء الذين تشملهم أدوارك. ابحث بالاسم أو برقم العضوية (مثل RF-1234-5678)."
+        subtitle="تظهر لك الأعضاء الذين تشملهم أدوارك. ابحث بالاسم أو برقم العضوية (مثل 1234-5678)."
       >
         {screen.can.listReport && (
           <Link href={`/admin/reports/members${listQuery ? `?${listQuery}` : ""}`} className={buttonClass("secondary")}>
@@ -106,17 +102,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
               {screen.can.seeFormer && <option value="all">الجميع</option>}
             </select>
           </label>
-          <label className="block">
-            <span className="sr-only">التحقّق من الملف</span>
-            <select name="verification" defaultValue={verification ?? ""} className={inputClass}>
-              <option value="">كلّ حالات التحقّق</option>
-              {VERIFICATION.map((v) => (
-                <option key={v} value={v}>
-                  {REGISTRY_STATUS_LABELS[v]}
-                </option>
-              ))}
-            </select>
-          </label>
           <div className="sm:col-span-2 lg:col-span-6">
             <button type="submit" className={buttonClass("secondary")}>
               <Search className="h-4 w-4" aria-hidden="true" />
@@ -130,7 +115,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         {screen.rows.length === 0 ? (
           <Empty>لا يوجد أعضاء مطابقون.</Empty>
         ) : (
-          <Table head={["الاسم", "رقم العضوية", "الوحدة", "المجموعات", "الحالة", "الملف"]}>
+          <Table head={["الاسم", "رقم العضوية", "الوحدة", "المجموعات", "الحالة", ...(status === "current" ? [] : ["ترك"])]}>
             {screen.rows.map((m) => (
               <tr key={m.id} className="hover:bg-brand-purple-tint/40">
                 <td className="px-2 py-2.5">
@@ -152,9 +137,16 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     {m.membershipStatus === "ACTIVE" && (!m.activityStatus || m.activityStatus === "ACTIVE") && <Badge tone="green">فعّال</Badge>}
                   </div>
                 </td>
-                <td className="px-2 py-2.5">
-                  <Badge tone={REGISTRY_TONE[m.registryStatus]}>{REGISTRY_STATUS_LABELS[m.registryStatus]}</Badge>
-                </td>
+                {status !== "current" && (
+                  <td className="px-2 py-2.5 text-sm">
+                    {m.left ? (
+                      <>
+                        {m.left.place} — <bdi dir="ltr">{formatDay(m.left.date)}</bdi>
+                        <span className="block text-xs text-brand-ink/60">{departureReasonLabel(m.left.reason, m.left.level)}</span>
+                      </>
+                    ) : null}
+                  </td>
+                )}
               </tr>
             ))}
           </Table>

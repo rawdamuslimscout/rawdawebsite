@@ -33,11 +33,11 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Area | Permissions |
 |---|---|
 | Dashboard and reports | `dashboard.view`, `reports.view`, `reports.export` |
-| Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R), `members.health.read` 🔒 (H); the same with `.write`; `members.health.propose` 🔒 (since 12a2: a change that waits for the troop secretary's approval, 12 §17) |
-| Member lifecycle | `members.create`, `members.status` (suspend, reactivate, end, re-admit; activity status), `members.archive`, `members.verify`, `members.export`, `members.export.health` 🔒, `members.former.read` (members whose membership ended), `members.former.manage` (per departure: may the unit still see them) |
+| Member data by sensitivity | `members.read` (G), `members.personal.read` (P), `members.restricted.read` (R); the same with `.write`. Health (H) has no permission of its own since 14b (06 D132): it is read with `members.read` and written with `members.personal.write`. Until 14b: `members.health.read` and `.write` 🔒, and since 12a2 `members.health.propose` 🔒 (a change that waited for the troop secretary's approval, 12 §17) |
+| Member lifecycle | `members.create`, `members.status` (suspend, reactivate, end, re-admit; activity status), `members.archive`, `members.export`, `members.former.read` (at the troop, members whose membership ended; since 14b at a unit or a group too, those who left it, 06 D133), `members.former.manage` (per departure: may the unit still see them). Until 14b: `members.verify`, `members.export.health` 🔒 (06 D134) |
 | Placement and appointments | `placement.manage` (unit/group memberships, transfers), `groups.manage`, `positions.manage`, `appointments.manage` |
 | Records | `records.write` (ranks, degrees, courses, studies, wood badges, leadership bodies, tasks); `courses.write` (since 12a: courses and studies only, their lists and participants, the training leader's part of it) |
-| Documents | `documents.upload`, `documents.verify`, `documents.purge` (reading follows the class: identity documents need R, medical need H) |
+| Documents | `documents.upload` (reading follows the class: identity documents need R, medical H, which since 14b is the file's, 06 D132). Until 14b: `documents.verify`, `documents.purge` (06 D134) |
 | Applications (Join page) | `applications.read`, `applications.process` |
 | Activities (increment 7a) | `activities.manage`, `attendance.record` |
 | Members' badges (increment 8b) | `badges.manage` (every step of a member's badges: choose, requirements, award, present, correct, stop, remove; 06 D108) |
@@ -46,10 +46,10 @@ implementation choices made along the way are D17–D26 in [06-decisions.md](06-
 | Letters (increment 12b1) | `letters.read` (the register of exactly the level it is given at), `letters.oversee` (that one and every level's below), `letters.manage` (keeping the register of exactly that level) (12 §18, 06 D118) |
 | Minutes (increment 12b2) | `meetings.read` (the minutes of exactly the level it is given at), `meetings.oversee` (that one's and every level's below), `meetings.manage` (planning, writing or uploading, closing and following up, in exactly that level; the closing makes them final, and nobody approves them since 12b3, 06 D120) (12 §19, 06 D119) |
 | Configuration | `reference-data.manage`, `profile-config.edit`, `profile-config.publish`, `imports.run` |
-| Administration | `users.manage`, `roles.manage`, `roles.grant.health` 🔒, `audit.read`; `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
+| Administration | `users.manage`, `roles.manage`, `audit.read` (and until 14b `roles.grant.health` 🔒); `offices.manage` (since 12a: what the offices of a level may do, from a fixed list, 12 §4) |
 | Public website content | `site.content` (the existing admin pages: news, events, structure, settings…) |
 
-🔒 = protected (§5). `RolePermission.permission` stores these strings; the service rejects
+🔒 = protected until 14b (§5); since 14b no permission is. `RolePermission.permission` stores these strings; the service rejects
 any value not in the catalog, so a typo can't create a silent grant, and a value that is
 not in the catalog grants nothing even if written by hand.
 
@@ -79,6 +79,13 @@ As built:
 * **The per-departure flag** (`formerUnitMayView`) lets the unit **read** the member at
   the levels it read them before (general and personal data): never health, never changes.
   It works for any departure, a transfer included.
+* **Since 14b (06 D133)** `members.former.read` held at a unit or a group opens, for that
+  unit or group, the members whose membership there ended (they left the troop, moved to
+  another unit, or left the group): read only, at the levels the reader's role reads
+  there (general and personal data), never health, never a change. As shipped, every
+  unit's and group's leader holds it, and any office may be given it. The members page's
+  «السابقون» lists them with when and why they left; reports and downloads below the troop
+  stay on current members.
 * **A member with no current unit** is visible at troop level only. Placing them in a unit
   therefore needs placement rights at troop level (in practice the registry officer or
   the secretary), so a unit's leadership can't pull in someone it can't see. Adding a
@@ -94,6 +101,10 @@ can(user, permission, target):
      and the assignment's scope covers the target (§3)
   → allowed if any assignment matches
 ```
+
+Since 14b a check of health data is the check of the permission it follows
+(`HEALTH_FOLLOWS`: reading `members.read`, writing `members.personal.write`, 06 D132), so
+nothing is left out of `grantsAll`; health is never read through a departure.
 
 A grant that came from an appointment (`officialAssignmentId`, since 12a) applies from the
 appointment's first day, and its role's permissions are taken with what the level's leader
@@ -117,7 +128,17 @@ turned on or off in that office (`OfficeOption`, 12 §16).
 * Deactivation and password changes additionally bump `sessionVersion`, which signs the
   user out everywhere (the database does it on deactivation).
 
-## 5. Protected health permissions
+## 5. Protected health permissions (until 14b)
+
+**Since 14b (06 D132), by the user's explicit choice, health is not protected**: it goes
+with the member's file. Whoever opens the file reads it, whoever edits the personal data
+edits it, and the protected permissions, the units' secretaries' proposals and the rule
+that health needs its own grant are gone. The original brief's rules ("only specifically
+authorized personnel may view medical information"; health keeps restrictions a form
+administrator can't remove) are set aside, recorded in D132. What still holds below: no
+escalation and the top account (third and fourth points), the log of every health read,
+and no health values in lists, reports or downloads but an activity's health sheet (last
+two points). The rest is kept as the record of how it was until 14b.
 
 * `members.health.read/write`, `members.health.propose` (since 12a2), `members.export.health`
   and `roles.grant.health` are **not** included by `grantsAll`. The default unit-leader and troop-secretary roles carry
@@ -191,6 +212,17 @@ archives its groups (`groups.manage`), reads its groups' funds and stores
 level's reports (`reports.view`, and `dashboard.view` for the secretaries) and download its
 lists (`members.export`).
 
+**Since increment 14b (06 D132–D134; migration `20261225120000_removals`).** Health goes
+with the file: every role that reads a member's general data reads their health data, and
+every role that edits their personal data edits it (as shipped: the troop leader, the troop
+secretary, a unit's administrator). Eight permissions are taken off every role and every
+office, each removal logged: `members.health.read`, `members.health.write`,
+`members.health.propose`, `members.export.health`, `roles.grant.health`, `members.verify`,
+`documents.verify` and `documents.purge`; the 🔒 marks and the verifying in the table
+above are history. A unit's leader and a group's leader get `members.former.read` for
+their unit or group (§3), and any level's office may be given it. The troop leader gives
+any role and any office access; everyone else stays within what they hold (§5).
+
 As shipped (exact lists: the migration, checked by an integration test): the system
 administrator has "all permissions" plus `roles.grant.health`; the troop leader every
 permission except the protected ones and `records.write` (since 2026-12-08, migration
@@ -235,6 +267,11 @@ above was never given `documents.upload`, and no role holds both `documents.purg
 secretaries propose health changes while the troop secretary's setting allows it.
 Deciding on them, and the setting, need `members.health.write` for the whole troop, and
 nobody decides on their own proposal (12 §17).
+**Since 14b** (06 D132, D134) there is no review, no purge and no proposal: a medical
+document is added by whoever holds `documents.upload` and edits the member's personal data
+(as shipped the troop leader, the troop secretary and a unit's administrator), and opened
+by whoever opens the member's file, each opening logged. A document stays «مرفوعة»; one
+reviewed before 14b keeps its state.
 
 The **letters** (increment 12b1, migration `20261216200000_letters`, 06 D118): as shipped,
 `letters.read` is held by each level's leader, secretary, treasurer and quartermaster and by

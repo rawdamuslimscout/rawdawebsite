@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { beirutToday } from "@/lib/beirut-day";
 import { withOfficeOptions } from "./office-options";
-import { FORMER_UNIT_READABLE, isPermission, PROTECTED_PERMISSIONS, type Permission } from "./permissions";
+import { FORMER_UNIT_READABLE, HEALTH_FOLLOWS, isCheckable, isPermission, type Checkable, type Permission } from "./permissions";
 
 /**
  * Authorization evaluation (docs/platform/04-authorization.md §3–4).
@@ -11,8 +11,8 @@ import { FORMER_UNIT_READABLE, isPermission, PROTECTED_PERMISSIONS, type Permiss
  * from an appointment (12-offices.md §4) applies from the appointment's first
  * day, with what the level's leader changed in that office; the database ends
  * it with the appointment. A permission is
- * allowed when an assignment's role grants it ("all permissions" never covers
- * the protected ones) and the assignment's scope covers the target:
+ * allowed when an assignment's role grants it (health: the permission it
+ * follows, 06 D132) and the assignment's scope covers the target:
  *
  *   ORGANIZATION covers everything;
  *   UNIT u covers unit u, its groups, and the members CURRENTLY in unit u;
@@ -20,9 +20,11 @@ import { FORMER_UNIT_READABLE, isPermission, PROTECTED_PERMISSIONS, type Permiss
  *
  * Members whose membership ENDED (former members) are covered only at
  * ORGANIZATION scope together with members.former.read (question 13), or, for
- * reading only, by a unit they left when the troop allowed it for that
- * departure (formerUnitMayView). The same rule applies to any unit a member
- * left. Deny by default: anything else is refused.
+ * reading only (general and personal data, never health), by a unit or group
+ * they left: a unit when the troop allowed it for that departure
+ * (formerUnitMayView), a unit or a group whose members.former.read the reader
+ * holds there (its leader, 14b, D133). The same rule applies to any unit or
+ * group a member left. Deny by default: anything else is refused.
  */
 
 type Db = Prisma.TransactionClient | PrismaClient;
@@ -47,10 +49,22 @@ export type Target =
   | { kind: "group"; unitId: string; groupId: string }
   | { kind: "member"; memberId: string };
 
-/** A member target resolved from the database (current placement, departures the troop opened). */
+/**
+ * A member target resolved from the database: the current placement, the units
+ * and groups they left (left*), and among those units the departures the troop
+ * opened (formerUnitIds).
+ */
 export type ResolvedTarget =
   | Exclude<Target, { kind: "member" }>
-  | { kind: "member"; ended: boolean; unitId: string | null; groupIds: readonly string[]; formerUnitIds: readonly string[] };
+  | {
+      kind: "member";
+      ended: boolean;
+      unitId: string | null;
+      groupIds: readonly string[];
+      formerUnitIds: readonly string[];
+      leftUnitIds: readonly string[];
+      leftGroupIds: readonly string[];
+    };
 
 export const ORGANIZATION: ScopeRef = { type: "ORGANIZATION" };
 
@@ -118,11 +132,11 @@ export async function loadGrants(db: Db, userId: string): Promise<Grants | null>
   return { userId: user.id, grants };
 }
 
-/** Whether a role grants a permission: listed explicitly, or "all permissions" (never the protected ones). */
-export function roleGrants(role: { grantsAll: boolean; permissions: ReadonlySet<string> }, permission: Permission): boolean {
-  if (!isPermission(permission)) return false;
-  if (role.permissions.has(permission)) return true;
-  return role.grantsAll && !PROTECTED_PERMISSIONS.has(permission);
+/** Whether a role grants a permission: listed explicitly, or "all permissions"; health, through the one it follows. */
+export function roleGrants(role: { grantsAll: boolean; permissions: ReadonlySet<string> }, permission: Checkable): boolean {
+  const own: string = Object.hasOwn(HEALTH_FOLLOWS, permission) ? HEALTH_FOLLOWS[permission as keyof typeof HEALTH_FOLLOWS] : permission;
+  if (!isPermission(own)) return false;
+  return role.permissions.has(own) || role.grantsAll;
 }
 
 const sameScope = (a: ScopeRef, b: ScopeRef) =>
@@ -132,7 +146,7 @@ const sameScope = (a: ScopeRef, b: ScopeRef) =>
     (a.type === "GROUP" && b.type === "GROUP" && a.groupId === b.groupId));
 
 /** Whether some grant gives `permission` at exactly this scope. */
-export function holdsAt(grants: Grants, permission: Permission, scope: ScopeRef): boolean {
+export function holdsAt(grants: Grants, permission: Checkable, scope: ScopeRef): boolean {
   return grants.grants.some((g) => sameScope(g.scope, scope) && roleGrants(g, permission));
 }
 
@@ -141,18 +155,17 @@ export const holdsAllAtOrganization = (grants: Grants) =>
   grants.grants.some((g) => g.grantsAll && g.scope.type === "ORGANIZATION");
 
 /**
- * Whether the user may give any permission, health aside, without holding it:
- * whoever manages the roles for the whole troop (the troop leader, D126). The
+ * Whether the user may give any permission without holding it: whoever
+ * manages the roles for the whole troop (the troop leader, D126). The
  * secretariat's, the fund's and the store's work stays out of the troop
  * leader's own role (the leader only reads it), but the top account still
- * appoints those who do it, as the system administrator did. Health keeps
- * its own rule (roles.grant.health).
+ * appoints those who do it, as the system administrator did.
  */
 export const confersAny = (grants: Grants) => holdsAt(grants, "roles.manage", ORGANIZATION);
 
 /** The decision, on an already resolved target. Pure, so it is unit-tested exhaustively. */
-export function evaluate(grants: Grants, permission: Permission, target: ResolvedTarget): boolean {
-  if (!isPermission(permission)) return false; // unknown permission: fail closed
+export function evaluate(grants: Grants, permission: Checkable, target: ResolvedTarget): boolean {
+  if (!isCheckable(permission)) return false; // unknown permission: fail closed
   const at = (scope: ScopeRef) => holdsAt(grants, permission, scope);
   const org = at(ORGANIZATION);
   switch (target.kind) {
@@ -163,8 +176,12 @@ export function evaluate(grants: Grants, permission: Permission, target: Resolve
     case "group":
       return org || at({ type: "UNIT", unitId: target.unitId }) || at({ type: "GROUP", groupId: target.groupId });
     case "member": {
+      const formerAt = (scope: ScopeRef) => at(scope) && holdsAt(grants, "members.former.read", scope);
       const viaFormerUnit =
-        FORMER_UNIT_READABLE.has(permission) && target.formerUnitIds.some((unitId) => at({ type: "UNIT", unitId }));
+        FORMER_UNIT_READABLE.has(permission) &&
+        (target.formerUnitIds.some((unitId) => at({ type: "UNIT", unitId })) ||
+          target.leftUnitIds.some((unitId) => formerAt({ type: "UNIT", unitId })) ||
+          target.leftGroupIds.some((groupId) => formerAt({ type: "GROUP", groupId })));
       if (target.ended) return (org && holdsAt(grants, "members.former.read", ORGANIZATION)) || viaFormerUnit;
       return (
         org ||
@@ -188,38 +205,45 @@ export async function resolveTarget(db: Db, target: Target): Promise<ResolvedTar
     where: { id: target.memberId },
     select: {
       membershipStatus: true,
-      unitMemberships: {
-        where: { OR: [{ endDate: null }, { formerUnitMayView: true }] },
-        select: { unitId: true, endDate: true },
-      },
-      groupMemberships: { where: { endDate: null }, select: { groupId: true } },
+      unitMemberships: { select: { unitId: true, endDate: true, formerUnitMayView: true } },
+      groupMemberships: { select: { groupId: true, endDate: true } },
     },
   });
   if (!member) return null;
-  return memberTargetOf({ ...member, unitMemberships: member.unitMemberships.map((um) => ({ ...um, formerUnitMayView: true })) });
+  return memberTargetOf(member);
 }
 
 /**
  * A member's target from rows already read (a list of members, one query):
- * the same answer as resolveTarget. Placements: every one, or at least the
- * current one and those ended with formerUnitMayView; groups: the current ones.
+ * the same answer as resolveTarget. Every placement and every group
+ * membership, ended ones included (MEMBER_TARGET_SELECT).
  */
 export function memberTargetOf(member: {
   membershipStatus: string;
   unitMemberships: readonly { unitId: string; endDate: Date | null; formerUnitMayView: boolean }[];
-  groupMemberships: readonly { groupId: string }[];
+  groupMemberships: readonly { groupId: string; endDate: Date | null }[];
 }): ResolvedTarget {
+  const ended = <T extends { endDate: Date | null }>(rows: readonly T[]) => rows.filter((r) => r.endDate !== null);
   return {
     kind: "member",
     ended: member.membershipStatus === "ENDED",
     unitId: member.unitMemberships.find((um) => um.endDate === null)?.unitId ?? null,
-    groupIds: member.groupMemberships.map((gm) => gm.groupId),
-    formerUnitIds: member.unitMemberships.filter((um) => um.endDate !== null && um.formerUnitMayView).map((um) => um.unitId),
+    groupIds: member.groupMemberships.filter((gm) => gm.endDate === null).map((gm) => gm.groupId),
+    formerUnitIds: ended(member.unitMemberships).filter((um) => um.formerUnitMayView).map((um) => um.unitId),
+    leftUnitIds: ended(member.unitMemberships).map((um) => um.unitId),
+    leftGroupIds: ended(member.groupMemberships).map((gm) => gm.groupId),
   };
 }
 
+/** What memberTargetOf needs, to select with a member. */
+export const MEMBER_TARGET_SELECT = {
+  membershipStatus: true,
+  unitMemberships: { select: { unitId: true, endDate: true, formerUnitMayView: true } },
+  groupMemberships: { select: { groupId: true, endDate: true } },
+} as const;
+
 /** Loads, resolves and decides. False for unknown users, members or permissions. */
-export async function userCan(db: Db, userId: string, permission: Permission, target: Target): Promise<boolean> {
+export async function userCan(db: Db, userId: string, permission: Checkable, target: Target): Promise<boolean> {
   const grants = await loadGrants(db, userId);
   if (!grants) return false;
   const resolved = await resolveTarget(db, target);
@@ -230,11 +254,21 @@ export async function userCan(db: Db, userId: string, permission: Permission, ta
  * The members a user may see with `permission`, as a Prisma filter, so lists
  * and searches never fetch rows outside the user's scope. Mirrors evaluate()
  * for member targets (an integration test checks they agree). Null = none.
+ * With `current`, only the members the user sees as theirs now: not those
+ * seen only because they left (the list's «السابقون» are the rest).
  */
-export function memberScopeWhere(grants: Grants, permission: Permission): Prisma.MemberWhereInput | null {
-  if (!isPermission(permission)) return null;
+export function memberScopeWhere(
+  grants: Grants,
+  permission: Checkable,
+  { current = false }: { current?: boolean } = {},
+): Prisma.MemberWhereInput | null {
+  if (!isCheckable(permission)) return null;
+  const notEnded: Prisma.MemberWhereInput = { membershipStatus: { not: "ENDED" } };
+  const visible: Prisma.MemberWhereInput[] = [];
   if (holdsAt(grants, permission, ORGANIZATION)) {
-    return holdsAt(grants, "members.former.read", ORGANIZATION) ? {} : { membershipStatus: { not: "ENDED" } };
+    if (current) return notEnded;
+    if (holdsAt(grants, "members.former.read", ORGANIZATION)) return {};
+    visible.push(notEnded);
   }
   const unitIds = new Set<string>();
   const groupIds = new Set<string>();
@@ -243,15 +277,20 @@ export function memberScopeWhere(grants: Grants, permission: Permission): Prisma
     if (g.scope.type === "UNIT") unitIds.add(g.scope.unitId);
     if (g.scope.type === "GROUP") groupIds.add(g.scope.groupId);
   }
-  const visible: Prisma.MemberWhereInput[] = [];
+  const formerAt = (scope: ScopeRef) => holdsAt(grants, "members.former.read", scope);
+  const formerUnits = [...unitIds].filter((unitId) => formerAt({ type: "UNIT", unitId }));
+  const formerGroups = [...groupIds].filter((groupId) => formerAt({ type: "GROUP", groupId }));
   if (unitIds.size) {
-    visible.push({ membershipStatus: { not: "ENDED" }, unitMemberships: { some: { endDate: null, unitId: { in: [...unitIds] } } } });
-    if (FORMER_UNIT_READABLE.has(permission)) {
-      visible.push({ unitMemberships: { some: { endDate: { not: null }, formerUnitMayView: true, unitId: { in: [...unitIds] } } } });
-    }
+    visible.push({ ...notEnded, unitMemberships: { some: { endDate: null, unitId: { in: [...unitIds] } } } });
   }
   if (groupIds.size) {
-    visible.push({ membershipStatus: { not: "ENDED" }, groupMemberships: { some: { endDate: null, groupId: { in: [...groupIds] } } } });
+    visible.push({ ...notEnded, groupMemberships: { some: { endDate: null, groupId: { in: [...groupIds] } } } });
   }
-  return visible.length ? { OR: visible } : null;
+  if (!current && FORMER_UNIT_READABLE.has(permission)) {
+    const ended = { endDate: { not: null } };
+    if (unitIds.size) visible.push({ unitMemberships: { some: { ...ended, formerUnitMayView: true, unitId: { in: [...unitIds] } } } });
+    if (formerUnits.length) visible.push({ unitMemberships: { some: { ...ended, unitId: { in: formerUnits } } } });
+    if (formerGroups.length) visible.push({ groupMemberships: { some: { ...ended, groupId: { in: formerGroups } } } });
+  }
+  return visible.length > 1 ? { OR: visible } : (visible[0] ?? null);
 }

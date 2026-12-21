@@ -144,7 +144,7 @@ export function DocumentUploadForm({
         setProgress,
       );
       if (refused) return showError(refused);
-      showSuccess(replaces ? "رُفعت النسخة الجديدة، وهي بانتظار التحقّق." : "رُفعت الوثيقة، وهي بانتظار التحقّق.");
+      showSuccess(replaces ? "رُفعت النسخة الجديدة." : "رُفعت الوثيقة.");
       formRef.current?.reset();
       router.refresh();
     } finally {

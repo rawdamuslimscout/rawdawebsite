@@ -1,4 +1,4 @@
-import type { Gender, MembershipEndReason, Prisma, RegistryStatus } from "@prisma/client";
+import type { Gender, MembershipEndReason, Prisma } from "@prisma/client";
 import {
   evaluate,
   holdsAt,
@@ -13,11 +13,10 @@ import { actorGrants, type Actor } from "./access";
 import { activityScopes, beirutToday } from "./activities";
 import { getAttendanceSummaryScreen } from "./attendance-summary";
 import { auditTx, inTransaction, read, type Tx } from "./common";
-import { forMember, hasCategories, loadConfig, reviewedSections } from "./config";
-import { memberCategories } from "./member-config";
+import { loadConfig } from "./config";
 import { fail } from "./errors";
 import { ageOn } from "./join-age";
-import { END_REASON_LABELS, JOIN_STATUS_LABELS, POSITION_LEVEL_LABELS, REGISTRY_STATUS_LABELS } from "./labels";
+import { END_REASON_LABELS, JOIN_STATUS_LABELS, POSITION_LEVEL_LABELS } from "./labels";
 import { DEFAULT_COLUMNS, FIXED_COLUMNS, listColumns, MAX_COLUMNS, memberListRows, WITHHELD, type ListClass } from "./member-lists";
 import { parseMemberCode } from "./member-code";
 import {
@@ -37,10 +36,8 @@ import {
   scoutingYearOf,
   unitAt,
 } from "./report-rules";
-import { sectionViewsOf } from "./sections";
 import { inStage, stageAgesText, stageForAge } from "./stage-ages";
 import { positionTitle, TITLE_STAGE_SELECT, type TitleUnit } from "./structure";
-import { sectionShown } from "./verification";
 
 /**
  * «التقارير» (increment 10a; 10 §2–§6, D111): statistics and lists read from
@@ -85,11 +82,6 @@ export const REPORTS = {
     title: "الانتقال بين المراحل",
     summary: "من يكون عمره خارج أعمار مرحلته في تاريخ تختارونه، ليقرّر القادة. لا ينقل النظام أحدًا.",
   },
-  files: {
-    group: "members",
-    title: "الملفّات غير الموثّقة",
-    summary: "الملفّات التي لم يُتحقَّق منها بعد، وأقسام كلّ ملفّ المطلوب تعديلها أو التي بانتظار التحقّق.",
-  },
   positions: {
     group: "progress",
     title: "المهامّ",
@@ -122,7 +114,6 @@ export type ReportFilters = {
   /** «قائمة الأعضاء» (10b): the members list's own filters, and the chosen columns' keys (comma-separated). */
   group?: string;
   status?: "current" | "former" | "all";
-  verification?: string;
   q?: string;
   cols?: string;
 };
@@ -532,7 +523,6 @@ async function membersReport(ctx: Ctx): Promise<Body> {
   const chosenGroup = ctx.filters.group ? (groups.find((g) => g.id === ctx.filters.group) ?? fail("FORBIDDEN")) : null;
   const seeFormer = holdsAt(ctx.grants, "members.former.read", ORGANIZATION) || ctx.grants.grants.some((g) => g.scope.type === "UNIT");
   const status = ctx.filters.status ?? "current";
-  const verification = ctx.filters.verification as RegistryStatus | undefined;
   const q = ctx.filters.q;
 
   const where: Prisma.MemberWhereInput[] = [base];
@@ -541,7 +531,6 @@ async function membersReport(ctx: Ctx): Promise<Body> {
   if (status === "former") where.push({ membershipStatus: "ENDED" });
   if (unit) where.push({ unitMemberships: { some: { unitId: unit.id, endDate: null } } });
   if (chosenGroup) where.push({ groupMemberships: { some: { groupId: chosenGroup.id, endDate: null } } });
-  if (verification) where.push({ registryStatus: verification });
   if (q) {
     const code = parseMemberCode(q);
     where.push(code ? { memberCode: code } : { fullName: { contains: q, mode: "insensitive" } });
@@ -553,7 +542,6 @@ async function membersReport(ctx: Ctx): Promise<Body> {
     ...(status !== "current" ? { status } : {}),
     ...(unit ? { unit: unit.id } : {}),
     ...(chosenGroup ? { group: chosenGroup.id } : {}),
-    ...(verification ? { verification } : {}),
   };
   return {
     filters: { ...kept, ...(q ? { q } : {}), cols: keys },
@@ -562,7 +550,6 @@ async function membersReport(ctx: Ctx): Promise<Body> {
       unitApplied(unit),
       // No group to choose from (a unit with no groups, or none the reader sees): the line says nothing about groups.
       ...(groups.length > 0 ? [{ label: "المجموعة", value: chosenGroup?.name ?? "كلّ المجموعات" }] : []),
-      { label: "حالة الملفّ", value: verification ? REGISTRY_STATUS_LABELS[verification] : "كلّ الحالات" },
       ...(q ? [{ label: "البحث", value: q }] : []),
     ],
     options: {
@@ -697,127 +684,6 @@ async function movingUpReport(ctx: Ctx): Promise<Body> {
       ...(unitsWithoutAges.size
         ? [`لا يُحسب أعضاء هذه الوحدات، فليس لمرحلتها أعمار أو ليست مربوطة بمرحلة: ${[...unitsWithoutAges].map((u) => u.title).join("، ")}.`]
         : []),
-      SCOPE_NOTE,
-    ],
-    canExport: exportsMembers(ctx.grants),
-  };
-}
-
-// ==================================================== B4 files to complete
-
-const FILE_STATUSES: RegistryStatus[] = ["DRAFT", "PENDING_REVIEW", "CHANGES_REQUESTED", "VERIFIED"];
-
-async function filesReport(ctx: Ctx): Promise<Body> {
-  if (ctx.forExport && !exportsMembers(ctx.grants)) fail("FORBIDDEN");
-  const where = scopeOrRefuse(ctx);
-  const units = await loadUnits(ctx);
-  const unit = chosenUnit(ctx, units.visible);
-  const [members, config] = await Promise.all([
-    ctx.db.member.findMany({
-      where: {
-        AND: [
-          where,
-          { membershipStatus: { not: "ENDED" } },
-          { registryStatus: { not: "ARCHIVED" } },
-          ...(unit ? [{ unitMemberships: { some: { endDate: null, unitId: unit.id } } }] : []),
-        ],
-      },
-      select: {
-        id: true,
-        fullName: true,
-        memberCode: true,
-        registryStatus: true,
-        unitMemberships: { where: { endDate: null }, select: { unitId: true } },
-        groupMemberships: { where: { endDate: null }, select: { groupId: true } },
-      },
-      orderBy: [{ fullName: "asc" }],
-    }),
-    loadConfig(ctx.db, "published"),
-  ]);
-  const open = members.filter((m) => m.registryStatus === "PENDING_REVIEW" || m.registryStatus === "CHANGES_REQUESTED");
-  const ids = open.map((m) => m.id);
-  // The sections each file's verification covers: those asked of its member (13c).
-  const who = hasCategories(config) ? await memberCategories(ctx.db, ids) : null;
-  const sectionsOf = (memberId: string) => reviewedSections(who ? forMember(config, who.get(memberId)!) : config);
-  const [states, reviews] = await Promise.all([
-    ids.length ? ctx.db.sectionState.findMany({ where: { memberId: { in: ids } } }) : [],
-    ids.length ? ctx.db.sectionReview.findMany({ where: { memberId: { in: ids } }, orderBy: [{ reviewedAt: "desc" }, { id: "desc" }] }) : [],
-  ]);
-
-  const unitOf = (m: (typeof members)[number]) => m.unitMemberships[0]?.unitId ?? null;
-  const order = new Map(units.all.map((u, i) => [u.id, i]));
-  const rank = (id: string | null) => (id === null ? units.all.length : order.get(id)!);
-  const lines = members
-    .filter((m) => m.registryStatus !== "VERIFIED")
-    .sort((a, b) => rank(unitOf(a)) - rank(unitOf(b)))
-    .map((m) => {
-      const unitId = unitOf(m);
-      let changes = "";
-      let pending = "";
-      if (m.registryStatus === "DRAFT") {
-        pending = "لم يُرسَل الملفّ للتحقّق بعد";
-      } else {
-        // The sections the reader would see on the member's verification page.
-        const target: ResolvedTarget = { kind: "member", ended: false, unitId, groupIds: m.groupMemberships.map((g) => g.groupId), formerUnitIds: [] };
-        const seen = sectionsOf(m.id).filter((s) =>
-          sectionShown(s.key, {
-            G: true,
-            P: evaluate(ctx.grants, "members.personal.read", target),
-            H: evaluate(ctx.grants, "members.health.read", target),
-          }),
-        );
-        const views = sectionViewsOf(
-          seen.map((s) => s.key),
-          states.filter((s) => s.memberId === m.id),
-          reviews.filter((r) => r.memberId === m.id),
-        );
-        changes = seen.filter((s) => views[s.key].status === "CHANGES_REQUESTED").map((s) => s.labelAr).join("، ");
-        pending = seen.filter((s) => views[s.key].status === "PENDING").map((s) => s.labelAr).join("، ");
-      }
-      return {
-        id: m.id,
-        row: [m.fullName, m.memberCode, unitId ? (units.byId.get(unitId)?.title ?? "—") : TROOP_LEVEL, REGISTRY_STATUS_LABELS[m.registryStatus], changes || null, pending || null],
-      };
-    });
-
-  const byUnit = new Map<string | null, Record<string, number>>();
-  const empty = () => Object.fromEntries(FILE_STATUSES.map((s) => [s, 0]));
-  for (const m of members) bump(byUnit, unitOf(m), m.registryStatus, empty);
-  const all = [...byUnit.values()];
-  const figures = (c: Record<string, number> | undefined) => {
-    const values = FILE_STATUSES.map((s) => c?.[s] ?? 0);
-    return [...values, values.reduce((a, b) => a + b, 0)];
-  };
-
-  return {
-    filters: unit ? { unit: unit.id } : {},
-    applied: [unitApplied(unit)],
-    options: { units: units.visible.map(unitOption) },
-    tables: [
-      {
-        title: "الملفّات غير الموثّقة",
-        columns: [
-          { label: "العضو" },
-          { label: "رقم العضو" },
-          { label: "الوحدة" },
-          { label: "حالة الملفّ" },
-          { label: "أقسام مطلوب تعديلها" },
-          { label: "أقسام بانتظار التحقّق" },
-        ],
-        rows: lines.map((l) => l.row),
-        memberIds: lines.map((l) => l.id),
-        empty: "كلّ الملفّات موثّقة.",
-      },
-      {
-        title: "حسب الوحدة",
-        columns: [{ label: "الوحدة" }, ...FILE_STATUSES.map((s) => ({ label: REGISTRY_STATUS_LABELS[s], kind: "number" as const })), { label: "المجموع", kind: "number" }],
-        rows: unitLines(units, byUnit, (u) => (unit ? u.id === unit.id : u.whole)).map((l) => [l.unit?.title ?? TROOP_LEVEL, ...figures(l.counts)]),
-        total: ["المجموع", ...figures(FILE_STATUSES.reduce((o, s) => ({ ...o, [s]: sum(all, s) }), {} as Record<string, number>))],
-        empty: "لا وحدات يشملها دورك.",
-      },
-    ],
-    notes: [
-      "الأعضاء الحاليون. لا تظهر الأقسام التي لا يطّلع عليها دورك، كالقسم الصحي لمن لا يقرأ البيانات الصحية.",
       SCOPE_NOTE,
     ],
     canExport: exportsMembers(ctx.grants),
@@ -1125,7 +991,6 @@ const BUILDERS: Record<ReportKey, (ctx: Ctx) => Promise<Body>> = {
   troop: troopReport,
   movement: movementReport,
   "moving-up": movingUpReport,
-  files: filesReport,
   positions: positionsReport,
   attendance: attendanceReport,
   applications: applicationsReport,
@@ -1199,11 +1064,6 @@ export function parseReportFilters(input: Record<string, unknown>): ReportFilter
   if (status !== undefined) {
     if (status === "current" || status === "former" || status === "all") out.status = status;
     else bad.push("status");
-  }
-  const verification = text(input.verification);
-  if (verification !== undefined) {
-    if ((FILE_STATUSES as string[]).includes(verification)) out.verification = verification;
-    else bad.push("verification");
   }
   const q = text(input.q);
   if (q !== undefined) {
