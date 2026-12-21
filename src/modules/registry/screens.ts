@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import {
+  confersAny,
   evaluate,
   holdsAt,
   memberScopeWhere,
@@ -226,12 +227,12 @@ function scopeLabelled(ra: {
 }) {
   const scope =
     ra.scopeType === "ORGANIZATION"
-      ? "الفوج كلّه"
+      ? "الفوج"
       : ra.scopeType === "UNIT"
         ? (ra.unit?.title ?? "وحدة")
         : ra.group
           ? `${ra.group.name} (${ra.group.unit.title})`
-          : "مجموعة";
+          : "مجموعة صغيرة";
   const a = ra.officialAssignment;
   const unit = a?.groupMembership?.group.unit ?? a?.unitMembership?.unit ?? null;
   return {
@@ -848,10 +849,11 @@ export async function getUserScreen(actor: Actor, userId: string) {
 /** Whether the reader could grant this role (the same rule as the services' no-escalation check). */
 function canConfer(grants: Grants, role: { grantsAll: boolean; permissions: { permission: string }[] }): boolean {
   if (role.grantsAll && !grants.grants.some((g) => g.grantsAll && g.scope.type === "ORGANIZATION")) return false;
+  const any = confersAny(grants);
   for (const { permission } of role.permissions) {
     if (!PERMISSIONS.includes(permission as Permission)) continue;
     const p = permission as Permission;
-    if (PROTECTED_PERMISSIONS.has(p) ? !holdsAt(grants, "roles.grant.health", ORGANIZATION) : !holdsAt(grants, p, ORGANIZATION)) {
+    if (PROTECTED_PERMISSIONS.has(p) ? !holdsAt(grants, "roles.grant.health", ORGANIZATION) : !any && !holdsAt(grants, p, ORGANIZATION)) {
       return false;
     }
   }
@@ -886,9 +888,10 @@ export async function getRolesScreen(actor: Actor) {
       })),
       can: {
         manageRoles,
-        // Which permissions the reader may add or remove (04 §5): the ones they hold for the troop; protected ones with roles.grant.health.
+        // Which permissions the reader may add or remove (04 §5): the ones they hold for the troop, or any for whoever
+        // manages the roles for the troop (D126); protected ones with roles.grant.health.
         confer: PERMISSIONS.filter((p) =>
-          PROTECTED_PERMISSIONS.has(p) ? holdsAt(grants, "roles.grant.health", ORGANIZATION) : held.has(p),
+          PROTECTED_PERMISSIONS.has(p) ? holdsAt(grants, "roles.grant.health", ORGANIZATION) : held.has(p) || confersAny(grants),
         ),
       },
     };

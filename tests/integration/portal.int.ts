@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { authorizeCredentials } from "@/lib/auth-options";
+import { authorizeCredentials, LOGIN_ERRORS } from "@/lib/auth-options";
 import { activeSessionUser } from "@/lib/session";
 import {
   cancelAccountLink,
@@ -39,6 +39,7 @@ const PASSWORD = "a long enough pass phrase";
 let ipCounter = 0;
 const headers = () => ({ "x-real-ip": `198.51.100.${(ipCounter++ % 250) + 1}` });
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+const says = (message: string) => (e: unknown) => e instanceof Error && e.message === message;
 
 let org: Org;
 let admin: Actor;
@@ -79,7 +80,7 @@ after(async () => {
 
 test("one-time links: an invitation sets the first password, works once, and only its hash is stored", async () => {
   const user = await createUser(admin, { username: "new-leader", displayName: "قائد جديد" });
-  assert.equal(await authorizeCredentials({ username: "new-leader", password: PASSWORD }, headers()), null, "no password yet");
+  await assert.rejects(authorizeCredentials({ username: "new-leader", password: PASSWORD }, headers()), says(LOGIN_ERRORS.noPassword), "no password yet");
 
   const link = await issueAccountLink(admin, { userId: user.id });
   assert.equal(link.purpose, "INVITE");
@@ -144,9 +145,13 @@ test("setting a password ends open sessions; links of a deactivated account don'
 });
 
 test("no escalation: a link (a way into the account) needs the same rights as managing its roles and seeing its member", async () => {
-  // The troop leader manages accounts but holds neither "all permissions" nor health.
+  // The troop secretary manages accounts (D127) but holds neither "all permissions" nor the right to grant health.
+  const secretary: Actor = { userId: secretaryId };
+  await rejectsWith(issueAccountLink(secretary, { userId: adminId }), "PRIVILEGE_ESCALATION");
+  await rejectsWith(issueAccountLink(secretary, { userId: troopLeader.userId }), "HEALTH_GRANT_REQUIRED");
+  // The troop leader gives any role, and so reaches the secretary's account (D126); not the old "all permissions".
   await rejectsWith(issueAccountLink(troopLeader, { userId: adminId }), "PRIVILEGE_ESCALATION");
-  await rejectsWith(issueAccountLink(troopLeader, { userId: secretaryId }), "HEALTH_GRANT_REQUIRED");
+  assert.ok(await issueAccountLink(troopLeader, { userId: secretaryId }));
   const plain = await createUser(admin, { username: "plain-one", displayName: "عادي" });
   assert.equal((await issueAccountLink(troopLeader, { userId: plain.id })).purpose, "INVITE");
   await rejectsWith(issueAccountLink(unitLeaderA, { userId: plain.id }), "FORBIDDEN");
@@ -173,7 +178,7 @@ test("changing one's own password needs the current one and ends every session",
   await changeOwnPassword(me, { currentPassword: PASSWORD, newPassword: `${PASSWORD} 2` });
   assert.equal(await activeSessionUser(user.id, sv), null, "sessions end");
   await rejectsWith(redeemAccountLink({ token: pending.token, password: PASSWORD }), "LINK_INVALID");
-  assert.equal(await authorizeCredentials({ username: "changer", password: PASSWORD }, headers()), null);
+  await assert.rejects(authorizeCredentials({ username: "changer", password: PASSWORD }, headers()), says(LOGIN_ERRORS.wrongPassword));
   assert.ok(await authorizeCredentials({ username: "changer", password: `${PASSWORD} 2` }, headers()));
 });
 
@@ -185,9 +190,10 @@ test("members sign in with their member code, however they type it", async () =>
     const signedIn = await authorizeCredentials({ username: typed, password: PASSWORD }, headers());
     assert.equal(signedIn?.id, account.id, typed);
   }
-  // An account without a password yet, or a wrong password: refused like any bad sign-in.
-  assert.equal(await authorizeCredentials({ username: mB1.memberCode, password: PASSWORD }, headers()), null);
-  assert.equal(await authorizeCredentials({ username: mA1.memberCode, password: "not the password" }, headers()), null);
+  // An account without a password yet, a wrong password, or a code with no account: refused, saying which (D128).
+  await assert.rejects(authorizeCredentials({ username: mB1.memberCode, password: PASSWORD }, headers()), says(LOGIN_ERRORS.noPassword));
+  await assert.rejects(authorizeCredentials({ username: mA1.memberCode, password: "not the password" }, headers()), says(LOGIN_ERRORS.wrongPassword));
+  await assert.rejects(authorizeCredentials({ username: "RF-0000-0001", password: PASSWORD }, headers()), says(LOGIN_ERRORS.noAccount));
 });
 
 test("my account: a member sees their own record (personal data included), without the administration's notes", async () => {
@@ -218,7 +224,7 @@ test("my account: a member sees their own record (personal data included), witho
 
   const noMember = await getMyAccount(troopLeader);
   assert.equal(noMember.record, null);
-  assert.deepEqual(noMember.roles.map((r) => r.scope), ["الفوج كلّه"]);
+  assert.deepEqual(noMember.roles.map((r) => r.scope), ["الفوج"]);
 });
 
 test("the screens show only what the reader's roles cover, and offer only the actions the services accept", async () => {
@@ -237,7 +243,7 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   assert.deepEqual((await getUnitsScreen(unitLeaderA)).map((u) => u.id), [org.scoutsA.id]);
   await rejectsWith(getUnitScreen(unitLeaderA, org.scoutsB.id), "FORBIDDEN");
   const unitA = await getUnitScreen(unitLeaderA, org.scoutsA.id);
-  assert.deepEqual(unitA.can, { manageGroups: false, managePositions: true, setOffices: true, readLetters: true, readMeetings: true, setGender: false, setBadgeGuide: false });
+  assert.deepEqual(unitA.can, { manageGroups: true, managePositions: true, setOffices: true, readLetters: true, readMeetings: true, setGender: false, setBadgeGuide: false });
 
   // A member's page.
   await rejectsWith(getMemberScreen(unitLeaderA, mB1.id), "FORBIDDEN");
@@ -266,7 +272,9 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   assert.equal(adminPage.can.setPassword, false);
   assert.equal(adminPage.can.deactivate, false);
   const offered = new Set(adminPage.options.roles.map((r) => r.id));
-  for (const key of ["system_admin", "troop_secretary", "unit_leader", "health_officer"]) {
+  // The retired roles aren't offered; the troop leader gives every other, health ones too (D126).
+  for (const key of ["troop_secretary", "unit_leader"]) assert.ok(offered.has((await prisma.role.findUniqueOrThrow({ where: { key } })).id), key);
+  for (const key of ["system_admin", "health_officer"]) {
     const role = await prisma.role.findUniqueOrThrow({ where: { key } });
     assert.ok(!offered.has(role.id), `${key} is not offered to the troop leader`);
   }
@@ -276,7 +284,11 @@ test("the screens show only what the reader's roles cover, and offer only the ac
   await rejectsWith(getRolesScreen(unitLeaderA), "FORBIDDEN");
   const roles = await getRolesScreen(troopLeader);
   assert.equal(roles.can.manageRoles, true);
-  assert.ok(!roles.can.confer.includes("members.health.read"));
+  // The troop leader confers anything, health too until 14b (D126); the secretary what they hold (D127).
+  assert.ok(roles.can.confer.includes("members.health.read") && roles.can.confer.includes("records.write"));
+  const secretaryRoles = await getRolesScreen({ userId: secretaryId });
+  assert.ok(!secretaryRoles.can.confer.includes("members.health.read") && !secretaryRoles.can.confer.includes("site.content"));
+  assert.ok(secretaryRoles.can.confer.includes("records.write"));
   assert.ok((await getRolesScreen(admin)).can.confer.includes("members.health.read"));
 
   // The navigation.
@@ -322,8 +334,8 @@ test("the screens show only what the reader's roles cover, and offer only the ac
     // Join applications are read for the whole troop only (9a).
     applications: false,
     healthEdits: false,
-    // A group leader holds no reports.view (10a).
-    reports: false,
+    // A group's leader sees its reports since 14a (D131).
+    reports: true,
   });
 });
 

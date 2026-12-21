@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
-import { evaluate, holdsAt, memberScopeWhere, ORGANIZATION, type Grants, type ResolvedTarget } from "@/modules/access";
+import { confersAny, evaluate, holdsAt, memberScopeWhere, ORGANIZATION, type Grants, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, authorize, type Actor } from "./access";
 import { beirutToday, resolvedMembers } from "./activities";
 import { badgeStatus, checkRule, isOverdue, medalEarnedOn, missingText, presentationState } from "./badge-progress";
@@ -16,7 +16,7 @@ import { loadUnit } from "./structure";
  * passed, the badge earned and presented, and the medals of the scouts' guide.
  *
  * Who gives the badges (the user, 2026-12-14): `badges.manage`, held by the
- * troop secretary for the whole troop; the system administrator may give it
+ * troop secretary for the whole troop; the troop leader (D126) may give it
  * to the unit leaders and to the unit secretaries, for the members of their
  * own unit («من يمنح الشارات» on /admin/badges, which edits the two roles).
  * They do everything: choose, tick requirements, award, present, correct,
@@ -898,14 +898,14 @@ export async function getBadgeHolders(actor: Actor, badgeId: string) {
 
 // ===================================================================== settings
 
-/** The roles whose holders the system administrator may let give badges, for their unit's members (D108). */
+/** The roles whose holders the troop leader may let give badges, for their unit's members (D108, D126). */
 export const BADGE_GIVER_ROLES = ["unit_leader", "unit_secretary"] as const;
 
 /**
  * «من يمنح الشارات» on /admin/badges: which roles hold badges.manage. Shown
  * to whoever manages roles; changed by whoever may also confer the permission
- * (holds it for the whole troop: the system administrator), as on the roles
- * page (04 §5, no escalation).
+ * (holds it for the whole troop, or manages the roles for the whole troop: the
+ * troop leader, D126), as on the roles page (04 §5).
  */
 export async function getBadgeSettings(actor: Actor) {
   return read(async (db) => {
@@ -928,7 +928,7 @@ export async function getBadgeSettings(actor: Actor) {
     return {
       troopSecretary: of("troop_secretary"),
       givers: BADGE_GIVER_ROLES.flatMap((k) => of(k) ?? []),
-      mayChange: holdsAt(grants, MANAGE, ORGANIZATION),
+      mayChange: holdsAt(grants, MANAGE, ORGANIZATION) || confersAny(grants),
     };
   });
 }

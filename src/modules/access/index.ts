@@ -30,6 +30,7 @@ export {
   roleGrants,
   holdsAt,
   holdsAllAtOrganization,
+  confersAny,
   evaluate,
   resolveTarget,
   memberTargetOf,

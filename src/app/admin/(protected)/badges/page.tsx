@@ -91,7 +91,7 @@ export default async function BadgeGuidesPage() {
 
 /**
  * «من يمنح الشارات» (D108): the troop secretary for the whole troop; the
- * system administrator may let the unit leaders and the unit secretaries
+ * troop leader (D126) may let the unit leaders and the unit secretaries
  * give their own unit's members badges, and stop it. Each switch adds or
  * removes badges.manage on the role, as on the roles page.
  */
@@ -133,7 +133,7 @@ function BadgeGivers({ settings }: { settings: NonNullable<Awaited<ReturnType<ty
         ))}
       </ul>
       {!settings.mayChange && (
-        <p className="mt-3 text-xs text-brand-ink/60">يغيّر هذا من يملك إدارة الأدوار وصلاحية منح الشارات للفوج كلّه (مدير النظام).</p>
+        <p className="mt-3 text-xs text-brand-ink/60">يغيّر هذا من يملك إدارة الأدوار وصلاحية منح الشارات للفوج (عميد الفوج).</p>
       )}
     </Section>
   );

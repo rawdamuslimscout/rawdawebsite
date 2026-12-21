@@ -263,7 +263,7 @@ test("each register is read by its own level, a unit's leader and secretary read
   assert.ok(await getLetterForm(secA, { place: A }));
 });
 
-test("the level's leader may hand the register to another office, with «صلاحيات المهامّ»", async () => {
+test("the troop leader may hand a unit's register to another office, with «صلاحيات المهامّ»; the unit's leader may not (D130)", async () => {
   const unitId = org.scoutsB.id;
   const leaderB = (await userWith("le-lb", { role: "unit_leader", unitId })).actor;
   const treasurer = await position("unit_treasurer");
@@ -277,12 +277,17 @@ test("the level's leader may hand the register to another office, with «صلا�
   };
   const treasurerB = await appointed("أمين صندوق ب", unitId);
   await rejectsWith(createLetter(treasurerB, out(B)), "FORBIDDEN");
-  // Keeping needs reading; every level's letters are not a unit's to give.
-  await setOfficeOptions(leaderB, { positionId: treasurer.id, unitId, on: ["letters.read", "letters.manage"] });
+  const role = ["dashboard.view", "funds.manage", "funds.read", "letters.read", "meetings.read"];
+  const set = (actor: Actor, on: string[]) => setOfficeOptions(actor, { positionId: treasurer.id, unitId, on: [...role, ...on] });
+  // The register is the secretary's work: the unit's leader doesn't keep it, so doesn't hand it out.
+  await rejectsWith(set(leaderB, ["letters.manage"]), "OFFICE_OPTION_NOT_YOURS");
+  // The troop leader does (D126); keeping needs reading.
+  await set(troopLeader, ["letters.manage"]);
   assert.ok((await createLetter(treasurerB, out(B))).id);
-  await rejectsWith(setOfficeOptions(leaderB, { positionId: treasurer.id, unitId, on: ["letters.read", "letters.oversee"] }), "UNKNOWN_PERMISSION");
-  // And take the reading away.
-  await setOfficeOptions(leaderB, { positionId: treasurer.id, unitId, on: [] });
+  // The unit's leader gives what they read: its groups' registers (D120).
+  await set(leaderB, ["letters.manage", "letters.oversee"]);
+  // And the troop leader takes it all away, the reading too.
+  await setOfficeOptions(troopLeader, { positionId: treasurer.id, unitId, on: role.filter((p) => p !== "letters.read") });
   await rejectsWith(getLetterRegister(treasurerB, { place: B }), "FORBIDDEN");
   // Another unit's treasurer keeps what they had.
   const treasurerA = await appointed("أمين صندوق أ", org.scoutsA.id);

@@ -4,9 +4,9 @@
 13a live 2026-12-18** (migration `20261220120000_form_core_fields` at 18:12 UTC, the code
 at 18:17 UTC; §1.6). **13b live 2026-12-18** (migration `20261221120000_field_defaults` at
 18:59 UTC, the code at 19:03 UTC; §2.4). **13c live 2026-12-19** (migration
-`20261222120000_form_categories` at 10:13 UTC, the code at 10:18 UTC; §3.1). **13d built
-2026-12-19** (§4.1), not yet on production: its migration `20261223120000_field_conversion`
-waits for the user's approval.
+`20261222120000_form_categories` at 10:13 UTC, the code at 10:18 UTC; §3.1). **13d live
+2026-12-19** (migration `20261223120000_field_conversion` at 19:55 UTC, the code at 20:00 UTC;
+§4.1). The second part is complete.
 Built in four parts, in order: **13a** (the official form as the troop names it), **13b**
 (forms and default values), **13c** (sections and fields per member category), **13d**
 (the type conversion wizard and "what changed"). Each part has its own migration where it

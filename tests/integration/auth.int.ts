@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
-import { authOptions, authorizeCredentials } from "@/lib/auth-options";
+import { authOptions, authorizeCredentials, LOGIN_ERRORS } from "@/lib/auth-options";
 import { activeSessionUser } from "@/lib/session";
 
 // Runs only through `pnpm test:integration` (a wiped, local *_test database).
@@ -29,15 +29,18 @@ test("correct credentials sign in and carry the current session version", async 
   assert.ok((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).lastLoginAt, "last sign-in is recorded");
 });
 
-test("a wrong password or unknown user is rejected without saying which", async () => {
-  assert.equal(await authorizeCredentials({ username: USERNAME, password: "wrong-password" }, headers("198.51.100.2")), null);
-  assert.equal(await authorizeCredentials({ username: "nobody-here", password: PASSWORD }, headers("198.51.100.2")), null);
-  assert.equal(await prisma.auditLog.count({ where: { action: "login.failed" } }), 2);
+const says = (message: string) => (e: unknown) => e instanceof Error && e.message === message;
+
+test("a wrong password or unknown user is rejected, saying which (D128)", async () => {
+  await assert.rejects(authorizeCredentials({ username: USERNAME, password: "wrong-password" }, headers("198.51.100.2")), says(LOGIN_ERRORS.wrongPassword));
+  await assert.rejects(authorizeCredentials({ username: "nobody-here", password: PASSWORD }, headers("198.51.100.2")), says(LOGIN_ERRORS.noAccount));
+  const failed = await prisma.auditLog.findMany({ where: { action: "login.failed" }, select: { meta: true }, orderBy: { createdAt: "asc" } });
+  assert.deepEqual(failed.map((f) => (JSON.parse(f.meta) as { reason: string }).reason), ["wrong_password", "no_account"]);
 });
 
 test("repeated failures from one source are rate limited, while the real user elsewhere still gets in", async () => {
   for (let i = 0; i < 8; i++) {
-    await authorizeCredentials({ username: USERNAME, password: `wrong-${i}` }, headers("203.0.113.50"));
+    await assert.rejects(authorizeCredentials({ username: USERNAME, password: `wrong-${i}` }, headers("203.0.113.50")), says(LOGIN_ERRORS.wrongPassword));
   }
   await assert.rejects(
     authorizeCredentials({ username: USERNAME, password: PASSWORD }, headers("203.0.113.50")),
@@ -50,14 +53,16 @@ test("usernames are case-insensitive (stored lower-case)", async () => {
   assert.ok(await authorizeCredentials({ username: "  Test-LEADER ", password: PASSWORD }, headers("198.51.100.80")));
 });
 
-test("a deactivated account, or one without a password yet, can't sign in (answered like a wrong password)", async () => {
+test("a deactivated account, or one without a password yet, can't sign in, and is told why (D128)", async () => {
   const passwordHash = await hashPassword(PASSWORD);
   const gone = await prisma.user.create({ data: { username: "gone-leader", displayName: "سابق", passwordHash } });
   await prisma.user.update({ where: { id: gone.id }, data: { isActive: false } });
-  assert.equal(await authorizeCredentials({ username: "gone-leader", password: PASSWORD }, headers("198.51.100.81")), null);
+  await assert.rejects(authorizeCredentials({ username: "gone-leader", password: PASSWORD }, headers("198.51.100.81")), says(LOGIN_ERRORS.inactive));
+  // Deactivated, a wrong password says the same: the password isn't checked against a closed account.
+  await assert.rejects(authorizeCredentials({ username: "gone-leader", password: "wrong" }, headers("198.51.100.81")), says(LOGIN_ERRORS.inactive));
 
   await prisma.user.create({ data: { username: "not-activated", displayName: "جديد" } });
-  assert.equal(await authorizeCredentials({ username: "not-activated", password: PASSWORD }, headers("198.51.100.82")), null);
+  await assert.rejects(authorizeCredentials({ username: "not-activated", password: PASSWORD }, headers("198.51.100.82")), says(LOGIN_ERRORS.noPassword));
 });
 
 test("signing out revokes every session of the account (session version is bumped)", async () => {

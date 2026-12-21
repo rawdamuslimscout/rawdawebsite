@@ -54,7 +54,8 @@ export const JOIN_NOTE_KIND_LABELS = { CONTACT: "تواصل مع العائلة"
 
 export const POSITION_CATEGORY_LABELS = { LEADERSHIP: "قيادية", ADMINISTRATIVE: "إدارية" } as const;
 
-export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج كلّه", UNIT: "وحدة", GROUP: "مجموعة" } as const;
+/** Where a role applies (D131: «الفوج», and a group is «مجموعة صغيرة» whatever each unit calls its groups). */
+export const SCOPE_TYPE_LABELS = { ORGANIZATION: "الفوج", UNIT: "وحدة", GROUP: "مجموعة صغيرة" } as const;
 
 export const LINK_PURPOSE_LABELS = { INVITE: "رابط تفعيل الحساب", RESET: "رابط تعيين كلمة مرور جديدة" } as const;
 
