@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { AlertTriangle, ChevronLeft, ExternalLink, Globe, Hourglass, Inbox, Search, UserCheck, Users, X } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -260,7 +261,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
               </Link>
             ))}
           </nav>
-          <form action="/admin/applications" method="get" role="search" className="mt-3 flex gap-2">
+          <Form action="/admin/applications" role="search" className="mt-3 flex gap-2">
             {filter !== "OPEN" && <input type="hidden" name="filter" value={filter} />}
             <label className="sr-only" htmlFor="q">
               بحث
@@ -278,7 +279,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                 مسح
               </Link>
             )}
-          </form>
+          </Form>
         </div>
 
         <div className="flex items-center justify-between px-4 pt-4 sm:px-5">

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import type { AttendanceStatus } from "@prisma/client";
 import { formatRate, type Rates, type StatusCounts } from "@/modules/registry/attendance-stats";
 import { ATTENDANCE_STATUS_LABELS, formatDay } from "@/modules/registry/labels";
@@ -64,7 +65,7 @@ export function RateCell({ rate }: { rate: number | null }) {
 /** The period of a summary: a plain GET form, so the page can be bookmarked or shared. */
 export function PeriodForm({ period, hidden = {} }: { period: { from: Date; to: Date }; hidden?: Record<string, string> }) {
   return (
-    <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+    <Form action="" className="mb-4 flex flex-wrap items-end gap-3">
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -77,6 +78,6 @@ export function PeriodForm({ period, hidden = {} }: { period: { from: Date; to: 
       <button type="submit" className={buttonClass("secondary")}>
         عرض
       </button>
-    </form>
+    </Form>
   );
 }

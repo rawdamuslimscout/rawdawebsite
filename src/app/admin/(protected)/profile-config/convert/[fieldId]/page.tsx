@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getFieldConversionScreen } from "@/modules/registry";
@@ -73,7 +74,7 @@ export default async function ConvertFieldPage({ params, searchParams }: { param
         </Section>
       ) : (
         <Section title="النوع الجديد">
-          <form method="get" className="flex flex-wrap items-end gap-3">
+          <Form action="" className="flex flex-wrap items-end gap-3">
             <Field label="النوع">
               <select name="type" defaultValue={dataType ?? ""} required className={inputClass}>
                 <option value="" disabled>
@@ -89,7 +90,7 @@ export default async function ConvertFieldPage({ params, searchParams }: { param
             <button type="submit" className={buttonClass("secondary")}>
               معاينة التحويل
             </button>
-          </form>
+          </Form>
         </Section>
       )}
 

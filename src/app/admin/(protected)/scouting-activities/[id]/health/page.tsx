@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -139,7 +140,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                 ))}
               </nav>
             ) : (
-              <form method="get" className="mb-4 flex flex-wrap items-end gap-2 print:hidden">
+              <Form action="" className="mb-4 flex flex-wrap items-end gap-2 print:hidden">
                 <label className="text-sm font-semibold text-brand-ink">
                   اليوم
                   <input type="date" name="day" defaultValue={day ?? undefined} min={days[0]} max={days[days.length - 1]} className={`${inputClass} mt-1`} />
@@ -147,7 +148,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                 <button type="submit" className={buttonClass("secondary")}>
                   عرض
                 </button>
-              </form>
+              </Form>
             ))}
           <p className="mb-4 text-sm text-brand-ink/70">
             الأعضاء في يوم{" "}

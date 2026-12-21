@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Lock, Paperclip } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -90,7 +91,7 @@ export default async function FundPage({
               الشهر التالي
             </Link>
           )}
-          <form method="get" className="ms-auto flex items-end gap-2">
+          <Form action="" className="ms-auto flex items-end gap-2">
             <label className="text-sm font-semibold text-brand-ink/80">
               شهر آخر
               <input type="month" name="month" defaultValue={month.key} min={month.earliest} max={month.latest} className={`${inputClass} mt-1`} dir="ltr" />
@@ -99,7 +100,7 @@ export default async function FundPage({
               عرض
             </button>
             {lines.length > 0 && <PrintButton />}
-          </form>
+          </Form>
         </nav>
 
         <Section title={`حركة ${monthLabel(month.year, month.month)}`}>

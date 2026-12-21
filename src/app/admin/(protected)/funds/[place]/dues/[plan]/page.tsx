@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getDuesPlan } from "@/modules/registry";
@@ -108,7 +109,7 @@ export default async function DuesPlanPage({
           title={`الجدول، السنة الكشفية ${year.label}`}
           description={can.collect ? "علِّم من دفع، ثمّ سجّل: تدخل الدفعات قيدًا واحدًا في سجلّ هذا الصندوق، بتاريخ الجباية. لإلغاء دفعة خاطئة، افتح صفحة العضو." : undefined}
           actions={
-            <form method="get" className="flex flex-wrap items-end gap-2 print:hidden">
+            <Form action="" className="flex flex-wrap items-end gap-2 print:hidden">
               <div className="w-36 shrink-0">
                 <select name="year" defaultValue={year.startYear} aria-label="السنة الكشفية" className={inputClass}>
                   {year.years.map((y) => (
@@ -122,7 +123,7 @@ export default async function DuesPlanPage({
                 عرض
               </button>
               {view.grid && view.grid.members.length > 0 && <PrintButton />}
-            </form>
+            </Form>
           }
         >
           {!view.grid || view.periods.length === 0 ? (

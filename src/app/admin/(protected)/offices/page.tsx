@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getOfficesScreen } from "@/modules/registry";
@@ -38,7 +39,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
 
       {choice > 1 && (
         <Section title="المستوى">
-          <form action="/admin/offices" className="flex flex-wrap items-end gap-3">
+          <Form action="/admin/offices" className="flex flex-wrap items-end gap-3">
             <div className="w-full max-w-sm">
               <Field label="الفوج أو الوحدة أو المجموعة">
                 <select name="place" defaultValue={current} className={inputClass}>
@@ -59,7 +60,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
             <button type="submit" className={buttonClass("secondary")}>
               عرض
             </button>
-          </form>
+          </Form>
         </Section>
       )}
 

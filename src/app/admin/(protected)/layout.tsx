@@ -3,7 +3,9 @@ import { getSessionUserId } from "@/lib/session";
 import { LOGIN_PATH } from "@/lib/session-constants";
 import { resourceGroups, resourceRegistry } from "@/lib/admin-resources";
 import { getWorkspace } from "@/modules/registry";
+import { Suspense } from "react";
 import ToastProvider from "./ToastProvider";
+import NavProgress from "./NavProgress";
 import AdminNav, { type NavSection } from "./AdminNav";
 import SkipLink from "@/components/layout/SkipLink";
 
@@ -29,61 +31,84 @@ export default async function AdminLayout({
 
   const sections: NavSection[] = [
     {
+      key: "main",
       links: [
-        { href: "/admin", label: "الرئيسية" },
-        { href: "/admin/me", label: "حسابي" },
+        { href: "/admin", label: "الرئيسية", icon: "home" },
+        { href: "/admin/me", label: "حسابي", icon: "me" },
       ],
     },
     {
-      label: "سجلّ الفوج",
+      key: "registry",
+      label: "السجلّ والأنشطة",
       links: [
-        ...(can.members ? [{ href: "/admin/members", label: "الأعضاء" }] : []),
+        ...(can.members ? [{ href: "/admin/members", label: "الأعضاء", icon: "members" as const }] : []),
         // Online join applications (increment 9a).
-        ...(can.applications ? [{ href: "/admin/applications", label: "طلبات الانتساب" }] : []),
-        // The secretariat's letters (increment 12b1).
-        ...(can.letters ? [{ href: "/admin/letters", label: "الصادر والوارد" }] : []),
-        // The councils' minutes (increment 12b2).
-        ...(can.meetings ? [{ href: "/admin/meetings", label: "محاضر الجلسات" }] : []),
-        // The treasury's funds (increment 12c1).
-        ...(can.funds ? [{ href: "/admin/funds", label: "الصناديق" }] : []),
-        // The quartermasters' stores (increment 12d).
-        ...(can.equipment ? [{ href: "/admin/equipment", label: "التجهيزات" }] : []),
-        ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات" }] : []),
+        ...(can.applications ? [{ href: "/admin/applications", label: "طلبات الانتساب", icon: "applications" as const }] : []),
         // Not /admin/activities: that is the public website's «نشاطاتنا» editor.
-        ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور" }] : []),
-        ...(can.badges ? [{ href: "/admin/badges", label: "دليل الشارات" }] : []),
-        ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات" }] : []),
-        ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل" }] : []),
+        ...(can.activities ? [{ href: "/admin/scouting-activities", label: "الأنشطة والحضور", icon: "activities" as const }] : []),
+        ...(can.badges ? [{ href: "/admin/badges", label: "دليل الشارات", icon: "badges" as const }] : []),
+        ...(can.courses ? [{ href: "/admin/courses", label: "الدورات والدراسات", icon: "courses" as const }] : []),
         // Reports and downloads (increment 10a).
-        ...(can.reports ? [{ href: "/admin/reports", label: "التقارير" }] : []),
-        ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف" }] : []),
+        ...(can.reports ? [{ href: "/admin/reports", label: "التقارير", icon: "reports" as const }] : []),
       ],
     },
     {
+      key: "offices",
+      label: "الأمانات",
+      links: [
+        // The secretariat's letters (increment 12b1) and the councils' minutes (12b2).
+        ...(can.letters ? [{ href: "/admin/letters", label: "الصادر والوارد", icon: "letters" as const }] : []),
+        ...(can.meetings ? [{ href: "/admin/meetings", label: "محاضر الجلسات", icon: "meetings" as const }] : []),
+        // The treasury's funds (increment 12c1) and the quartermasters' stores (12d).
+        ...(can.funds ? [{ href: "/admin/funds", label: "الصناديق", icon: "funds" as const }] : []),
+        ...(can.equipment ? [{ href: "/admin/equipment", label: "التجهيزات", icon: "equipment" as const }] : []),
+      ],
+    },
+    {
+      key: "structure",
+      label: "التنظيم والاستمارة",
+      links: [
+        ...(can.units ? [{ href: "/admin/units", label: "الوحدات والمجموعات", icon: "units" as const }] : []),
+        ...(can.positions ? [{ href: "/admin/positions", label: "المهامّ والمراحل", icon: "positions" as const }] : []),
+        ...(can.profileConfig ? [{ href: "/admin/profile-config", label: "استمارة الملف", icon: "form" as const }] : []),
+      ],
+    },
+    {
+      key: "accounts",
       label: "الحسابات والصلاحيات",
       links: [
-        ...(can.users ? [{ href: "/admin/users", label: "الحسابات" }] : []),
-        ...(can.roles ? [{ href: "/admin/roles", label: "الأدوار" }] : []),
+        ...(can.users ? [{ href: "/admin/users", label: "الحسابات", icon: "users" as const }] : []),
+        ...(can.roles ? [{ href: "/admin/roles", label: "الأدوار", icon: "roles" as const }] : []),
         // What each level's leader lets its offices do (increment 12a).
-        ...(can.offices ? [{ href: "/admin/offices", label: "صلاحيات المهامّ" }] : []),
+        ...(can.offices ? [{ href: "/admin/offices", label: "صلاحيات المهامّ", icon: "offices" as const }] : []),
       ],
     },
   ];
+  // The public site's content: one folding block, so the portal's own work comes first.
   if (can.site) {
-    sections.push({ label: "محتوى الموقع العامّ", links: [{ href: "/admin/site-settings", label: "إعدادات الموقع العامة" }] });
-    for (const [key, label] of Object.entries(resourceGroups)) {
-      sections.push({
+    sections.push({
+      key: "site",
+      label: "محتوى الموقع العامّ",
+      collapsible: true,
+      links: [
+        { href: "/admin/site", label: "كلّ المحتوى", icon: "site" },
+        { href: "/admin/site-settings", label: "إعدادات الموقع العامة", icon: "settings" },
+      ],
+      sub: Object.entries(resourceGroups).map(([key, label]) => ({
         label,
         links: Object.values(resourceRegistry)
           .filter((r) => r.group === key && !r.navHidden)
-          .map((r) => ({ href: `/admin/${r.key}`, label: r.label })),
-      });
-    }
+          .map((r) => ({ href: `/admin/${r.key}`, label: r.label, icon: "page" as const })),
+      })),
+    });
   }
 
   return (
     <ToastProvider>
       <SkipLink />
+      <Suspense fallback={null}>
+        <NavProgress />
+      </Suspense>
       <div
         dir="rtl"
         className="min-h-screen w-full overflow-x-hidden bg-brand-cream"
@@ -91,15 +116,15 @@ export default async function AdminLayout({
         <div className="flex min-h-screen w-full flex-col md:flex-row">
           {/* Not printed: a report prints without the menu (increment 10a). */}
           <div className="contents print:hidden">
-            <AdminNav sections={sections} userName={workspace.displayName} />
+            <AdminNav sections={sections} userName={workspace.displayName} canSearchMembers={can.members} />
           </div>
 
           <main
             id="main-content"
             tabIndex={-1}
-            className="min-w-0 flex-1 p-4 outline-none sm:p-6 lg:p-8"
+            className="min-w-0 flex-1 px-4 pb-10 pt-5 outline-none sm:px-6 sm:pt-6 lg:px-10 lg:pt-8"
           >
-            {children}
+            <div className="mx-auto w-full max-w-[1400px]">{children}</div>
           </main>
         </div>
       </div>

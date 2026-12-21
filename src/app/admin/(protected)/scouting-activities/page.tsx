@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { requireActor } from "@/lib/session";
 import { getActivitiesScreen } from "@/modules/registry";
@@ -111,7 +112,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
       </Section>
 
       <Section title="السابقة">
-        <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+        <Form action="" className="mb-4 flex flex-wrap items-end gap-3">
           <Field label="من">
             <input name="from" type="date" defaultValue={sp.from ?? ""} className={inputClass} />
           </Field>
@@ -141,7 +142,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
           <button type="submit" className={buttonClass("secondary")}>
             عرض
           </button>
-        </form>
+        </Form>
         {past.rows.length === 0 ? <Empty>لا أنشطة سابقة بهذه الشروط.</Empty> : <ActivityTable rows={past.rows} />}
         <Pager page={past.page} pageSize={past.pageSize} total={past.total} href={query} />
       </Section>

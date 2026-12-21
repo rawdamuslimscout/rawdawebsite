@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Paperclip } from "lucide-react";
 import { requireActor } from "@/lib/session";
@@ -127,7 +128,7 @@ async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: st
         </Section>
       )}
 
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+      <Form action="" className="mb-4 flex flex-wrap items-end gap-2">
         <label className="text-sm font-semibold text-brand-ink/80">
           السنة
           <select name="year" defaultValue={year} className={`${inputClass} mt-1`}>
@@ -145,7 +146,7 @@ async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: st
         <button type="submit" className={buttonClass("secondary")}>
           عرض
         </button>
-      </form>
+      </Form>
 
       {meetings.length === 0 ? (
         <Empty>{q ? "لا محاضر تطابق البحث في هذه السنة." : `لا محاضر في سنة ${year}.`}</Empty>

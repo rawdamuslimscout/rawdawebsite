@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { requireActor } from "@/lib/session";
 import { getFundYear } from "@/modules/registry";
 import { formatAmount, FUND_CURRENCIES, FUND_CURRENCY_LABELS, FUND_KIND_LABELS, monthLabel, type Cents, type FundCurrencyKey } from "@/modules/registry/fund-rules";
@@ -50,7 +51,7 @@ export default async function FundYearPage({
           <PrintButton />
         </PageHeader>
         {data.years.length > 1 && (
-          <form method="get" className="mb-5 flex items-end gap-2">
+          <Form action="" className="mb-5 flex items-end gap-2">
             <label className="text-sm font-semibold text-brand-ink/80">
               السنة الكشفية
               <select name="year" defaultValue={data.startYear} className={`${inputClass} mt-1`}>
@@ -64,7 +65,7 @@ export default async function FundYearPage({
             <button type="submit" className={buttonClass("secondary")}>
               عرض
             </button>
-          </form>
+          </Form>
         )}
       </div>
       <h1 className="mb-3 hidden font-display text-lg font-bold print:block">

@@ -169,7 +169,7 @@ test("documents open through a route that checks the session and lets the servic
   // its security policy alone lets the browser send files to storage (middleware).
   const ui = readFileSync(join(process.cwd(), "src/app/admin/(protected)/_registry/ui.tsx"), "utf8");
   assert.match(ui, /key: "documents"[^\n]*fullLoad: true/);
-  assert.match(ui, /"fullLoad" in t \? \(\s*<a /);
+  assert.match(ui, /"fullLoad" in t \? \(\s*<a\s/);
   assert.match(page, /<DocumentUploadForm/);
 });
 

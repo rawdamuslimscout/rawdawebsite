@@ -13,6 +13,7 @@ import {
   joinGroup,
   leaveGroup,
   placeInUnit,
+  searchMembersQuick,
   setFormerUnitVisibility,
   transferToUnit,
   updatePersonalDetails,
@@ -140,4 +141,19 @@ test("the troop's former members are those whose membership ended; the list and 
     const listed = await ids(actor, "all");
     for (const who of Object.values(m)) assert.equal(listed.has(who), await opens(actor, who), `${actor.userId} ${who}`);
   }
+});
+
+test("the page search (15b) finds, by code or name, exactly the members whose file the reader opens", async () => {
+  const codes = await prisma.member.findMany({ where: { id: { in: Object.values(m) } }, select: { id: true, memberCode: true, fullName: true } });
+  for (const actor of [unitLeaderA, groupLeaderA1, assistantA, unitLeaderB, troopLeader]) {
+    for (const row of codes) {
+      const byCode = await searchMembersQuick(actor, { search: row.memberCode });
+      const byName = await searchMembersQuick(actor, { search: row.fullName });
+      const opened = await opens(actor, row.id);
+      assert.equal(byCode.some((r) => r.id === row.id), opened, `${actor.userId} ${row.id} by code`);
+      assert.equal(byName.some((r) => r.id === row.id), opened, `${actor.userId} ${row.id} by name`);
+      for (const r of [...byCode, ...byName]) assert.deepEqual(Object.keys(r).sort(), ["ended", "fullName", "id", "memberCode", "unit"]);
+    }
+  }
+  assert.deepEqual(await searchMembersQuick(troopLeader, { search: "ب" }), [], "one letter finds nothing");
 });

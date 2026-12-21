@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Inbox } from "lucide-react";
 
 /**
  * Layout pieces of the registry screens, in the admin area's existing style
@@ -25,16 +25,16 @@ export function PageHeader({
       {back && (
         <Link
           href={back.href}
-          className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-turquoise-dark hover:underline"
+          className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-brand-turquoise-dark/15 bg-white px-3 py-1 text-xs font-semibold text-brand-turquoise-dark shadow-sm transition hover:border-brand-turquoise-dark/40 hover:bg-brand-turquoise-tint"
         >
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           {back.label}
         </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold text-brand-ink">{title}</h1>
-          {subtitle && <div className="mt-1.5 max-w-3xl text-sm leading-6 text-brand-ink/65">{subtitle}</div>}
+          <h1 className="font-display text-2xl font-bold leading-tight text-brand-ink sm:text-[1.7rem]">{title}</h1>
+          {subtitle && <div className="mt-2 max-w-3xl text-sm leading-6 text-brand-ink/60">{subtitle}</div>}
         </div>
         {children && <div className="flex flex-wrap gap-2">{children}</div>}
       </div>
@@ -54,11 +54,11 @@ export function Section({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="mb-6 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
+    <section className="mb-6 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-[0_1px_3px_rgba(33,20,51,0.05)] sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold text-brand-purple">{title}</h2>
-          {description && <p className="mt-1 text-xs leading-5 text-brand-ink/60">{description}</p>}
+          {description && <p className="mt-1 max-w-3xl text-xs leading-5 text-brand-ink/60">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
@@ -118,18 +118,31 @@ export function Badge({ children, tone = "purple" }: { children: React.ReactNode
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl bg-brand-cream px-4 py-3 text-sm text-brand-ink/60">{children}</p>;
+  return (
+    <p className="flex items-center gap-2.5 rounded-xl border border-dashed border-brand-purple/15 bg-brand-cream/60 px-4 py-3.5 text-sm text-brand-ink/60">
+      <Inbox className="h-4 w-4 shrink-0 text-brand-ink/35" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
 }
 
-/** A table that scrolls sideways on small screens. */
+/**
+ * A table that scrolls sideways on small screens, its first column (the name)
+ * staying in view while it does; rows light up under the pointer.
+ */
 export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="-mx-5 overflow-x-auto px-5">
-      <table className="w-full min-w-[560px] text-right text-sm">
+    <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
+      <table className="w-full min-w-[560px] text-right text-sm [&_tbody_tr:hover]:bg-brand-cream/70 [&_tbody_tr]:transition-colors max-sm:[&_tbody_td:first-child]:sticky max-sm:[&_tbody_td:first-child]:right-0 max-sm:[&_tbody_td:first-child]:z-[1] max-sm:[&_tbody_td:first-child]:bg-white max-sm:[&_tbody_td:first-child]:shadow-[-6px_0_8px_-8px_rgba(33,20,51,0.25)]">
         <thead>
-          <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/55">
-            {head.map((h) => (
-              <th key={h} className="px-2 py-2 font-semibold">
+          <tr className="text-xs text-brand-ink/55">
+            {head.map((h, i) => (
+              <th
+                key={h}
+                className={`whitespace-nowrap bg-brand-cream px-2 py-2.5 font-semibold first:rounded-r-lg last:rounded-l-lg ${
+                  i === 0 ? "max-sm:sticky max-sm:right-0 max-sm:z-[1]" : ""
+                }`}
+              >
                 {h}
               </th>
             ))}
@@ -147,7 +160,7 @@ export function Pager({ page, pageSize, total, href }: { page: number; pageSize:
   return (
     <nav aria-label="الصفحات" className="mt-4 flex items-center justify-between text-sm">
       {page > 1 ? (
-        <Link href={href(page - 1)} className="font-semibold text-brand-purple hover:underline">
+        <Link href={href(page - 1)} className="rounded-lg border border-brand-purple/15 px-3 py-1.5 font-semibold text-brand-purple hover:bg-brand-purple-tint">
           السابق
         </Link>
       ) : (
@@ -157,7 +170,7 @@ export function Pager({ page, pageSize, total, href }: { page: number; pageSize:
         صفحة {page} من {pages}
       </span>
       {page < pages ? (
-        <Link href={href(page + 1)} className="font-semibold text-brand-purple hover:underline">
+        <Link href={href(page + 1)} className="rounded-lg border border-brand-purple/15 px-3 py-1.5 font-semibold text-brand-purple hover:bg-brand-purple-tint">
           التالي
         </Link>
       ) : (
@@ -205,21 +218,32 @@ export function MemberTabs({
   ];
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="صفحات العضو" className="mb-6 flex flex-wrap gap-2 border-b border-brand-purple/10 pb-3">
+    <nav
+      aria-label="صفحات العضو"
+      className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-brand-purple/10 px-4 pb-px [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+    >
       {tabs.map((t) =>
         t.key === current ? (
-          <span key={t.key} aria-current="page" className="rounded-xl bg-brand-purple px-4 py-2 text-sm font-semibold text-white">
+          <span
+            key={t.key}
+            aria-current="page"
+            className="-mb-px shrink-0 whitespace-nowrap border-b-2 border-brand-purple px-3.5 py-2.5 text-sm font-bold text-brand-purple"
+          >
             {t.label}
           </span>
         ) : "fullLoad" in t ? (
-          <a key={t.key} href={t.href} className="rounded-xl px-4 py-2 text-sm font-semibold text-brand-purple hover:bg-brand-purple-tint">
+          <a
+            key={t.key}
+            href={t.href}
+            className="-mb-px shrink-0 whitespace-nowrap rounded-t-lg border-b-2 border-transparent px-3.5 py-2.5 text-sm font-semibold text-brand-ink/60 hover:border-brand-purple/30 hover:text-brand-purple"
+          >
             {t.label}
           </a>
         ) : (
           <Link
             key={t.key}
             href={t.href}
-            className="rounded-xl px-4 py-2 text-sm font-semibold text-brand-purple hover:bg-brand-purple-tint"
+            className="-mb-px shrink-0 whitespace-nowrap rounded-t-lg border-b-2 border-transparent px-3.5 py-2.5 text-sm font-semibold text-brand-ink/60 hover:border-brand-purple/30 hover:text-brand-purple"
           >
             {t.label}
           </Link>
