@@ -3322,6 +3322,81 @@ Checked before merging, 2026-12-21:
   sign-in page; `mis…/login` answers, its hint «دون RF» in the page's code; the home page
   answers.
 
+### Applying increment 14b: what is removed, and former members
+
+One migration, `20261225120000_removals` (06 D132–D134). No table or column changes, and no
+data is deleted but role permissions and offices' options. It:
+- refuses (`RF_HEALTH_PROPOSAL_WAITING`), and changes nothing, while a unit secretary's
+  health proposal waits;
+- takes eight permissions off every role, one log entry per role: `members.health.read`,
+  `members.health.write`, `members.health.propose`, `members.export.health`,
+  `roles.grant.health`, `members.verify`, `documents.verify`, `documents.purge`;
+- deletes any office's option for them, one log entry each (production: none);
+- turns the units' secretaries' proposals off if they were on, logged (production: off);
+- gives `members.former.read` to the unit leader's and the group leader's roles, logged;
+- updates five roles' descriptions where they still read as 14a left them.
+
+The reviews, the sections' and documents' states, the proposals kept and their history
+stay. Apply the migration first, then merge: the running release (14a) keeps working with
+it, but finds no role with the eight permissions, so in the minutes until the merge nobody
+verifies, purges or opens health data.
+No setting, variable or R2 change.
+
+1. Back up: the read-only JSON snapshot into `../rawda-backups/<day>-before-removals-apply`,
+   with `rollback-removals.sql`, `checks-14b.cjs` and `compare-14b.cjs`.
+2. Read-only precheck (`checks-14b.cjs precheck`, counts and keys only). Expect: 49
+   applied, the last `20261224120000_roles_review`; no proposal waiting or kept; the eight
+   permissions on eight roles (17 rows), 8 live grants of those roles, no office option of
+   them; the proposals off; `members.former.read` on no unit or group role; the five
+   descriptions as 14a left them.
+3. `DATABASE_URL="$PROD_DIRECT_URL" DIRECT_URL="$PROD_DIRECT_URL" pnpm prisma migrate deploy`.
+4. Check (`checks-14b.cjs verify`): 50 applied; none of the eight on any role or office;
+   `members.former.read` on the unit leader's and the group leader's roles; the log entries
+   (`audit_d132_` 8, `audit_d133_` 2); what is kept unchanged. Then `compare-14b.cjs` with
+   the snapshot.
+5. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+6. Smoke test, signed out: `mis…/admin/members`, `mis…/admin/roles` and `mis…/login`.
+
+Rollback (rehearsed), in one transaction: `rollback-removals.sql`, kept with the snapshot,
+with the previous release's code (14a) promoted on Vercel first. It puts back exactly what
+the migration's log entries list (the permissions in their roles, any office's option, the
+setting if it was on), takes `members.former.read` off the two roles, puts back the
+descriptions where they still read as the migration left them, logs each step and removes
+the migration's entry. The log keeps both steps.
+
+**Rehearsal, 2026-12-21.** On local copies: production's 49 migrations, then a read-only
+snapshot of production taken that day (`../rawda-backups/2026-12-21-before-removals`, 3344
+rows in 132 tables, with the migrations' own besides):
+- the precheck and the verify scripts passed; no drift; one line of the schema differs (the
+  migration's entry); rows changed only in `AuditLog` (546 to 556), `RolePermission` (232 to
+  217: 17 taken off, 2 added) and `Role` (the descriptions);
+- the rollback, on a second copy, gave back the schema and the migrations identical and the
+  precheck's state; only `AuditLog` differs (566), which keeps both steps; re-applied
+  without error;
+- the new code ran on the copy, for each active account and member: the list and the file
+  agree; nobody reads health without the file, through a departure only, or edits it apart
+  from personal data; the members page, «السابقون» and the unanswered fields open;
+- with a proposal waiting on a third copy, the migration refused (`RF_HEALTH_PROPOSAL_WAITING`)
+  and every role kept its permissions.
+
+The copies were deleted afterwards.
+
+Checked before merging, 2026-12-21:
+- 279 unit tests and 337 integration tests, new ones for health with the file, former
+  members and the unanswered fields, the rest rewritten where the rules changed; typecheck,
+  lint, the production build.
+- The built app ran locally on made-up data (a member who stays, one who left a group, one
+  moved to another unit with a reason, one who left the troop), by request:
+  - a unit's leader: «السابقون» lists the moved and the withdrawn with when and why; their
+    file, profile and record pages open with no form and no health tab; their health page
+    is refused;
+  - a group's leader: «السابقون» lists all three who left the group; a current member's
+    health opens, read only;
+  - a unit's secretary: health read only, no proposal; the troop secretary: the health
+    edit, the documents with no «بانتظار التحقّق» and no deletion, «حقول مطلوبة بلا قيمة» on
+    the personal data page; the verification, proposals and retention pages gone;
+  - the troop leader: the roles page with no protected marks, the home page.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

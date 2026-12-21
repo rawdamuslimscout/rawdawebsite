@@ -122,7 +122,7 @@ every existing row unchanged. Decisions D45–D54 in [06-decisions.md](06-decisi
 applying it is in the runbook (§4).
 
 **Registry increment 4c, completion and four-eyes verification (live on production since
-2026-12-08):** migration `20261208180000_profile_verification` (3 new tables: explicit
+2026-12-08; the verification no longer shown or used since 14b, D134):** migration `20261208180000_profile_verification` (3 new tables: explicit
 "unknown / not applicable" answers, each section's last editor, the review history; the
 last editors filled from the audit log). The official form's required fields are checked
 per section (computed, never stored), each only for readers of its class; a member's file
@@ -409,7 +409,7 @@ migration gives nobody access by itself. Rules in D115–D116 and
 local copy of production's data, rollback and re-apply included; how it was applied is in
 the runbook (§4).
 
-**Registry increment 12a2, the units' secretaries' health edits (built and live on production 2026-12-16):**
+**Registry increment 12a2, the units' secretaries' health edits (built and live on production 2026-12-16; removed in 14b, D132):**
 migration `20261216120000_health_change_requests` (2 new tables, 1 enum, 2 triggers, one
 permission for the unit secretary's role; one check made stricter; nothing dropped). The
 troop secretary may let the units' secretaries propose changes to their members' health
@@ -570,8 +570,8 @@ by `tests/field-conversion.test.ts` and `tests/integration/form-conversion.int.t
 a local copy of the app and rehearsed on a local copy of production's data, rollback and
 re-apply included; how it was applied is in the runbook (§4).
 
-**Registry increment 14a, who does what (built 2026-12-21, waiting for the user's approval
-to go live):** migration `20261224120000_roles_review` (no table or column; role rows, one
+**Registry increment 14a, who does what (live 2026-12-21: the migration at 10:23 UTC, the
+code at 10:26 UTC):** migration `20261224120000_roles_review` (no table or column; role rows, one
 check and one guard replaced). From the user's review of every rule:
 - **no system administrator.** The troop leader is the top account: they give any role
   (theirs too) and any office access but health, and confirm the offices whose work their own
@@ -591,10 +591,27 @@ Proven by `tests/office-options.test.ts` and the integration tests (authorizatio
 portal, auth, activities, funds, equipment, letters, member lists, badges); rehearsed on a
 local copy of production's data, rollback and re-apply included (runbook §4).
 
+**Registry increment 14b, what is removed and former members (built 2026-12-21, waiting for
+the user's approval to go live):** migration `20261225120000_removals` (no table or column;
+role permissions, office options, one setting and five roles' descriptions). From the
+user's review:
+- **health goes with the file**, by the user's explicit choice against the original rule:
+  whoever opens a member's file reads their health data, whoever edits their personal data
+  edits it; no health permission, no health download, no units' secretaries' proposals;
+  every opening still logged (D132);
+- **former members for the units' and groups' leaders**: «السابقون» lists who left their
+  unit or group, when and why; their file opens read only, without health (D133);
+- **no verification** of files or documents, **no deletion** of documents; nothing stored
+  is removed. «غير معروف / لا ينطبق» move to the personal data page (D134).
+
+Proven by `tests/health-rules.test.ts`, `tests/office-options.test.ts` and the integration
+tests (`health-follows-file`, `former-members`, `field-responses`, authorization, profile,
+documents, reports, member lists and the rest rewritten where the rules changed);
+rehearsed on a local copy of production's data, rollback and re-apply included (runbook
+§4).
+
 **Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, 2026-12-18, then
 2026-12-21):
-- 14b: verification, document deletion, health export and health protection removed; former
-  members for the units' and groups' leaders;
 - the import (6), last.
 
 ## Decision log

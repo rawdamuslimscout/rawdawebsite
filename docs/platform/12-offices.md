@@ -481,6 +481,10 @@ documents (04 §6). The units' secretaries' edits came with 12a2 (§17).
 
 ## 17. As built: 12a2, the units' secretaries' health edits
 
+**Removed in 14b (06 D132):** whoever edits a member's personal data edits their health
+data, so the proposals, their page and their setting are gone; the proposals kept and
+the setting's history stay in the database. What follows is the record of 12a2.
+
 Migration `20261216120000_health_change_requests`; code in
 `src/modules/registry/health-rules.ts` (the questions and how answers are merged) and
 `src/modules/registry/health-edits.ts`; the page «التعديلات الصحية» (`/admin/health-edits`)
@@ -900,3 +904,14 @@ The user's review of the rules (2026-12-21) replaces §4's and §10's fixed list
   office given it waits for the troop leader, as a secretary's does.
 - Nothing stored changes, except the site's content: an office that had it loses it, with a
   log entry each (migration `20261224120000_roles_review`).
+
+## 25. Since 14b: health and former members (06 D132, D133)
+
+- **Health is not an option any more**: it has no permission of its own and goes with the
+  member's file (D132). An office that reads members reads their health; one that edits
+  their personal data edits it. The offices' options for the removed permissions are
+  deleted, each with a log entry (production had none).
+- **Former members** (`members.former.read`) are an option of every level's offices, not
+  only the troop's: at a unit or a group it opens, read only and without health, the
+  members who left it (D133). Managing a departure (`members.former.manage`) stays an
+  option of the troop's offices only.

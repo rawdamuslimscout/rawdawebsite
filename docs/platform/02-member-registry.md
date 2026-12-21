@@ -343,7 +343,7 @@ field's class, never lower it below its built-in floor ([03](03-form-builder.md)
 | **G** general | name, registry number, photo, gender, age group, unit/groups/assignments, stage, ranks, degrees, courses, studies, wood badges, leadership bodies, tasks, activity status, languages, hobbies | `members.read` | `members.write` (records: `records.write`) |
 | **P** personal | phones, email, family, date and place of birth, marital status, addresses, education, employment, emergency contacts, certificates | `members.personal.read` | `members.personal.write` |
 | **R** restricted | nationality, civil registry number and place, identity documents | `members.restricted.read` | `members.restricted.write` |
-| **H** health | health profile, medical documents | `members.health.read` (audited on every read) | `members.health.write`; since 12a2 the unit secretary's proposals, once approved (12 §17) |
+| **H** health | health profile, medical documents | `members.health.read` (audited on every read); since 14b `members.read`, still audited (06 D132) | `members.health.write`; since 12a2 the unit secretary's proposals, once approved (12 §17); since 14b `members.personal.write`, and no proposals |
 
 Default roles (illustrative; configurable except where marked 🔒):
 
@@ -360,6 +360,9 @@ Default roles (illustrative; configurable except where marked 🔒):
 the "registry officer" role, and every health read, edit, export or medical-document access
 is audited (who, when, which member, purpose for exports). **Decided (questions 9, 11):**
 the unit leader (own unit) and the troop secretary read health data and emergency contacts.
+**Since 14b (06 D132, D134), by the user's choice**, health is not protected: it is read by
+whoever reads the member's file and written by whoever edits their personal data; nothing
+is verified, and health is never exported. The tables above are the original design.
 
 ---
 
@@ -441,6 +444,10 @@ transfer A → B accepted while keeping 2 unit periods, 2 group periods and 2 as
 ---
 
 ## 9. Profile completion and verification workflow
+
+**Since 14b (06 D134)** there is no verification: completion still shows what a file
+lacks, the explicit answers are recorded on the member's personal data page, and the
+review data below is kept in the database but no longer shown or used.
 
 **Completion is computed, never stored**, from the published profile configuration
 ([03](03-form-builder.md)):
