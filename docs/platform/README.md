@@ -591,8 +591,8 @@ Proven by `tests/office-options.test.ts` and the integration tests (authorizatio
 portal, auth, activities, funds, equipment, letters, member lists, badges); rehearsed on a
 local copy of production's data, rollback and re-apply included (runbook §4).
 
-**Registry increment 14b, what is removed and former members (built 2026-12-21, waiting for
-the user's approval to go live):** migration `20261225120000_removals` (no table or column;
+**Registry increment 14b, what is removed and former members (live 2026-12-21: the migration
+at 12:26 UTC, the code at 12:30 UTC):** migration `20261225120000_removals` (no table or column;
 role permissions, office options, one setting and five roles' descriptions). From the
 user's review:
 - **health goes with the file**, by the user's explicit choice against the original rule:
