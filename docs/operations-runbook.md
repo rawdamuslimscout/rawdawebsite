@@ -3415,6 +3415,34 @@ Checked before merging, 2026-12-21:
 - signed out, `mis…/admin/members`, `mis…/admin/roles` and `mis…/admin/health-edits` go to
   the sign-in page; `mis…/login` and the home page answer.
 
+### Applying increment 15: speed and the admin's look
+
+No migration, no setting, variable or R2 change (06 D135–D136). One new file, `vercel.json`,
+moves the server's functions from Washington (`iad1`) to Frankfurt (`fra1`), next to the
+database (eu-central-1) and the EU bucket. Vercel applies it with the deployment; the public
+site's functions move too.
+
+1. Merge to `main` (Vercel deploys it; read the commit's status on GitHub).
+2. Signed out: `mis…/api/auth/csrf` answers with an `x-vercel-id` whose second part is
+   `fra1` (it was `iad1`); `mis…/admin` goes to the sign-in page; `mis…/login` and the public
+   home page answer.
+3. Signed in: the menu, the page search (Ctrl+K), a filter on the members page.
+
+Rollback: promote the previous deployment on Vercel, or revert the merge. Nothing in the
+database to undo.
+
+Checked before merging, 2026-12-21:
+- 279 unit tests and 339 integration tests (two new: the published form read once per
+  version and frozen; the page search finds exactly the members whose file the reader
+  opens, for every reader and member); typecheck, lint, the production build.
+- The built app ran locally on made-up data: 21 pages for the troop leader, a unit's leader
+  and a unit's secretary, at 1280 and 390 pixels wide, with no error and nothing wider than
+  the screen; a filter, the pager and a search on the users page change the page without
+  reloading it; the progress bar shows on a click and goes when the page arrives; the
+  site's block folds and opens; the search finds a member by name.
+- Statements per page, counted in the local database's log over 44 page views: 1,384
+  before, 1,068 after.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.

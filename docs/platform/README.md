@@ -610,6 +610,24 @@ documents, reports, member lists and the rest rewritten where the rules changed)
 rehearsed on a local copy of production's data, rollback and re-apply included (runbook
 §4).
 
+**Increment 15, speed and the admin's look (built 2026-12-21; no migration):** asked for by the
+user ("enhance the UI/UX to the max, and enhance the speed of the system"):
+- **speed** (D135): the server's functions move to Frankfurt (`fra1`, in `vercel.json`), next
+  to the database, which they reached across the Atlantic; a page reads a reader's grants
+  and a member's place once; the published form is kept in memory per version, frozen.
+  Measured locally over 44 page views: 1,384 statements before, 1,068 after (a member's
+  profile 97 to 48, the troop leader's home 41 to 22);
+- **look** (D136): the menu grouped by work, with icons, the site's content folded into one
+  block with its own page; a page search (Ctrl+K) for pages and for members within the
+  reader's scope; a progress bar; the home page with what waits first; filters without a
+  reload, the member list as cards on phones; headers, tables, tabs and empty states
+  restyled.
+
+Proven by the integration tests (`config`: the published form read once per version and
+frozen; `former-members`: the search finds exactly the members whose file the reader
+opens), the rest unchanged; checked in the built app at desktop and phone widths (runbook
+§4).
+
 **Not built yet**, in the order the user chose (2026-12-10, 2026-12-15, 2026-12-18, then
 2026-12-21):
 - the import (6), last.
