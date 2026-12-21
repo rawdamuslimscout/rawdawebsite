@@ -35,14 +35,14 @@ import { createOrg, day, rejectsWith, sqlRejects, userWith, type Org } from "./r
 // reached by their own id and never deleted; health reads are audited.
 
 let org: Org;
-let admin: Actor; // system_admin: everything except health
+let admin: Actor; // system_admin: everything
 let mA: string; // in scouts A, group A1
 let mB: string; // in scouts B
-let unitLeaderA: Actor; // P read, H read (unit A)
-let unitAdminA: Actor; // P read and write (unit A)
-let groupLeaderA1: Actor; // general data only
+let unitLeaderA: Actor; // P read (and so H read, D132) (unit A)
+let unitAdminA: Actor; // P read and write (and so H) (unit A)
+let groupLeaderA1: Actor; // general data (and health) only
 let registry: Actor; // registry officer: P and R, troop-wide
-let health: Actor; // health officer: H read and write, troop-wide
+let health: Actor; // the retired health officer's role: since 14b, members.read only (H read)
 
 async function member(name: string, unitId: string, groupId?: string) {
   const m = await createMember(admin, { fullName: name, gender: "MALE" });
@@ -283,12 +283,13 @@ test("emergency contacts are personal data (question 11): readers with members.p
   await rejectsWith(getMemberProfileScreen(unitLeaderA, mB), "FORBIDDEN");
 });
 
-test("health: written only with members.health.write; a YES needs details; values never reach the audit log", async () => {
-  for (const actor of [admin, unitLeaderA, registry, unitAdminA]) {
+test("health: written by whoever edits personal data (D132); a YES needs details; values never reach the audit log", async () => {
+  for (const actor of [unitLeaderA, groupLeaderA1, health]) {
     await rejectsWith(updateHealthProfile(actor, { memberId: mA, bloodType: "O_POS" }), "FORBIDDEN");
   }
-  await rejectsWith(updateHealthProfile(health, { memberId: mA, chronicDiseases: "YES" }), "DETAILS_REQUIRED");
-  await updateHealthProfile(health, { memberId: mA, bloodType: "O_POS", chronicDiseases: "YES", chronicDiseasesDetails: "ربو خفيف", tripleVaccine: "YES" });
+  await rejectsWith(updateHealthProfile(unitAdminA, { memberId: mB, bloodType: "O_POS" }), "FORBIDDEN"); // other unit
+  await rejectsWith(updateHealthProfile(unitAdminA, { memberId: mA, chronicDiseases: "YES" }), "DETAILS_REQUIRED");
+  await updateHealthProfile(unitAdminA, { memberId: mA, bloodType: "O_POS", chronicDiseases: "YES", chronicDiseasesDetails: "ربو خفيف", tripleVaccine: "YES" });
   let h = await prisma.memberHealthProfile.findUniqueOrThrow({ where: { memberId: mA } });
   assert.equal(h.chronicDiseasesDetails, "ربو خفيف");
   assert.equal(h.polioVaccine, "NOT_PROVIDED", "an unanswered question is «not provided», never «no»");
@@ -299,7 +300,7 @@ test("health: written only with members.health.write; a YES needs details; value
   assert.ok(!(entry.meta ?? "").includes("O_POS"));
 
   // Changing the answer clears the details.
-  await updateHealthProfile(health, { memberId: mA, chronicDiseases: "NO", chronicDiseasesDetails: "ربو خفيف" });
+  await updateHealthProfile(registry, { memberId: mA, chronicDiseases: "NO", chronicDiseasesDetails: "ربو خفيف" });
   h = await prisma.memberHealthProfile.findUniqueOrThrow({ where: { memberId: mA } });
   assert.equal(h.chronicDiseasesDetails, null);
 
@@ -307,8 +308,8 @@ test("health: written only with members.health.write; a YES needs details; value
   await sqlRejects(`DELETE FROM "MemberHealthProfile" WHERE "memberId" = $1`, /RF_HISTORY_DELETE_FORBIDDEN/, mA);
 });
 
-test("health: every reading is audited; readers without the permission get nothing and leave no read entry", async () => {
-  await updateHealthProfile(health, { memberId: mA, medicationAllergies: "YES", medicationAllergiesDetails: "بنسلين" });
+test("health: every reading is audited; readers of another member's file get nothing and leave no read entry", async () => {
+  await updateHealthProfile(admin, { memberId: mA, medicationAllergies: "YES", medicationAllergiesDetails: "بنسلين" });
   const before = (await audits("member.health.read", mA)).length;
 
   const asLeader = await getMemberHealthScreen(unitLeaderA, mA);
@@ -319,13 +320,16 @@ test("health: every reading is audited; readers without the permission get nothi
   assert.equal(reads.length, before + 1);
   assert.equal(reads.at(-1)?.adminId, unitLeaderA.userId);
 
-  const asOfficer = await getMemberHealthScreen(health, mA);
-  assert.equal(asOfficer.can.edit, true);
-  assert.equal(asOfficer.can.viewProfile, false);
+  const asEditor = await getMemberHealthScreen(unitAdminA, mA);
+  assert.deepEqual([asEditor.can.edit, asEditor.can.viewProfile], [true, true]);
+  const asReader = await getMemberHealthScreen(health, mA);
+  assert.deepEqual([asReader.can.edit, asReader.can.viewProfile], [false, false]);
 
-  for (const actor of [admin, registry, groupLeaderA1, unitAdminA]) await rejectsWith(getMemberHealthScreen(actor, mA), "FORBIDDEN");
+  // Whoever opens the file reads it (D132).
+  for (const actor of [admin, registry, groupLeaderA1]) await getMemberHealthScreen(actor, mA);
   await rejectsWith(getMemberHealthScreen(unitLeaderA, mB), "FORBIDDEN");
-  assert.equal((await audits("member.health.read", mA)).length, before + 2, "refused readings are not logged as reads");
+  await rejectsWith(getMemberHealthScreen(unitAdminA, mB), "FORBIDDEN");
+  assert.equal((await audits("member.health.read", mA)).length, before + 6, "refused readings are not logged as reads");
 
   // Health never appears outside its page.
   for (const actor of [admin, registry, unitLeaderA]) {
@@ -334,24 +338,28 @@ test("health: every reading is audited; readers without the permission get nothi
     assert.ok(!JSON.stringify(await getMemberScreen(actor, mA)).includes("بنسلين"));
   }
   assert.equal((await getMemberScreen(unitLeaderA, mA)).can.viewHealth, true);
-  assert.equal((await getMemberScreen(admin, mA)).can.viewHealth, false);
+  assert.equal((await getMemberScreen(admin, mA)).can.viewHealth, true);
+  assert.equal((await getMemberScreen(groupLeaderA1, mA)).can.viewHealth, true);
   assert.equal((await getMemberScreen(groupLeaderA1, mA)).can.viewProfile, false);
 });
 
-test("a unit the member left (allowed to keep seeing them) reads personal sections, never health or restricted data", async () => {
+test("a unit the member left reads personal sections, never health or restricted data: its leader (D133), others when the troop allows it", async () => {
   const mC = await member("رامي ج", org.scoutsA.id);
   await addEmergencyContact(admin, { memberId: mC, fullName: "أم رامي", relationship: "أم", phone: "03 111 222" });
-  await updateHealthProfile(health, { memberId: mC, surgery: "YES", surgeryDetails: "الزائدة" });
+  await updateHealthProfile(unitAdminA, { memberId: mC, surgery: "YES", surgeryDetails: "الزائدة" });
   await transferToUnit(admin, { memberId: mC, toUnitId: org.scoutsB.id, date: "2026-09-01" });
-  await rejectsWith(getMemberProfileScreen(unitLeaderA, mC), "FORBIDDEN");
+  const assistantA = (await userWith("as4", { role: "unit_assistant", unitId: org.scoutsA.id })).actor;
+  await rejectsWith(getMemberProfileScreen(assistantA, mC), "FORBIDDEN");
 
   const left = await prisma.unitMembership.findFirstOrThrow({ where: { memberId: mC, unitId: org.scoutsA.id } });
   await setFormerUnitVisibility(admin, { unitMembershipId: left.id, visible: true });
-  const screen = await getMemberProfileScreen(unitLeaderA, mC);
-  assert.equal(screen.personal?.emergencyContacts[0]?.fullName, "أم رامي");
-  assert.equal(screen.can.viewHealth, false);
-  assert.equal(screen.can.editPersonal, false);
-  await rejectsWith(getMemberHealthScreen(unitLeaderA, mC), "FORBIDDEN");
+  for (const reader of [unitLeaderA, assistantA]) {
+    const screen = await getMemberProfileScreen(reader, mC);
+    assert.equal(screen.personal?.emergencyContacts[0]?.fullName, "أم رامي");
+    assert.equal(screen.can.viewHealth, false);
+    assert.equal(screen.can.editPersonal, false);
+    await rejectsWith(getMemberHealthScreen(reader, mC), "FORBIDDEN");
+  }
 });
 
 test("the member's own page: personal sections without notes, removed entries, restricted or health data", async () => {

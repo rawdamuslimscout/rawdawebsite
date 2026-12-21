@@ -24,7 +24,6 @@ import {
   setCustomFieldValues,
   setFieldResponse,
   startDraft,
-  submitForReview,
   updateField,
   updateHealthProfile,
   updatePersonalDetails,
@@ -141,7 +140,6 @@ before(async () => {
   registry = (await userWith("ro10b", { role: "registry_officer", org: true })).actor;
   unitLeader = (await userWith("ul10b", { role: "unit_leader", unitId: org.scoutsA.id })).actor;
   editor = (await userWith("ed10b", { role: "site_editor", org: true })).actor;
-  const health = (await userWith("ho10b", { role: "health_officer", org: true })).actor;
   const stats = await createRole(admin, {
     key: "stats_10b",
     nameAr: "إحصاء 10b",
@@ -189,14 +187,13 @@ before(async () => {
   const governorate = await prisma.governorate.findFirstOrThrow({ where: { isActive: true }, orderBy: { order: "asc" } });
   await addAddress(admin, { memberId: anwar, governorateId: governorate.id, district: "الطريق الجديدة", building: "النور", floor: "3" });
   await addEmergencyContact(admin, { memberId: anwar, fullName: "خالد 10b", relationship: "أخ", phone: "71 000 000" });
-  await updateHealthProfile(health, { memberId: anwar, bloodType: "O_NEG" });
+  await updateHealthProfile(secretary, { memberId: anwar, bloodType: "O_NEG" });
   await setCustomFieldValues(admin, { memberId: anwar, sectionKey: "general", values: { "custom.list10b_shirt": "s", "custom.list10b_secret": "سرّ 10b" } });
   // Limited to the troop secretary (rules narrow viewing, so editing too).
   await setCustomFieldValues(secretary, { memberId: anwar, sectionKey: "personal", values: { "custom.list10b_ruled": "مقيّد 10b" } });
-  await setCustomFieldValues(health, { memberId: anwar, sectionKey: "health", values: { "custom.list10b_allergy": "حساسية البنسلين 10b" } });
+  await setCustomFieldValues(secretary, { memberId: anwar, sectionKey: "health", values: { "custom.list10b_allergy": "حساسية البنسلين 10b" } });
   await setCustomFieldValues(admin, { memberId: bushra, sectionKey: "general", values: { "custom.list10b_shirt": "m", "custom.list10b_cond": "ظاهر 10b" } });
   await setFieldResponse(admin, { memberId: bushra, fieldKey: "member.dateOfBirth", state: "UNKNOWN" });
-  await submitForReview(admin, { memberId: anwar });
 });
 
 after(async () => {
@@ -238,25 +235,23 @@ test("the columns offered follow the reader's classes, the access rules and «ي
 
 test("the list: the members screen's filters and the reader's scope; default columns; the members' order", async () => {
   const r = await runReport(troopLeader, "members", scoutsA());
-  assert.deepEqual(header(r), ["الاسم الكامل", "رقم العضو", "الوحدة", "الجنس", "وضع العضوية", "حالة الملفّ"]);
+  assert.deepEqual(header(r), ["الاسم الكامل", "رقم العضو", "الوحدة", "الجنس", "وضع العضوية"]);
   assert.deepEqual(names(r), ["أنور 10b", "بشرى 10b"]);
-  assert.equal(r.filters.cols, "list.unit,member.gender,list.membershipStatus,list.registryStatus");
+  assert.equal(r.filters.cols, "list.unit,member.gender,list.membershipStatus");
   assert.equal(cellOf(r, "أنور 10b", "الوحدة"), org.scoutsA.title);
   assert.equal(cellOf(r, "بشرى 10b", "الجنس"), "أنثى");
-  assert.equal(cellOf(r, "أنور 10b", "حالة الملفّ"), "بانتظار المراجعة");
 
   // Former members for those who read them; the ended member's unit «(سابقًا)».
   const former = await runReport(troopLeader, "members", { unit: undefined, status: "former", q: "10b" });
   assert.deepEqual(names(former), ["جاد 10b"]);
   assert.equal(cellOf(former, "جاد 10b", "الوحدة"), `${org.cubs.title} (سابقًا)`);
   assert.equal(cellOf(former, "جاد 10b", "وضع العضوية"), "عضوية منتهية");
-  // Search by name or member code; the group; the file's status.
+  // Search by name or member code; the group.
   const code = (await prisma.member.findUniqueOrThrow({ where: { id: dana } })).memberCode;
   assert.deepEqual(names(await runReport(troopLeader, "members", { q: code })), ["دانة 10b"]);
   assert.deepEqual(names(await runReport(troopLeader, "members", { q: "بشرى 10b" })), ["بشرى 10b"]);
   const group = await prisma.scoutGroup.findFirstOrThrow({ where: { name: "طليعة 10b" } });
   assert.deepEqual(names(await runReport(troopLeader, "members", { group: group.id })), ["أنور 10b"]);
-  assert.deepEqual(names(await runReport(troopLeader, "members", scoutsA({ verification: "DRAFT" }))), ["بشرى 10b"]);
 
   // A unit leader: their unit only; another unit or group refused.
   assert.deepEqual(names(await runReport(unitLeader, "members", { q: "10b" })), ["أنور 10b", "بشرى 10b"]);

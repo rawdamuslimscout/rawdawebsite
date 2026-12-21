@@ -8,10 +8,11 @@
  */
 export {
   PERMISSIONS,
-  PROTECTED_PERMISSIONS,
+  HEALTH_FOLLOWS,
   FORMER_UNIT_READABLE,
   isPermission,
-  isProtected,
+  isCheckable,
+  type Checkable,
   type Permission,
 } from "./permissions";
 export {
@@ -34,6 +35,7 @@ export {
   evaluate,
   resolveTarget,
   memberTargetOf,
+  MEMBER_TARGET_SELECT,
   userCan,
   memberScopeWhere,
   type Grant,

@@ -3,7 +3,7 @@
  * appointments, status histories; increment 1), accounts with roles and
  * scopes (increment 2), passwords by one-time link and the read models of the
  * admin screens (increment 3), profile sections 1–5 (increment 4a) and 6–8
- * (increment 4b), completion and four-eyes verification (increment 4c), the
+ * (increment 4b), completion and explicit answers (increment 4c; no verification since 14b), the
  * configurable profile (increment 4d), member documents (increment 5a), file
  * fields and required documents (increment 5b), documents of the scouting
  * records (increment 5c), ranks by stage and the lists of courses and
@@ -76,16 +76,7 @@ export {
   type ProfileRowKind,
 } from "./profile";
 export { getMemberProfileScreen, getMemberHealthScreen } from "./profile-screens";
-export {
-  setHealthEdits,
-  proposeHealthChange,
-  withdrawHealthChange,
-  approveHealthChange,
-  refuseHealthChange,
-  getHealthEditsScreen,
-  countHealthEdits,
-} from "./health-edits";
-export { answerTo, applyProposal, NO_ANSWERS, type HealthAnswers, type HealthField } from "./health-rules";
+export { NO_ANSWERS, type HealthAnswers, type HealthField } from "./health-rules";
 export {
   updateScoutingDetails,
   addRankRecord,
@@ -121,7 +112,7 @@ export {
   getCourseTypeScreen,
   getStudyTypeScreen,
 } from "./course-lists";
-export { submitForReview, reviewSection, setFieldResponse, clearFieldResponse, getMemberVerificationScreen } from "./verification";
+export { setFieldResponse, clearFieldResponse, getFieldResponses } from "./field-responses";
 export { SECTION_KEYS, type SectionKey } from "./sections";
 export {
   startDraft,
@@ -191,10 +182,7 @@ export {
   finishDocumentUpload,
   openDocument,
   getMemberDocumentsScreen,
-  reviewDocument,
   withdrawDocument,
-  purgeDocument,
-  getDocumentRetentionScreen,
 } from "./documents";
 export {
   createActivity,

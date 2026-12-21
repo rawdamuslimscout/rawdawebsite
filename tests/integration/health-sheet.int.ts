@@ -38,13 +38,13 @@ const today = beirutToday();
 const d = (offset: number) => new Date(today.getTime() + offset * DAY).toISOString().slice(0, 10);
 
 let org: Org;
-let admin: Actor; // system administrator: every permission but the protected health ones
+let admin: Actor; // system administrator: every permission
 let troopSecretary: Actor; // health and personal data of the whole troop
-let troopLeader: Actor; // reads everything but health
+let troopLeader: Actor; // reads everything, health with the file since 14b (D132)
 let registry: Actor;
 let unitLeaderA: Actor; // health and personal data of scouts A
 let groupSecA: Actor; // health and personal data of the group in scouts A
-let healthOfficer: Actor; // health of the troop, general data only (no personal)
+let healthOfficer: Actor; // the retired health officer's role: since 14b members.read only (health with it, no personal data)
 let editor: Actor;
 
 let hasan: string; // scouts A, in the group; every answer, a contact, a removed contact
@@ -97,7 +97,7 @@ before(async () => {
   await changeActivityStatus(admin, { memberId: hani, toStatus: "AWAY", effectiveOn: d(-20) });
   await endMembership(admin, { memberId: hashem, effectiveOn: d(-30), endReason: "WITHDREW" });
 
-  await updateHealthProfile(healthOfficer, {
+  await updateHealthProfile(troopSecretary, {
     memberId: hasan,
     bloodType: "A_POS",
     chronicDiseases: "YES",
@@ -109,7 +109,7 @@ before(async () => {
     surgery: "YES",
     surgeryDetails: "لا تظهر 10c",
   });
-  await updateHealthProfile(healthOfficer, { memberId: huda, bloodType: "B_NEG" });
+  await updateHealthProfile(troopSecretary, { memberId: huda, bloodType: "B_NEG" });
   await addEmergencyContact(admin, { memberId: hasan, fullName: "خالد 10c", relationship: "أخ", phone: "71 000 000", altPhone: "01 222 333" });
   const old = await addEmergencyContact(admin, { memberId: hasan, fullName: "قديم 10c", relationship: "عمّ", phone: "70 999 999" });
   await removeProfileEntry(admin, { kind: "emergencyContact", id: old.id, reason: "رقم خاطئ" });
@@ -136,13 +136,10 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("readers of health data open it; others are refused and nothing is logged", async () => {
-  assert.equal((await getActivityScreen(troopSecretary, camp)).can.healthSheet, true);
-  assert.equal((await getActivityScreen(unitLeaderA, camp)).can.healthSheet, true);
-  assert.equal((await getActivityScreen(troopLeader, camp)).can.healthSheet, false);
-  assert.equal((await getActivityScreen(admin, camp)).can.healthSheet, false);
+test("readers of health data (of the file, D132) open it; others are refused and nothing is logged", async () => {
+  for (const actor of [troopSecretary, unitLeaderA, troopLeader, admin, registry]) assert.equal((await getActivityScreen(actor, camp)).can.healthSheet, true);
 
-  for (const actor of [troopLeader, registry, admin, editor]) {
+  for (const actor of [editor]) {
     const before = await healthReads(actor);
     await rejectsWith(getHealthSheet(actor, camp), "FORBIDDEN");
     assert.equal(await healthReads(actor), before);
@@ -156,7 +153,7 @@ test("readers of health data open it; others are refused and nothing is logged",
   // «التقارير» points to it for readers of health data; it is no report and has no download.
   const health = (await getReportsIndex(troopSecretary)).find((g) => g.key === "health");
   assert.deepEqual(health?.reports.map((r) => [r.key, r.href]), [["health-sheet", "/admin/scouting-activities"]]);
-  assert.equal((await getReportsIndex(troopLeader)).some((g) => g.key === "health"), false);
+  assert.equal((await getReportsIndex(troopLeader)).some((g) => g.key === "health"), true);
   await rejectsWith(runReport(troopSecretary, "health-sheet"), "REPORT_NOT_FOUND");
   await rejectsWith(exportReport(troopSecretary, "health-sheet", {}, "xlsx"), "REPORT_NOT_FOUND");
 });
@@ -211,7 +208,7 @@ test("the values: the troop's questions only, the answers as given, current cont
   const empty = sheet.lines.find((l) => l.memberId === hala)!;
   assert.deepEqual([empty.filled, empty.bloodType, empty.chronicDiseases, empty.contacts], [false, null, null, []]);
 
-  // The health officer reads health data, not personal data: the contacts are withheld.
+  // A reader of health data without personal data (the retired health officer's role): the contacts are withheld.
   const officer = await getHealthSheet(healthOfficer, camp);
   const o = officer.lines.find((l) => l.memberId === hasan)!;
   assert.equal(o.bloodType, "A+");

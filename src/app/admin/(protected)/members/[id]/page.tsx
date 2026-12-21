@@ -7,7 +7,6 @@ import {
   GENDER_LABELS,
   MEMBERSHIP_STATUS_LABELS,
   OFFICE_ACCESS_LABELS,
-  REGISTRY_STATUS_LABELS,
   formatDateTime,
   formatDay,
 } from "@/modules/registry/labels";
@@ -86,14 +85,13 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             </Badge>
             <Badge tone={statusTone(member.membershipStatus)}>{MEMBERSHIP_STATUS_LABELS[member.membershipStatus]}</Badge>
             {member.activityStatus && <Badge tone="gray">{ACTIVITY_STATUS_LABELS[member.activityStatus]}</Badge>}
-            <Badge tone="gray">{REGISTRY_STATUS_LABELS[member.registryStatus]}</Badge>
           </span>
         }
       />
       <MemberTabs memberId={member.id} current="record" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
-      {/* Just accepted (9b): the form gave the essentials; the rest of the file is completed here. */}
-      {joinedVia && member.registryStatus === "DRAFT" && (can.viewProfile || can.editGeneral) && (
+      {/* Accepted in the last 30 days (9b): the form gave the essentials; the rest of the file is completed here. No review since 14b. */}
+      {joinedVia?.acceptedAt && Date.now() - joinedVia.acceptedAt.getTime() < 30 * 86_400_000 && (can.viewProfile || can.editGeneral) && (
         <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-7 text-emerald-900">
           <p className="font-bold">انتسب عبر طلب الانتساب، وسُجّل بما ورد في الطلب.</p>
           <p className="mt-1">
@@ -108,10 +106,6 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 (اسما الوالدين، والهويّة، وغيرها)
               </>
             ) : null}
-            ، ثمّ{" "}
-            <Link href={`/admin/members/${member.id}/verification`} className="font-semibold underline underline-offset-4">
-              أرسله للمراجعة
-            </Link>
             .
           </p>
         </div>

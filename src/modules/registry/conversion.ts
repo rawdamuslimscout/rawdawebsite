@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FieldDataType, ResponseState } from "@prisma/client";
-import { holdsAt, memberTargetOf, ORGANIZATION, resolveTarget, type Grants, type ResolvedTarget } from "@/modules/access";
+import { holdsAt, MEMBER_TARGET_SELECT, memberTargetOf, ORGANIZATION, resolveTarget, type Grants, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, type Tx } from "./common";
 import { liveFields, loadConfig, SENSITIVITY_RANK, type ConfigField, type ProfileConfig } from "./config";
@@ -142,9 +142,7 @@ async function holders(db: Tx, source: ConfigField, target: ConfigField | null):
       id: true,
       fullName: true,
       memberCode: true,
-      membershipStatus: true,
-      unitMemberships: { where: { OR: [{ endDate: null }, { formerUnitMayView: true }] }, select: { unitId: true, endDate: true, formerUnitMayView: true } },
-      groupMemberships: { where: { endDate: null }, select: { groupId: true } },
+      ...MEMBER_TARGET_SELECT,
     },
     orderBy: [{ fullName: "asc" }, { memberCode: "asc" }],
   });

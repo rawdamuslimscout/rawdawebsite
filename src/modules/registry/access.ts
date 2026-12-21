@@ -3,13 +3,13 @@ import {
   evaluate,
   loadGrants,
   resolveTarget,
+  type Checkable,
   type Grants,
-  type Permission,
   type Target,
 } from "@/modules/access";
 import { fail } from "./errors";
 
-export type { Permission, Target } from "@/modules/access";
+export type { Checkable, Permission, Target } from "@/modules/access";
 
 /**
  * Who is acting: the signed-in user's id, built on the server from the
@@ -36,7 +36,7 @@ export async function actorGrants(db: Db, actor: Actor): Promise<Grants> {
  * unit…). Grants and the member's placement are read inside the caller's
  * transaction, so a revoked role or a transfer takes effect at once.
  */
-export async function authorize(db: Db, actor: Actor, permission: Permission, target: Target): Promise<Grants> {
+export async function authorize(db: Db, actor: Actor, permission: Checkable, target: Target): Promise<Grants> {
   const grants = await actorGrants(db, actor);
   const resolved = await resolveTarget(db, target);
   if (!resolved || !evaluate(grants, permission, resolved)) fail("FORBIDDEN");
@@ -44,7 +44,7 @@ export async function authorize(db: Db, actor: Actor, permission: Permission, ta
 }
 
 /** The same decision without throwing (e.g. whether to include a column group). */
-export async function allowed(db: Db, grants: Grants, permission: Permission, target: Target): Promise<boolean> {
+export async function allowed(db: Db, grants: Grants, permission: Checkable, target: Target): Promise<boolean> {
   const resolved = await resolveTarget(db, target);
   return resolved !== null && evaluate(grants, permission, resolved);
 }

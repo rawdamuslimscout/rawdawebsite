@@ -1,8 +1,7 @@
-import { holdsAt, ORGANIZATION, type Permission } from "@/modules/access";
+import { holdsAt, ORGANIZATION, type Checkable } from "@/modules/access";
 import { allowed, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read, type Tx } from "./common";
 import { fail } from "./errors";
-import { loadHealthProposals } from "./health-edits";
 import { memberTarget } from "./placement";
 import { healthSeen } from "./profile";
 import { siblingsBlock } from "./siblings";
@@ -177,7 +176,7 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string, wan
     if (!head) fail("MEMBER_NOT_FOUND");
     const target = memberTarget(id);
     const grants = await authorize(db, actor, "members.read", target);
-    const may = (p: Permission) => allowed(db, grants, p, target);
+    const may = (p: Checkable) => allowed(db, grants, p, target);
     const [readP, writeP, readR, writeR, readH] = await Promise.all([
       may("members.personal.read"),
       may("members.personal.write"),
@@ -234,11 +233,11 @@ export async function getMemberProfileScreen(actor: Actor, memberId: string, wan
 }
 
 /**
- * The health page of a member (class H, protected). Needs members.health.read
- * on the member; the reading itself is written to the audit log, in the same
+ * The health page of a member (class H). Needs members.health.read on the
+ * member (since 14b, whoever may open the file, not a unit or group they
+ * left, D132); the reading itself is written to the audit log, in the same
  * transaction, before anything is returned. A reader without the permission
- * gets FORBIDDEN and nothing is logged as read. A waiting change proposed by
- * the unit's secretary (increment 12a2) comes with it, to every such reader.
+ * gets FORBIDDEN and nothing is logged as read.
  */
 export async function getMemberHealthScreen(actor: Actor, memberId: string) {
   const id = parseInput(idSchema, memberId);
@@ -275,7 +274,6 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
         updatedAt: true,
       },
     });
-    const proposals = await loadHealthProposals(tx, actor, grants, id);
     return {
       member: head,
       form: formView(config),
@@ -283,9 +281,7 @@ export async function getMemberHealthScreen(actor: Actor, memberId: string) {
       /** Sent back with every change: refused when the answers are no longer the ones shown. */
       seen: healthSeen(health),
       custom: custom.health,
-      waiting: proposals.waiting,
-      past: proposals.past,
-      can: { edit, ...proposals.can, viewProfile: readP || readR },
+      can: { edit, viewProfile: readP || readR },
     };
   });
 }

@@ -1,5 +1,4 @@
 import { requireActor } from "@/lib/session";
-import { PROTECTED_PERMISSIONS } from "@/modules/access/permissions";
 import { getRolesScreen } from "@/modules/registry";
 import { PERMISSION_GROUPS, SCOPE_TYPE_LABELS } from "@/modules/registry/labels";
 import { load } from "../_registry/load";
@@ -8,8 +7,6 @@ import { Badge, Field, FieldGrid, PageHeader, Section, inputClass } from "../_re
 import { createRoleAction, setRolePermissionsAction } from "../users/actions";
 
 export const dynamic = "force-dynamic";
-
-const PROTECTED = new Set<string>(PROTECTED_PERMISSIONS);
 
 /**
  * The permission checkboxes. A permission the reader may not add or remove
@@ -39,7 +36,6 @@ function PermissionChecks({ selected, confer }: { selected: Set<string>; confer:
                   {!mayChange && checked && <input type="hidden" name="permissions" value={p.key} />}
                   <span>
                     {p.label}
-                    {PROTECTED.has(p.key) && <span className="mr-1 text-xs text-amber-700">(محميّة)</span>}
                   </span>
                 </label>
               );
@@ -62,7 +58,7 @@ export default async function RolesPage() {
     <div>
       <PageHeader
         title="الأدوار"
-        subtitle="كلّ دور مجموعة صلاحيات في الفوج أو في وحدة أو مجموعة صغيرة. أدوار المهامّ تأتي مع التكليف بها وتنتهي معه، ويضبط كلّ قائد تفاصيلها لمستواه في «صلاحيات المهامّ»؛ وما سواها يُمنح يدويًّا من صفحة الحساب. الصلاحيات الصحية محميّة: لا يمنحها إلّا من يملك صلاحية منح الأدوار الصحية."
+        subtitle="كلّ دور مجموعة صلاحيات في الفوج أو في وحدة أو مجموعة صغيرة. أدوار المهامّ تأتي مع التكليف بها وتنتهي معه، ويضبط كلّ قائد تفاصيلها لمستواه في «صلاحيات المهامّ»؛ وما سواها يُمنح يدويًّا من صفحة الحساب. ليس للبيانات الصحية صلاحية خاصة: يقرؤها من يفتح ملف العضو، ويعدّلها من يعدّل بياناته الشخصية."
       >
         {can.manageRoles && (
           <Disclosure label="دور جديد" variant="primary">
@@ -114,7 +110,7 @@ export default async function RolesPage() {
             <ul className="flex flex-wrap gap-1.5">
               {role.permissions.map((p) => (
                 <li key={p}>
-                  <Badge tone={PROTECTED.has(p) ? "amber" : "gray"}>{labelOf.get(p) ?? p}</Badge>
+                  <Badge tone="gray">{labelOf.get(p) ?? p}</Badge>
                 </li>
               ))}
             </ul>

@@ -5,7 +5,9 @@ import {
   addEducation,
   addEmergencyContact,
   addEmployment,
+  clearFieldResponse,
   linkSiblings,
+  setFieldResponse,
   removeProfileEntry,
   unlinkSiblings,
   updateAddress,
@@ -28,6 +30,21 @@ import type { ActionResult } from "../../../_registry/types";
 
 const paths = (memberId: string) => [`/admin/members/${memberId}`, `/admin/members/${memberId}/profile`];
 const checked = (form: FormData, name: string) => form.get(name) === "on";
+
+/** «غير معروف / لا ينطبق» for a required field with no value (D56; on this page since 14b, D134). The service checks the field and the reader. */
+export async function setResponseAction(memberId: string, fieldKey: string, form: FormData): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await setFieldResponse(actor, { memberId, fieldKey, state: text(form, "state") as "UNKNOWN", originalValue: text(form, "originalValue") });
+    return undefined;
+  }, { revalidate: paths(memberId) });
+}
+
+export async function clearResponseAction(memberId: string, fieldKey: string): Promise<ActionResult> {
+  return registryAction(async (actor) => {
+    await clearFieldResponse(actor, { memberId, fieldKey });
+    return undefined;
+  }, { revalidate: paths(memberId) });
+}
 /** An input the form may leave out (an official field no longer asked, 13a): absent, the stored value is kept. */
 const sent = <T>(form: FormData, name: string, value: (v: string) => T): T | undefined => (form.has(name) ? value(text(form, name)) : undefined);
 const strings = (form: FormData, name: string) => form.getAll(name).filter((v): v is string => typeof v === "string");

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Sensitivity } from "@prisma/client";
 import { z } from "zod";
-import { evaluate, resolveTarget, roleGrants, type Grants, type Permission } from "@/modules/access";
+import { resolveTarget, type Checkable, type Grants } from "@/modules/access";
 import { actorGrants, allowed, authorize, type Actor } from "./access";
 import { auditTx, dateSchema, idSchema, inTransaction, isoDay, parseInput, read, textSchema, type Tx } from "./common";
 import { liveFields, type ProfileConfig } from "./config";
@@ -13,7 +13,6 @@ import {
   DOCUMENT_CATEGORIES,
   DOCUMENT_CLASSES,
   DOCUMENT_TYPES,
-  HEALTH_RETENTION_YEARS,
   IDENTITY_FIELD_KEY,
   MAX_DOCUMENT_BYTES,
   RECORD_DEFAULT_CATEGORY,
@@ -40,12 +39,12 @@ import { takeUploadedFile } from "./upload-intake";
  * Who may do what (04 §2): uploading needs `documents.upload` and the write
  * permission of the document's class; seeing, downloading or opening needs
  * the read permission of its class (identity documents R, medical H; every
- * access is audited); reviewing needs `documents.verify` and the read
- * permission, and is never done by the uploader; withdrawing a document
- * uploaded by mistake needs what uploading needs, and only before it is
- * verified; purging needs `documents.purge` and the read permission, and only
- * for medical documents 2 years after the membership ended. The database
- * enforces the same rules again (migration 20261209180000).
+ * access is audited); withdrawing a document uploaded by mistake needs what
+ * uploading needs. The database enforces the same rules again (migration
+ * 20261209180000). Since 14b nobody reviews or purges documents (06 D134): a
+ * new one stays PENDING in the database, which the screens no longer show;
+ * one verified before stays kept (never withdrawn, only replaced), and one
+ * rejected before stays out of the file's completion.
  *
  * Increment 5b: a document may be uploaded for a file field of the
  * configuration in force (every identity bundle belongs to the identity
@@ -107,12 +106,12 @@ async function memberHead(db: Tx, memberId: string) {
   return head;
 }
 
-async function permits(db: Tx, grants: Grants, memberId: string, ...permissions: Permission[]) {
+async function permits(db: Tx, grants: Grants, memberId: string, ...permissions: Checkable[]) {
   for (const p of permissions) if (!(await allowed(db, grants, p, memberTarget(memberId)))) return false;
   return true;
 }
 
-async function requireAll(db: Tx, actor: Actor, memberId: string, ...permissions: Permission[]) {
+async function requireAll(db: Tx, actor: Actor, memberId: string, ...permissions: Checkable[]) {
   const grants = await actorGrants(db, actor);
   if (!(await permits(db, grants, memberId, ...permissions))) fail("FORBIDDEN");
   return grants;
@@ -179,24 +178,6 @@ async function recordForChange(db: Tx, grants: Grants, memberId: string, kind: s
   if (!record) fail("DOCUMENT_RECORD_NOT_FOUND");
   if (!(await mayChangeRecord(db, grants, record))) fail("FORBIDDEN");
   return record;
-}
-
-/** The latest end of the membership, when the member's membership is ENDED. */
-async function membershipEndedOn(db: Tx, memberId: string, status: string): Promise<Date | null> {
-  if (status !== "ENDED") return null;
-  const last = await db.membershipStatusChange.findFirst({
-    where: { memberId, toStatus: "ENDED" },
-    orderBy: [{ effectiveOn: "desc" }],
-    select: { effectiveOn: true },
-  });
-  return last?.effectiveOn ?? null;
-}
-
-/** Whether the retention period of medical documents is over (the database checks it again on the UTC date). */
-export function retentionOver(endedOn: Date | null, today: Date = new Date()): boolean {
-  if (!endedOn) return false;
-  const limit = new Date(Date.UTC(today.getUTCFullYear() - HEALTH_RETENTION_YEARS, today.getUTCMonth(), today.getUTCDate()));
-  return endedOn.getTime() <= limit.getTime();
 }
 
 // ------------------------------------------------------------------ upload
@@ -414,8 +395,8 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
   return inTransaction(async (tx) => {
     const head = await memberHead(tx, id);
     const grants = await authorize(tx, actor, "members.read", memberTarget(id));
-    const may = async (p: Permission) => allowed(tx, grants, p, memberTarget(id));
-    const [readP, readR, readH, writeP, writeR, writeH, upload, verify] = await Promise.all([
+    const may = async (p: Checkable) => allowed(tx, grants, p, memberTarget(id));
+    const [readP, readR, readH, writeP, writeR, writeH, upload] = await Promise.all([
       may("members.personal.read"),
       may("members.restricted.read"),
       may("members.health.read"),
@@ -423,7 +404,6 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
       may("members.restricted.write"),
       may("members.health.write"),
       may("documents.upload"),
-      may("documents.verify"),
     ]);
     const reads: Record<DocumentClass, boolean> = { PERSONAL: readP, RESTRICTED: readR, HEALTH: readH };
     const writes: Record<DocumentClass, boolean> = { PERSONAL: writeP, RESTRICTED: writeR, HEALTH: writeH };
@@ -490,8 +470,6 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
         purgedAt: r.withdrawnAt ? null : r.purgedAt,
         can: {
           open: !r.purgedAt,
-          review: verify && !r.purgedAt && r.reviewStatus === "PENDING" && r.uploadedById !== actor.userId,
-          reviewBlocked: verify && !r.purgedAt && r.reviewStatus === "PENDING" && r.uploadedById === actor.userId ? ("FOUR_EYES" as const) : null,
           replace: canWrite && state === "current" && !record?.removed,
           withdraw: canWrite && !r.purgedAt && r.reviewStatus !== "VERIFIED",
         },
@@ -540,39 +518,7 @@ export async function getMemberDocumentsScreen(actor: Actor, memberId: string) {
   });
 }
 
-// ------------------------------------------------------------------ review, withdrawal, purge
-
-const reviewSchema = refSchema.extend({
-  decision: z.enum(["VERIFIED", "REJECTED"]),
-  note: z.string().trim().max(1000).default(""),
-});
-
-/** Verifies a document, or rejects it with a reason. Once, by someone other than its uploader. */
-export async function reviewDocument(actor: Actor, input: unknown) {
-  const data = parseInput(reviewSchema, input);
-  if (data.decision === "REJECTED" && !data.note) fail("REJECTION_REASON_REQUIRED");
-  return inTransaction(async (tx) => {
-    await memberHead(tx, data.memberId);
-    const grants = await authorize(tx, actor, "documents.verify", memberTarget(data.memberId));
-    const doc = await loadDocument(tx, data.memberId, data.documentId);
-    if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
-    if (doc.fieldId && !(await documentFieldGate(tx, grants, data.memberId)).view(doc.fieldId)) fail("DOCUMENT_NOT_FOUND");
-    if (doc.purgedAt) fail("DOCUMENT_PURGED");
-    if (doc.reviewStatus !== "PENDING") fail("DOCUMENT_REVIEWED");
-    if (doc.uploadedById === actor.userId) fail("DOCUMENT_FOUR_EYES");
-    const updated = await tx.memberDocument.updateMany({
-      where: { id: doc.id, reviewStatus: "PENDING", purgedAt: null },
-      data: { reviewStatus: data.decision, reviewedById: actor.userId, reviewedAt: new Date(), reviewNote: data.note },
-    });
-    if (updated.count !== 1) fail("DOCUMENT_REVIEWED");
-    // The note may describe the document's content (a medical one): the audit keeps the decision only.
-    await auditTx(tx, actor, "member.document.review", { resource: "member", id: data.memberId }, {
-      document: doc.id,
-      decision: data.decision,
-      sensitivity: doc.sensitivity,
-    });
-  });
-}
+// ------------------------------------------------------------------ withdrawal
 
 /**
  * Withdraws a document uploaded by mistake (wrong member, wrong file), before
@@ -613,79 +559,6 @@ export async function withdrawDocument(actor: Actor, input: unknown) {
       ...recordMeta(doc.recordKind, doc.recordId),
     });
     await documentStore().remove(doc.storageKey);
-  });
-}
-
-/**
- * Purges a medical document whose retention period is over (question 10):
- * the file is deleted, the row stays marked purged, the audit entry names no
- * content.
- */
-export async function purgeDocument(actor: Actor, input: unknown) {
-  const data = parseInput(refSchema.extend({ reason: reasonSchema }), input);
-  return inTransaction(async (tx) => {
-    const head = await memberHead(tx, data.memberId);
-    const grants = await authorize(tx, actor, "documents.purge", memberTarget(data.memberId));
-    const doc = await loadDocument(tx, data.memberId, data.documentId);
-    if (!(await permits(tx, grants, data.memberId, CLASS_READ[doc.sensitivity]))) fail("DOCUMENT_NOT_FOUND");
-    if (doc.fieldId && !(await documentFieldGate(tx, grants, data.memberId)).view(doc.fieldId)) fail("DOCUMENT_NOT_FOUND");
-    if (doc.purgedAt) fail("DOCUMENT_PURGED");
-    const endedOn = await membershipEndedOn(tx, head.id, head.membershipStatus);
-    if (doc.sensitivity !== "HEALTH" || !retentionOver(endedOn)) fail("DOCUMENT_RETAINED");
-    await tx.memberDocument.update({
-      where: { id: doc.id },
-      data: { purgedAt: new Date(), purgedById: actor.userId, purgeReason: data.reason },
-    });
-    await auditTx(tx, actor, "member.document.purge", { resource: "member", id: data.memberId }, {
-      document: doc.id,
-      category: doc.category,
-      sensitivity: doc.sensitivity,
-    });
-    await documentStore().remove(doc.storageKey);
-  });
-}
-
-/**
- * Medical documents whose retention period is over, among the members the
- * reader may purge and read health data of. Shows no title or file name;
- * listing them is still recorded as a health read when there are any.
- */
-export async function getDocumentRetentionScreen(actor: Actor) {
-  return inTransaction(async (tx) => {
-    const grants = await actorGrants(tx, actor);
-    // Anyone holding the purge permission somewhere opens the page; each row is checked on its member.
-    if (!grants.grants.some((g) => roleGrants(g, "documents.purge"))) fail("FORBIDDEN");
-    const candidates = await tx.memberDocument.findMany({
-      where: { sensitivity: "HEALTH", purgedAt: null, member: { membershipStatus: "ENDED" } },
-      select: {
-        id: true,
-        category: true,
-        uploadedAt: true,
-        member: { select: { id: true, fullName: true, memberCode: true, membershipStatus: true } },
-      },
-      orderBy: [{ uploadedAt: "asc" }],
-      take: 500,
-    });
-    const rows = [];
-    for (const c of candidates) {
-      const target = await resolveTarget(tx, memberTarget(c.member.id));
-      if (!target || !evaluate(grants, "documents.purge", target) || !evaluate(grants, "members.health.read", target)) continue;
-      const endedOn = await membershipEndedOn(tx, c.member.id, c.member.membershipStatus);
-      if (!retentionOver(endedOn)) continue;
-      rows.push({
-        documentId: c.id,
-        category: c.category,
-        uploadedAt: c.uploadedAt,
-        member: { id: c.member.id, fullName: c.member.fullName, memberCode: c.member.memberCode },
-        endedOn: endedOn ? isoDay(endedOn) : null,
-      });
-    }
-    if (rows.length) await auditTx(tx, actor, "documents.retention.read", { resource: "documents", id: "retention" }, { count: rows.length });
-    return {
-      rows,
-      retentionYears: HEALTH_RETENTION_YEARS,
-      canReadHealth: grants.grants.some((g) => roleGrants(g, "members.health.read")),
-    };
   });
 }
 

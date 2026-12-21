@@ -15,7 +15,7 @@ import { ActionForm, Disclosure } from "../../../_registry/forms";
 import { buttonClass } from "../../../_registry/buttons";
 import { Badge, Empty, Field, MemberTabs, PageHeader, Section, inputClass } from "../../../_registry/ui";
 import { DocumentUploadForm } from "../../../_registry/document-upload";
-import { finishUploadAction, rejectDocumentAction, startUploadAction, verifyDocumentAction, withdrawDocumentAction } from "./actions";
+import { finishUploadAction, startUploadAction, withdrawDocumentAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +86,7 @@ export default async function MemberDocumentsPage({
       {can.upload && (
         <Section
           title="رفع وثيقة"
-          description="يُرسل الملف مباشرة إلى التخزين الخاصّ للفوج (لا رابط عامًّا له)، ثم يُتحقّق من نوعه وحجمه. تبقى الوثيقة «بانتظار التحقّق» حتى يراجعها شخص آخر غير من رفعها."
+          description="يُرسل الملف مباشرة إلى التخزين الخاصّ للفوج (لا رابط عامًّا له)، ثم يُتحقّق من نوعه وحجمه."
         >
           <Disclosure
             label="رفع وثيقة جديدة"
@@ -171,7 +171,8 @@ function DocumentCard({
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge tone={CLASS_TONE[d.sensitivity]}>{SENSITIVITY_LABELS[d.sensitivity]}</Badge>
-          {d.state === "current" || d.state === "replaced" ? (
+          {/* Documents are no longer reviewed (14b): only those reviewed before say so. */}
+          {(d.state === "current" || d.state === "replaced") && d.reviewStatus !== "PENDING" ? (
             <Badge tone={STATUS_TONE[d.reviewStatus]}>{DOCUMENT_STATUS_LABELS[d.reviewStatus]}</Badge>
           ) : null}
           {d.state !== "current" && <Badge tone="gray">{DOCUMENT_STATE_LABELS[d.state]}</Badge>}
@@ -233,25 +234,6 @@ function DocumentCard({
             </a>
           </>
         )}
-        {d.can.review && (
-          <>
-            <ActionForm
-              action={verifyDocumentAction.bind(null, memberId, d.id)}
-              submitLabel="توثيق الوثيقة"
-              success="وُثّقت الوثيقة."
-              confirm="هل فتحت الوثيقة وتأكّدت من أنها صحيحة وتخصّ هذا العضو؟"
-              className="contents"
-            />
-            <Disclosure label="رفض الوثيقة" variant="danger">
-              <ActionForm action={rejectDocumentAction.bind(null, memberId, d.id)} submitLabel="رفض" variant="danger" success="رُفضت الوثيقة.">
-                <Field label="سبب الرفض">
-                  <textarea name="note" required maxLength={1000} rows={2} className={inputClass} />
-                </Field>
-              </ActionForm>
-            </Disclosure>
-          </>
-        )}
-        {d.can.reviewBlocked === "FOUR_EYES" && <p className="text-sm text-gray-500">رفعتَ هذه الوثيقة: يتحقّق منها شخص آخر.</p>}
         {d.can.replace && (
           <Disclosure label="استبدال بنسخة أحدث">
             <DocumentUploadForm

@@ -24,6 +24,23 @@ export const END_REASON_LABELS = {
   OTHER: "سبب آخر",
 } as const;
 
+/**
+ * Why a member left a unit or a group, in words (14b, D133), from the stored
+ * reason (placement.ts, members.ts): a transfer, the end of the membership,
+ * the text given, or nothing given.
+ */
+export function departureReasonLabel(reason: string | null, level: "unit" | "group"): string {
+  const r = (reason ?? "").trim();
+  if (r === "transfer" || r.startsWith("transfer:")) {
+    const why = r.slice("transfer".length).replace(/^:\s*/, "");
+    return why ? `نقل إلى وحدة أخرى: ${why}` : "نقل إلى وحدة أخرى";
+  }
+  const ended = /^membership-ended: (\w+)$/.exec(r);
+  if (ended) return `انتهاء العضوية (${END_REASON_LABELS[ended[1] as keyof typeof END_REASON_LABELS] ?? END_REASON_LABELS.OTHER})`;
+  if (r) return r;
+  return level === "unit" ? "ترك الوحدة" : "ترك المجموعة";
+}
+
 export const POSITION_LEVEL_LABELS = { GROUP: "المجموعة", UNIT: "الوحدة", TROOP: "الفوج" } as const;
 
 /** Activities and attendance (increment 7a, D99, D101). */
@@ -186,12 +203,13 @@ export const DOCUMENT_CLASS_LABELS = {
   HEALTH: "صحية: أصحاب الصلاحيات الصحية فقط",
 } as const;
 
-export const DOCUMENT_STATUS_LABELS = { PENDING: "بانتظار التحقّق", VERIFIED: "موثّقة", REJECTED: "مرفوضة" } as const;
+/** PENDING: since 14b every new document stays so (nobody reviews them); only those reviewed before show VERIFIED or REJECTED. */
+export const DOCUMENT_STATUS_LABELS = { PENDING: "مرفوعة", VERIFIED: "موثّقة", REJECTED: "مرفوضة" } as const;
 
 /** A file field's state, from its current documents (increment 5b). */
 export const FILE_FIELD_STATE_LABELS = {
   none: "لا وثيقة",
-  pending: "بانتظار التحقّق",
+  pending: "مرفوعة", // since 14b nobody reviews documents: an uploaded one stays "pending"
   verified: "موثّقة",
   rejected: "مرفوضة: تُرفع نسخة أخرى",
 } as const;
@@ -274,9 +292,6 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
       { key: "members.personal.write", label: "تعديل البيانات الشخصية" },
       { key: "members.restricted.read", label: "عرض البيانات المقيّدة" },
       { key: "members.restricted.write", label: "تعديل البيانات المقيّدة" },
-      { key: "members.health.read", label: "عرض البيانات الصحية (محميّة)" },
-      { key: "members.health.write", label: "تعديل البيانات الصحية (محميّة)" },
-      { key: "members.health.propose", label: "اقتراح تعديل البيانات الصحية، بموافقة أمين سرّ الفوج (محميّة)" },
     ],
   },
   {
@@ -285,10 +300,8 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
       { key: "members.create", label: "تسجيل أعضاء جدد" },
       { key: "members.status", label: "تغيير حالة العضوية والنشاط" },
       { key: "members.archive", label: "أرشفة الأعضاء" },
-      { key: "members.verify", label: "توثيق البيانات" },
       { key: "members.export", label: "تصدير بيانات الأعضاء" },
-      { key: "members.export.health", label: "تصدير البيانات الصحية (محميّة)" },
-      { key: "members.former.read", label: "عرض الأعضاء السابقين" },
+      { key: "members.former.read", label: "عرض الأعضاء السابقين (في الفوج: من انتهت عضويتهم؛ في الوحدة أو المجموعة: من تركها)" },
       { key: "members.former.manage", label: "إدارة رؤية الأعضاء السابقين" },
     ],
   },
@@ -308,8 +321,6 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     label: "الوثائق والطلبات",
     permissions: [
       { key: "documents.upload", label: "رفع الوثائق" },
-      { key: "documents.verify", label: "التحقّق من الوثائق" },
-      { key: "documents.purge", label: "إتلاف الوثائق" },
       { key: "applications.read", label: "عرض طلبات الانتساب" },
       { key: "applications.process", label: "معالجة طلبات الانتساب" },
     ],
@@ -364,7 +375,6 @@ export const PERMISSION_GROUPS: { label: string; permissions: { key: string; lab
     permissions: [
       { key: "users.manage", label: "إدارة الحسابات ومنح الأدوار" },
       { key: "roles.manage", label: "إدارة الأدوار وصلاحياتها" },
-      { key: "roles.grant.health", label: "منح الأدوار الصحية (محميّة)" },
       { key: "audit.read", label: "عرض سجلّ العمليات" },
       { key: "site.content", label: "تعديل محتوى الموقع العامّ" },
     ],

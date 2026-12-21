@@ -8,11 +8,11 @@ import { parseMemberCode } from "./member-code";
 import { memberGeneralSelect } from "./views";
 
 const listInput = z.object({
-  /** Members currently in this unit. */
+  /** Members in this unit: now, or (former, all) ever. */
   unitId: idSchema.optional(),
-  /** Members currently in this group. */
+  /** Members in this group: now, or (former, all) ever. */
   groupId: idSchema.optional(),
-  /** current = not ended (default); former = membership ended; all = both. */
+  /** current = the reader's members today (default); former = those seen only because they left (as the members page, D133); all = both. */
   status: z.enum(["current", "former", "all"]).default("current"),
   /** A name fragment, or a member code however it was typed. */
   search: textSchema(100).default(""),
@@ -23,9 +23,10 @@ const listInput = z.object({
 /**
  * The member list. The reader's scope is part of the database query
  * (memberScopeWhere), so rows outside it are never fetched: a unit leader gets
- * their unit, a group leader their groups, the troop everyone, and former
- * members appear only for troop-level readers of former members (or, per
- * departure, for the unit they left when the troop allowed it). Filters only
+ * their unit, a group leader their groups, the troop everyone. Former members:
+ * those whose membership ended for troop-level readers of former members;
+ * those who left the unit or group for its readers of former members (14b,
+ * D133); per departure, the unit they left when the troop allowed it. Filters only
  * narrow that set; a filter on a unit or group outside the scope simply
  * returns nothing. General columns only: personal data is read per member.
  */
@@ -36,11 +37,13 @@ export async function listMembers(actor: Actor, input: z.input<typeof listInput>
     const visible = memberScopeWhere(grants, "members.read");
     if (!visible) fail("FORBIDDEN");
 
+    const mine = memberScopeWhere(grants, "members.read", { current: true }) ?? { id: { in: [] } };
     const filters: Prisma.MemberWhereInput[] = [visible];
-    if (status === "current") filters.push({ membershipStatus: { not: "ENDED" } });
-    if (status === "former") filters.push({ membershipStatus: "ENDED" });
-    if (unitId) filters.push({ unitMemberships: { some: { unitId, endDate: null } } });
-    if (groupId) filters.push({ groupMemberships: { some: { groupId, endDate: null } } });
+    if (status === "current") filters.push(mine);
+    if (status === "former") filters.push({ NOT: mine });
+    const now = status === "current" ? { endDate: null } : {};
+    if (unitId) filters.push({ unitMemberships: { some: { unitId, ...now } } });
+    if (groupId) filters.push({ groupMemberships: { some: { groupId, ...now } } });
     if (search) {
       const code = parseMemberCode(search);
       filters.push(code ? { memberCode: code } : { fullName: { contains: search, mode: "insensitive" } });

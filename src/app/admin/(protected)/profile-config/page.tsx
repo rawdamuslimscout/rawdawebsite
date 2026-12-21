@@ -443,7 +443,7 @@ function FieldForm({ field: f, canSensitive, hideable }: { field: ConfigField; c
       {!core && f.dataType !== "FILE" && <DefaultInput field={f} />}
       {f.dataType === "FILE" && (
         <p className="text-xs leading-5 text-brand-ink/60">
-          حقل ملف: يكتمل بوثيقة حالية غير مرفوضة، ولا يُتحقّق من قسمه قبل توثيقها. لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم
+          حقل ملف: يكتمل بوثيقة حالية (لم تُرفض قبل أن يتوقّف التحقّق من الوثائق). لا يقبل «غير معروف» أو «لا ينطبق»: اجعله اختياريًا أو بشرط إن لم
           يكن مطلوبًا من الجميع.
         </p>
       )}

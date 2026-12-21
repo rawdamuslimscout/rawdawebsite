@@ -13,7 +13,7 @@ import type { ActionResult } from "../../../_registry/types";
  */
 
 const paths = (memberId: string) =>
-  ["", "/profile", "/scouting", "/health", "/extra", "/verification"].map((p) => `/admin/members/${memberId}${p}`);
+  ["", "/profile", "/scouting", "/health", "/extra"].map((p) => `/admin/members/${memberId}${p}`);
 
 export async function setCustomValuesAction(memberId: string, sectionKey: string, fields: { key: string; multi: boolean }[], form: FormData): Promise<ActionResult> {
   return registryAction(async (actor) => {

@@ -15,17 +15,13 @@ export const PERMISSIONS = [
   "members.personal.write",
   "members.restricted.read",
   "members.restricted.write",
-  "members.health.read",
-  "members.health.write",
-  "members.health.propose", // a unit's secretary: changes that wait for the troop secretary's approval, while their setting allows it (D117)
+  // Health data has no permission of its own since 14b (06 D132): see HEALTH_FOLLOWS below.
   // Member lifecycle
   "members.create",
   "members.status", // suspend, reactivate, end, re-admit; activity status
   "members.archive",
-  "members.verify",
   "members.export",
-  "members.export.health",
-  "members.former.read", // members whose membership ended (question 13)
+  "members.former.read", // members who left: at the troop, those whose membership ended (question 13); at a unit or a group, those who left it (14b, D133)
   "members.former.manage", // per departure: may the unit they left still see them
   // Organization
   "placement.manage",
@@ -37,8 +33,6 @@ export const PERMISSIONS = [
   "offices.manage", // what the offices of one's level may do (D115, question 9)
   // Documents
   "documents.upload",
-  "documents.verify",
-  "documents.purge",
   // Applications (Join page)
   "applications.read",
   "applications.process",
@@ -76,7 +70,6 @@ export const PERMISSIONS = [
   // Administration
   "users.manage",
   "roles.manage",
-  "roles.grant.health",
   "audit.read",
   // Public website content (the existing admin pages)
   "site.content",
@@ -91,24 +84,28 @@ export function isPermission(value: unknown): value is Permission {
 }
 
 /**
- * Protected (🔒, 04 §5): never included by "all permissions", granted only
- * explicitly, and only someone holding roles.grant.health may put them into a
- * role, take them out, or grant or revoke a role that contains them.
+ * Health data goes with the member's file (14b, 06 D132): whoever may open the
+ * file reads it, whoever writes the personal data writes it. These two are
+ * checked in code but never granted: a role holds the permission they follow.
+ * They are not FORMER_UNIT_READABLE, so a unit or a group a member left never
+ * sees their health.
  */
-export const PROTECTED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
-  "members.health.read",
-  "members.health.write",
-  "members.health.propose",
-  "members.export.health",
-  "roles.grant.health",
-]);
+export const HEALTH_FOLLOWS = {
+  "members.health.read": "members.read",
+  "members.health.write": "members.personal.write",
+} as const satisfies Record<string, Permission>;
 
-export const isProtected = (permission: string) => PROTECTED_PERMISSIONS.has(permission as Permission);
+/** What the code may check: a permission of the catalog, or one that follows another. */
+export type Checkable = Permission | keyof typeof HEALTH_FOLLOWS;
+
+export function isCheckable(value: unknown): value is Checkable {
+  return isPermission(value) || (typeof value === "string" && Object.hasOwn(HEALTH_FOLLOWS, value));
+}
 
 /**
- * What a unit may still do with a member who left it, when the troop allowed
- * it for that departure (UnitMembership.formerUnitMayView): see them, at the
- * levels it saw them before (general and personal data). Never health, never
- * changes.
+ * What a unit or a group may still do with a member who left it: see them, at
+ * the levels it saw them before (general and personal data). Never health,
+ * never changes. A unit whose departure the troop opened (formerUnitMayView),
+ * or a level holding members.former.read for it (its leader, 14b, D133).
  */
-export const FORMER_UNIT_READABLE: ReadonlySet<Permission> = new Set<Permission>(["members.read", "members.personal.read"]);
+export const FORMER_UNIT_READABLE: ReadonlySet<Checkable> = new Set<Checkable>(["members.read", "members.personal.read"]);

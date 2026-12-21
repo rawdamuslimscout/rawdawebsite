@@ -16,7 +16,7 @@ import { Badge, Facts, Field, FieldGrid, inputClass } from "./ui";
  * lead to the documents page, where they are uploaded and reviewed.
  */
 
-const FILE_TONE = { none: "gray", pending: "amber", verified: "green", rejected: "red" } as const;
+const FILE_TONE = { none: "gray", pending: "green", verified: "green", rejected: "red" } as const;
 
 /** A file field: its state, the date of its latest document, and the way to its documents. */
 function fileValue(field: CustomFieldView, memberId?: string): React.ReactNode {

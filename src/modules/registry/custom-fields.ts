@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DocumentStatus, Prisma, Sensitivity } from "@prisma/client";
-import { evaluate, resolveTarget, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
+import { evaluate, resolveTarget, type Checkable, type Grants, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, authorize, type Actor } from "./access";
 import { auditTx, idSchema, inTransaction, parseInput, read as readScreen, type Tx } from "./common";
 import { askedFields, CORE_CONDITION_SOURCES, liveFields, type ConfigField, type ProfileConfig } from "./config";
@@ -15,8 +15,8 @@ import { loadMember, memberTarget } from "./placement";
 /**
  * Custom fields (increment 4d): the troop's own fields, stored in
  * CustomFieldValue. Reading a field needs its sensitivity's read permission,
- * changing it the write permission (health: the protected health
- * permissions); a field with access rules is further limited to those roles,
+ * changing it the write permission (health: those of the member's file, as
+ * HEALTH_FOLLOWS says, 14b); a field with access rules is further limited to those roles,
  * whose grant must itself cover the member (rules only narrow, 03 §7). A
  * field is shown only while its conditions hold; the server evaluates them
  * again and ignores values sent for hidden fields. A file field (increment
@@ -26,13 +26,13 @@ import { loadMember, memberTarget } from "./placement";
  * explicit answer with its default, stored only when the form is saved.
  */
 
-export const CLASS_READ: Record<Sensitivity, Permission> = {
+export const CLASS_READ: Record<Sensitivity, Checkable> = {
   GENERAL: "members.read",
   PERSONAL: "members.personal.read",
   RESTRICTED: "members.restricted.read",
   HEALTH: "members.health.read",
 };
-export const CLASS_WRITE: Record<Sensitivity, Permission> = {
+export const CLASS_WRITE: Record<Sensitivity, Checkable> = {
   GENERAL: "members.write",
   PERSONAL: "members.personal.write",
   RESTRICTED: "members.restricted.write",
@@ -41,7 +41,7 @@ export const CLASS_WRITE: Record<Sensitivity, Permission> = {
 
 /** Whether the reader may view / edit this field of this member. */
 export function fieldAccess(grants: Grants, target: ResolvedTarget, field: Pick<ConfigField, "sensitivity" | "accessRules">, access: "VIEW" | "EDIT"): boolean {
-  const through = (permission: Permission, kind: "VIEW" | "EDIT") => {
+  const through = (permission: Checkable, kind: "VIEW" | "EDIT") => {
     const roles = field.accessRules.filter((r) => r.access === kind).map((r) => r.roleId);
     const usable = roles.length ? { ...grants, grants: grants.grants.filter((g) => roles.includes(g.roleId)) } : grants;
     return evaluate(usable, permission, target);
@@ -380,7 +380,7 @@ export async function getMemberExtraScreen(actor: Actor, memberId: string) {
     const keys = config.sections.filter((s) => s.key !== "health").map((s) => s.key);
     const blocks = await loadCustomBlocks(db, grants, id, keys, { withDisabled: true, config });
     const target = await resolveTarget(db, memberTarget(id));
-    const may = (p: Permission) => !!target && evaluate(grants, p, target);
+    const may = (p: Checkable) => !!target && evaluate(grants, p, target);
     return {
       member: head,
       sections: sections

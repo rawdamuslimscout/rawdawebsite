@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma, ScoutingActivityLevel } from "@prisma/client";
 import { beirutToday } from "@/lib/beirut-day";
-import { evaluate, holdsAt, ORGANIZATION, roleGrants, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
+import { evaluate, holdsAt, MEMBER_TARGET_SELECT, memberTargetOf, ORGANIZATION, roleGrants, type Grants, type Permission, type ResolvedTarget } from "@/modules/access";
 import { actorGrants, type Actor } from "./access";
 import { auditTx, changedFields, dateSchema, idSchema, inTransaction, isoDay, parseInput, requiredTextSchema, textSchema, type Tx } from "./common";
 import { cleanListName } from "./course-lists";
@@ -70,7 +70,7 @@ export function mayReadRow(grants: Grants, member: ResolvedTarget, at: At): bool
 export const mayReadNote = (grants: Grants, member: ResolvedTarget, at: At) =>
   mayRecordRow(grants, member, at) || evaluate(grants, "members.personal.read", member);
 
-/** Members resolved as authorization targets (current placement, departures the troop opened), with what a sheet shows. */
+/** Members resolved as authorization targets (as resolveTarget: placements and groups, ended ones too), with what a sheet shows. */
 export async function resolvedMembers(db: Tx, ids: readonly string[]) {
   const rows = await db.member.findMany({
     where: { id: { in: [...new Set(ids)] } },
@@ -78,10 +78,8 @@ export async function resolvedMembers(db: Tx, ids: readonly string[]) {
       id: true,
       fullName: true,
       memberCode: true,
-      membershipStatus: true,
       activityStatus: true,
-      unitMemberships: { where: { OR: [{ endDate: null }, { formerUnitMayView: true }] }, select: { unitId: true, endDate: true } },
-      groupMemberships: { where: { endDate: null }, select: { groupId: true } },
+      ...MEMBER_TARGET_SELECT,
     },
   });
   return new Map(
@@ -93,13 +91,7 @@ export async function resolvedMembers(db: Tx, ids: readonly string[]) {
         memberCode: m.memberCode,
         membershipStatus: m.membershipStatus,
         activityStatus: m.activityStatus,
-        target: {
-          kind: "member",
-          ended: m.membershipStatus === "ENDED",
-          unitId: m.unitMemberships.find((um) => um.endDate === null)?.unitId ?? null,
-          groupIds: m.groupMemberships.map((g) => g.groupId),
-          formerUnitIds: m.unitMemberships.filter((um) => um.endDate !== null).map((um) => um.unitId),
-        } as ResolvedTarget,
+        target: memberTargetOf(m),
       },
     ]),
   );

@@ -539,9 +539,9 @@ test("the scouting page: general data for every reader of the member; forms by p
     editShared: false,
     addListNames: false,
     viewProfile: false,
-    viewHealth: false,
-    // Documents of records (5c): personal data, not for a reader of general data.
-    viewDocuments: false,
+    // Health data goes with the file since 14b (D132), and its documents with it.
+    viewHealth: true,
+    viewDocuments: true,
     uploadRecordDocuments: false,
   });
   assert.deepEqual(forGroupLeader.documents, {});

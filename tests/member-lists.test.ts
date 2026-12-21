@@ -123,7 +123,7 @@ test("the chooser: the list's own columns, then each enabled section's fields th
   assert.deepEqual(
     generalOnly.map((g) => [g.key, g.columns.map((c) => c.key)]),
     [
-      ["list", ["list.unit", "list.stage", "list.groups", "list.positions", "list.membershipStatus", "list.activityStatus", "list.registryStatus", "list.joinedOn", "list.age"]],
+      ["list", ["list.unit", "list.stage", "list.groups", "list.positions", "list.membershipStatus", "list.activityStatus", "list.joinedOn", "list.age"]],
       ["personal", ["member.gender"]],
       ["scouting", ["scouting.ranks"]],
       ["general", ["custom.shirt"]],
@@ -182,9 +182,9 @@ test("the list's filters: columns from the boxes or the address, checked", () =>
   assert.deepEqual(parseReportFilters({ c: ["member.gender", "list.unit", "member.gender"] }), { cols: "member.gender,list.unit" });
   assert.deepEqual(parseReportFilters({ cols: "list.unit,custom.shirt_size" }), { cols: "list.unit,custom.shirt_size" });
   assert.deepEqual(parseReportFilters({ c: "list.age" }), { cols: "list.age" });
+  // An old address's verification filter (gone in 14b, D134) is dropped, not refused.
   assert.deepEqual(parseReportFilters({ status: "former", verification: "VERIFIED", q: "  أحمد ", group: "g1" }), {
     status: "former",
-    verification: "VERIFIED",
     q: "أحمد",
     group: "g1",
   });
@@ -197,6 +197,5 @@ test("the list's filters: columns from the boxes or the address, checked", () =>
   refused({ c: ["list.unit", 7] }, ["cols"]);
   refused({ cols: Array.from({ length: 61 }, (_, i) => `custom.f${i}`).join(",") }, ["cols"]);
   refused({ status: "everyone" }, ["status"]);
-  refused({ verification: "ARCHIVED" }, ["verification"]);
   refused({ q: "x".repeat(101) }, ["q"]);
 });

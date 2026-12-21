@@ -18,7 +18,6 @@ import {
   parseRecordRef,
   recordRef,
 } from "@/modules/registry/document-rules";
-import { retentionOver } from "@/modules/registry/documents";
 import { recordDocumentStates, sectionRecordPending, type RecordDocument } from "@/modules/registry/record-documents";
 import { sectionsOfChange } from "@/modules/registry/sections";
 import { getObjectBytes, ObjectTooLargeError, presignedGetUrl, presignedPutUrl, resetR2ConfigForTests } from "@/lib/r2";
@@ -84,14 +83,6 @@ test("classes: identity documents at least restricted, medical only health, the 
   assert.match(sql, /"category" <> 'IDENTITY_BUNDLE' OR "sensitivity" IN \('RESTRICTED', 'HEALTH'\)/);
   assert.match(sql, /"category" <> 'MEDICAL' OR "sensitivity" = 'HEALTH'/);
   assert.match(sql, /"sizeBytes" BETWEEN 1 AND 10485760/);
-});
-
-test("retention: medical documents may go 2 years after the membership ended, to the day", () => {
-  const today = new Date("2026-12-09T15:00:00Z");
-  assert.equal(retentionOver(null, today), false);
-  assert.equal(retentionOver(new Date("2024-12-09T00:00:00Z"), today), true);
-  assert.equal(retentionOver(new Date("2024-12-10T00:00:00Z"), today), false);
-  assert.equal(retentionOver(new Date("2020-01-01T00:00:00Z"), today), true);
 });
 
 test("a browser upload URL: private bucket, 5 minutes, its type and length signed", async () => {
@@ -208,9 +199,9 @@ test("a file field's state: a value unless all were rejected; verified once none
   assert.deepEqual([...FILE_FIELD_CATEGORIES].sort(), DOCUMENT_CATEGORIES.filter((c) => c !== "IDENTITY_BUNDLE").sort());
 });
 
-test("a file field's documents are linked from its section and the verification page with full page loads", () => {
+test("a file field's documents are linked from its section with full page loads", () => {
   // The documents page's security policy is set on a full load only (middleware): never a client-side <Link>.
-  for (const file of ["src/app/admin/(protected)/_registry/custom-fields-block.tsx", "src/app/admin/(protected)/members/[id]/verification/page.tsx"]) {
+  for (const file of ["src/app/admin/(protected)/_registry/custom-fields-block.tsx"]) {
     const src = readFileSync(join(process.cwd(), file), "utf8");
     assert.match(src, /<a href=\{`\/admin\/members\/\$\{\w+\}\/documents\?field=\$\{encodeURIComponent\(/, file);
     assert.doesNotMatch(src, /<Link[^>]*documents/, file);

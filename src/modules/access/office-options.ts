@@ -1,4 +1,4 @@
-import { isPermission, PERMISSIONS, PROTECTED_PERMISSIONS, type Permission } from "./permissions";
+import { isPermission, PERMISSIONS, type Permission } from "./permissions";
 
 /**
  * What a level's leader may turn on or off for the offices of that level
@@ -6,8 +6,9 @@ import { isPermission, PERMISSIONS, PROTECTED_PERMISSIONS, type Permission } fro
  * with its role's permissions; the stored choices (OfficeOption) are only the
  * differences. Since increment 14a the leader gives anything they hold there
  * themselves (D130), except what never goes through an office (the database
- * refuses it too): health, the roles, the offices and appointments, the
- * audit log, and the public site, which is the media officer's (D129).
+ * refuses it too): the roles, the offices and appointments, the audit log,
+ * and the public site, which is the media officer's (D129). Health has no
+ * permission of its own since 14b: it goes with the member's file (D132).
  */
 export type OfficeLevel = "TROOP" | "UNIT" | "GROUP";
 
@@ -19,7 +20,6 @@ export type OfficeOptionDef = {
 
 /** Never given through an office (also the OfficeOption_never CHECK). */
 export const NEVER_IN_OFFICES: ReadonlySet<Permission> = new Set<Permission>([
-  ...PROTECTED_PERMISSIONS,
   "roles.manage",
   "audit.read",
   "offices.manage",
@@ -35,7 +35,6 @@ const TROOP_ONLY: ReadonlySet<Permission> = new Set<Permission>([
   "profile-config.publish",
   "imports.run",
   "reference-data.manage",
-  "members.former.read",
   "members.former.manage",
 ]);
 

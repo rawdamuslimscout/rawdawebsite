@@ -48,9 +48,7 @@ export default async function ProfileConfigPublishPage() {
         <Facts
           items={[
             { label: "أعضاء تنقصهم حقول مطلوبة جديدة", value: String(newly) },
-            { label: "أقسام موثّقة صار فيها نقص (تبقى موثّقة)", value: String(impact.verifiedNowIncomplete) },
             { label: "قيم محفوظة لن تظهر (حقل معطّل، خيار معطّل، أو شرط)", value: String(impact.hiddenValues) },
-            { label: "ملفّات موثّقة تعود إلى المراجعة (قسم جديد، أو قسم عاد يُطلب فيه حقل)", value: String(impact.filesBackToReview) },
           ]}
         />
         {impact.newlyIncomplete.length > 0 && (

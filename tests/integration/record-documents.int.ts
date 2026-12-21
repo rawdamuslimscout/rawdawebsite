@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import {
   addRankRecord,
-  addScoutingTask,
   addWoodBadge,
   appoint,
   createGroup,
@@ -14,14 +13,10 @@ import {
   getMemberDocumentsScreen,
   getMemberScoutingScreen,
   getMemberScreen,
-  getMemberVerificationScreen,
   joinGroup,
   placeInUnit,
   removeScoutingEntry,
-  reviewDocument,
-  reviewSection,
   startDocumentUpload,
-  submitForReview,
   withdrawDocument,
   type Actor,
 } from "@/modules/registry";
@@ -54,7 +49,7 @@ const store = new MemoryStore();
 
 let org: Org;
 let admin: Actor; // system administrator
-let registry: Actor; // registry officer: records, appointments, uploads P/R, verifies
+let registry: Actor; // registry officer: records, appointments, uploads P/R
 let secretary: Actor; // troop secretary: the same, plus the health read
 let unitAdminA: Actor; // uploads (P) in unit A; writes no record (the troop's answer of 2026-12-08)
 let unitRecordsA: Actor; // a unit role that writes records and uploads (P) in unit A; no appointments
@@ -184,7 +179,7 @@ test("a record's document: the member's own record, linked for good, a newer sca
   await rejectsWith(start(registry, mA, pdf(), { category: "IDENTITY_BUNDLE", record: { kind: "RANK", id: r } }), "DOCUMENT_RECORD_CATEGORY");
   await rejectsWith(start(registry, mA, pdf(), { category: "OTHER_OFFICIAL", record: { kind: "RANK", id: r }, fieldKey: "member.identityDocument" }), "DOCUMENT_RECORD_CATEGORY");
 
-  // Appointments: any appointment of the member, ended too; no verified section.
+  // Appointments: any appointment of the member, ended too; no section edited.
   const appointment = await appoint(registry, { memberId: mA, positionId: (await position("unit_leader")).id, startDate: "2026-02-01" });
   const before = [await lastEdit(mA, "scouting"), await lastEdit(mA, "leadership")];
   const letter = await upload(registry, mA, { category: "APPOINTMENT", record: { kind: "APPOINTMENT", id: appointment.id } });
@@ -299,46 +294,6 @@ test("the database: a record's document is the member's, of an open record, link
   );
 });
 
-test("verification: a section waits for its records' pending documents; a removed record's and an appointment's don't count", async () => {
-  const m = await member("طارق ب");
-  await submitForReview(registry, { memberId: m });
-  const sectionOf = async (actor: Actor, key: string) => (await getMemberVerificationScreen(actor, m)).sections.find((s) => s.key === key)!;
-  const seen = async (key: string) => (await sectionOf(secretary, key)).seenEditAt;
-
-  const task = (await addScoutingTask(registry, { memberId: m, title: "أمين سرّ مخيّم" })).id;
-  const letter = await upload(registry, m, { category: "APPOINTMENT", record: { kind: "TASK", id: task } });
-  let s = await sectionOf(secretary, "scouting");
-  assert.deepEqual([s.recordDocumentsPending, s.can.verify, s.can.verifyBlocked], [1, false, "DOCUMENTS"]);
-  await rejectsWith(reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen("scouting") }), "SECTION_DOCUMENTS_PENDING");
-  await sqlRejects(
-    `INSERT INTO "SectionReview" ("id", "memberId", "sectionKey", "decision", "reviewerId", "seenEditAt") VALUES ($1, $2, 'scouting', 'VERIFIED', $3, $4::timestamptz AT TIME ZONE 'UTC')`,
-    /RF_SECTION_DOCUMENTS_NOT_VERIFIED/,
-    randomUUID(),
-    m,
-    secretary.userId,
-    await seen("scouting"),
-  );
-  // Reviewed: the section can be verified (a rejected document doesn't block, as for file fields).
-  await reviewDocument(secretary, { memberId: m, documentId: letter, decision: "REJECTED", note: "ليست الوثيقة الصحيحة" });
-  s = await sectionOf(secretary, "scouting");
-  assert.deepEqual([s.recordDocumentsPending, s.can.verify], [0, true]);
-  await reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen("scouting") });
-
-  // A document of an appointment reopens no section.
-  const appointment = await appoint(registry, { memberId: m, positionId: (await position("group_leader")).id, groupId: await groupOf(m), startDate: "2026-02-02" });
-  await upload(registry, m, { category: "APPOINTMENT", record: { kind: "APPOINTMENT", id: appointment.id } });
-  assert.equal((await sectionOf(secretary, "scouting")).status, "VERIFIED");
-
-  // A removed record's pending document doesn't hold its section back (the database agrees).
-  const wb = (await addWoodBadge(registry, { memberId: m, levelId: "wb_unit_leader" })).id;
-  await upload(registry, m, { category: "LEADERSHIP_DEGREE", record: { kind: "WOOD_BADGE", id: wb } });
-  assert.equal((await sectionOf(secretary, "leadership")).can.verifyBlocked, "DOCUMENTS");
-  await removeScoutingEntry(registry, { kind: "woodBadge", id: wb, reason: "أُدخلت خطأً" });
-  s = await sectionOf(secretary, "leadership");
-  assert.deepEqual([s.recordDocumentsPending, s.can.verifyBlocked], [0, null]);
-  await reviewSection(secretary, { memberId: m, sectionKey: "leadership", decision: "VERIFIED", seenEditAt: await seen("leadership") });
-});
-
 test("the pages: each record's documents for readers of their class; the documents page names the record and offers the reader's records", async () => {
   const m = await member("مازن ف");
   const r = await rank(registry, m);
@@ -356,8 +311,9 @@ test("the pages: each record's documents for readers of their class; the documen
   const byUnitAdmin = await getMemberScoutingScreen(unitAdminA, m);
   assert.deepEqual([byUnitAdmin.documents[`RANK:${r}`], byUnitAdmin.can.viewDocuments, byUnitAdmin.can.uploadRecordDocuments], [undefined, true, false]);
   assert.equal((await getMemberScoutingScreen(unitRecordsA, m)).can.uploadRecordDocuments, true);
+  // A reader of the file reads its health documents since 14b (D132): none here.
   const byViewer = await getMemberScoutingScreen(viewer, m);
-  assert.deepEqual([byViewer.documents, byViewer.can.viewDocuments, byViewer.can.uploadRecordDocuments], [{}, false, false]);
+  assert.deepEqual([byViewer.documents, byViewer.can.viewDocuments, byViewer.can.uploadRecordDocuments], [{}, true, false]);
 
   // The member page: appointments' documents, and which the reader may add to.
   const page = await getMemberScreen(registry, m);
@@ -366,7 +322,7 @@ test("the pages: each record's documents for readers of their class; the documen
   assert.deepEqual((await getMemberScreen(unitAdminA, m)).can.uploadAppointmentDocumentIds, [], "no appointments.manage");
   assert.deepEqual((await getMemberScreen(unitLeaderA, m)).can.uploadAppointmentDocumentIds, [], "no documents.upload");
   const byViewerPage = await getMemberScreen(viewer, m);
-  assert.deepEqual([byViewerPage.appointmentDocuments, byViewerPage.can.viewDocuments], [{}, false]);
+  assert.deepEqual([byViewerPage.appointmentDocuments, byViewerPage.can.viewDocuments], [{}, true]);
 
   // The documents page: the record's name, and the records the reader may add to, with the category proposed.
   const screen = await getMemberDocumentsScreen(registry, m);

@@ -145,7 +145,6 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                       تسري من&nbsp;<bdi dir="ltr">{formatDay(g.office.startDate)}</bdi>
                     </Badge>
                   )}
-                  {g.protected && <Badge tone="amber">يشمل البيانات الصحية</Badge>}
                   <span className="text-xs text-brand-ink/50">
                     منذ {formatDateTime(g.grantedAt)}
                     {g.grantedBy ? ` — ${g.office ? "أعطاه" : "منحه"} ${g.grantedBy}` : ""}

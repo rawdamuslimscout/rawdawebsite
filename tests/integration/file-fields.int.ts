@@ -13,20 +13,16 @@ import {
   getMemberDocumentsScreen,
   getMemberProfileScreen,
   getMemberScoutingScreen,
-  getMemberVerificationScreen,
   getProfileConfigScreen,
   joinGroup,
   openDocument,
   placeInUnit,
   publishDraft,
-  reviewDocument,
-  reviewSection,
   setAccessRules,
   setConditions,
   setCustomFieldValues,
   startDocumentUpload,
   startDraft,
-  submitForReview,
   updateField,
   updateSection,
   withdrawDocument,
@@ -34,10 +30,10 @@ import {
 } from "@/modules/registry";
 import { loadConfig } from "@/modules/registry/config";
 import { setDocumentStoreForTests, type DocumentStore } from "@/modules/registry/document-store";
-import { createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
+import { completionOf, createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
 
 // Increment 5b: file fields in the form builder, the identity PDF of the
-// official form, and required documents in completion and verification.
+// official form, and required documents in completion.
 // Storage is a memory stand-in: these tests never reach R2.
 
 class MemoryStore implements DocumentStore {
@@ -256,87 +252,43 @@ test("uploading for a field: its category and class, linked for good, a newer sc
   await insert("custom.wood_badge_cert", "TRAINING_CERTIFICATE");
   await sqlRejects(`UPDATE "DocumentUpload" SET "fieldId" = NULL WHERE "documentId" = $1`, /RF_UPLOAD_FIXED/, badge);
 
-  // The page: uploads by field; identity bundles only through the identity PDF.
+  // The page: uploads by field; identity bundles only through the identity PDF. Health fields go with personal data (14b, D132).
   const screen = await getMemberDocumentsScreen(registry, mA);
   assert.deepEqual(screen.can.uploadFields.map((f) => [f.key, f.category, f.least]).sort(), [
     ["custom.first_aid_cert", "TRAINING_CERTIFICATE", "PERSONAL"],
+    ["custom.medical_report", "MEDICAL", "HEALTH"],
     ["custom.wood_badge_cert", "LEADERSHIP_DEGREE", "PERSONAL"],
     ["member.identityDocument", "IDENTITY_BUNDLE", "RESTRICTED"],
   ]);
   assert.ok(!screen.can.uploadCategories.includes("IDENTITY_BUNDLE"));
   assert.equal(screen.documents.find((x) => x.id === badge)!.field?.label, "شهادة الشارة الخشبية");
-  // The unit administrator writes personal data only: not the identity PDF.
-  assert.deepEqual((await getMemberDocumentsScreen(unitAdminA, mA)).can.uploadFields.map((f) => f.key).sort(), ["custom.first_aid_cert", "custom.wood_badge_cert"]);
+  // The unit administrator writes personal data (and so health data), not restricted: not the identity PDF.
+  assert.deepEqual((await getMemberDocumentsScreen(unitAdminA, mA)).can.uploadFields.map((f) => f.key).sort(), ["custom.first_aid_cert", "custom.medical_report", "custom.wood_badge_cert"]);
 });
 
-test("completion and verification: complete with a document not rejected; the section verified once its documents are reviewed", async () => {
+test("completion: a required file field is complete with a document uploaded and not withdrawn", async () => {
   const m = await member("وليد ن");
-  await submitForReview(registry, { memberId: m });
-  const scoutingOf = async (actor: Actor) => (await getMemberVerificationScreen(actor, m)).sections.find((s) => s.key === "scouting")!;
+  const state = async (key: string, section = "scouting") => (await completionOf(m, section)).find((f) => f.key === key)?.state;
+  assert.equal(await state("custom.wood_badge_cert"), "missing");
 
-  let s = await scoutingOf(secretary);
-  assert.deepEqual(s.files.map((f) => [f.key, f.state, f.required]), [["custom.wood_badge_cert", "none", true]]);
-  assert.equal(s.required.find((f) => f.key === "custom.wood_badge_cert")?.state, "missing");
-  assert.equal(s.can.verifyBlocked, "MISSING");
-
-  // Uploaded, awaiting review: complete, but the section waits for the document.
+  // Uploaded: complete at once, nobody reviews it since 14b (D134).
   const first = await upload(registry, m, { category: "LEADERSHIP_DEGREE", fieldKey: "custom.wood_badge_cert" });
-  s = await scoutingOf(secretary);
-  assert.equal(s.required.find((f) => f.key === "custom.wood_badge_cert")?.state, "value");
-  assert.deepEqual([s.files[0].state, s.can.verify, s.can.verifyBlocked], ["pending", false, "DOCUMENTS"]);
-  // (In raw SQL a Date is a timestamptz: read in UTC, as the application stores it, whatever the server's time zone.)
-  const seen = async (key = "scouting") => (await getMemberVerificationScreen(secretary, m)).sections.find((x) => x.key === key)!.seenEditAt;
-  await rejectsWith(reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen() }), "SECTION_DOCUMENTS_PENDING");
-  await sqlRejects(
-    `INSERT INTO "SectionReview" ("id", "memberId", "sectionKey", "decision", "reviewerId", "seenEditAt") VALUES ($1, $2, 'scouting', 'VERIFIED', $3, $4::timestamptz AT TIME ZONE 'UTC')`,
-    /RF_SECTION_DOCUMENTS_NOT_VERIFIED/,
-    randomUUID(),
-    m,
-    secretary.userId,
-    await seen(),
-  );
-  // Sending it back needs no document.
-  await reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "CHANGES_REQUESTED", note: "الشهادة غير واضحة", seenEditAt: await seen() });
+  assert.equal(await state("custom.wood_badge_cert"), "value");
+  assert.equal((await doc(first)).reviewStatus, "PENDING");
 
-  // Rejected: missing again.
-  await reviewDocument(secretary, { memberId: m, documentId: first, decision: "REJECTED", note: "غير واضحة" });
-  s = await scoutingOf(secretary);
-  assert.deepEqual([s.files[0].state, s.required.find((f) => f.key === "custom.wood_badge_cert")?.state], ["rejected", "missing"]);
-  await rejectsWith(reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen() }), "SECTION_INCOMPLETE");
-
-  // A newer scan, verified by someone else: the section can be verified, by someone other than its last editor.
+  // A newer scan keeps the field; withdrawing it brings the earlier one back.
   const second = await upload(registry, m, { category: "LEADERSHIP_DEGREE", replacesId: first });
   assert.equal((await doc(second)).fieldId, await fieldId("custom.wood_badge_cert"));
-  await rejectsWith(reviewDocument(registry, { memberId: m, documentId: second, decision: "VERIFIED" }), "DOCUMENT_FOUR_EYES");
-  await reviewDocument(secretary, { memberId: m, documentId: second, decision: "VERIFIED" });
-  s = await scoutingOf(secretary);
-  assert.deepEqual([s.files[0].state, s.can.verify, s.can.verifyBlocked], ["verified", true, null]);
-  await rejectsWith(reviewSection(registry, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen() }), "FOUR_EYES");
-  await reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen() });
-  assert.equal((await getMemberVerificationScreen(secretary, m)).sections.find((x) => x.key === "scouting")!.status, "VERIFIED");
+  await withdrawDocument(registry, { memberId: m, documentId: second, reason: "رُفعت خطأ" });
+  assert.equal(await state("custom.wood_badge_cert"), "value");
+  // A document withdrawn and none other: missing again.
+  const other = await member("وليد م");
+  const only = await upload(registry, other, { category: "LEADERSHIP_DEGREE", fieldKey: "custom.wood_badge_cert" });
+  await withdrawDocument(registry, { memberId: other, documentId: only, reason: "ملف عضو آخر" });
+  assert.equal((await completionOf(other, "scouting")).find((f) => f.key === "custom.wood_badge_cert")?.state, "missing");
 
-  // Another document for the field reopens the section and waits for review; withdrawing it is an edit too.
-  const extra = await upload(registry, m, { category: "LEADERSHIP_DEGREE", fieldKey: "custom.wood_badge_cert" });
-  s = await scoutingOf(secretary);
-  assert.deepEqual([s.status, s.files[0].state, s.can.verifyBlocked], ["PENDING", "pending", "DOCUMENTS"]);
-  await withdrawDocument(registry, { memberId: m, documentId: extra, reason: "رُفعت مرّتين" });
-  s = await scoutingOf(secretary);
-  assert.deepEqual([s.status, s.files[0].state, s.can.verify], ["PENDING", "verified", true]);
-  await reviewSection(secretary, { memberId: m, sectionKey: "scouting", decision: "VERIFIED", seenEditAt: await seen() });
-
-  // The identity PDF is required in force: the personal section can't be verified without a verified one (database too).
-  await sqlRejects(
-    `INSERT INTO "SectionReview" ("id", "memberId", "sectionKey", "decision", "reviewerId", "seenEditAt") VALUES ($1, $2, 'personal', 'VERIFIED', $3, $4::timestamptz AT TIME ZONE 'UTC')`,
-    /RF_SECTION_DOCUMENTS_NOT_VERIFIED/,
-    randomUUID(),
-    m,
-    secretary.userId,
-    await seen("personal"),
-  );
-  assert.equal(
-    (await getMemberVerificationScreen(secretary, m)).sections.find((x) => x.key === "personal")!.required.find((f) => f.key === "member.identityDocument")?.state,
-    "missing",
-  );
+  // The identity PDF is required in force.
+  assert.equal(await state("member.identityDocument", "personal"), "missing");
 });
 
 test("a file field in its section: its state for readers of the field, no title or file name; never set as a value", async () => {
@@ -366,7 +318,6 @@ test("a file field's access rules govern its documents too (they only narrow)", 
   // The troop secretary holds the same permissions, but not the role the field allows.
   assert.ok(!(await getMemberDocumentsScreen(secretary, mA)).documents.some((d) => d.id === cert));
   await rejectsWith(openDocument(secretary, { memberId: mA, documentId: cert }), "DOCUMENT_NOT_FOUND");
-  await rejectsWith(reviewDocument(secretary, { memberId: mA, documentId: cert, decision: "VERIFIED" }), "DOCUMENT_NOT_FOUND");
   await rejectsWith(withdrawDocument(secretary, { memberId: mA, documentId: cert, reason: "x" }), "DOCUMENT_NOT_FOUND");
   await rejectsWith(start(secretary, mA, pdf(), { category: "TRAINING_CERTIFICATE", fieldKey: "custom.first_aid_cert" }), "FORBIDDEN");
   assert.ok(!(await getMemberDocumentsScreen(secretary, mA)).can.uploadFields.some((f) => f.key === "custom.first_aid_cert"));

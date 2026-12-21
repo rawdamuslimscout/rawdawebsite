@@ -7,7 +7,6 @@ import {
   holdsAllAtOrganization,
   holdsAt,
   isPermission,
-  isProtected,
   loadOfficeChoices,
   neededToGive,
   ORGANIZATION,
@@ -38,16 +37,15 @@ const ORG = { kind: "organization" } as const;
  * The no-escalation rule, applied to granting and revoking a role, changing a
  * role's permissions, and (de)activating an account that holds roles:
  *  - an "all permissions" role: only by someone who holds one for the troop;
- *  - a protected (health) permission: only with roles.grant.health (04 §5);
- *  - any other permission: only by someone who holds it for the whole troop,
- *    or who manages the roles for the whole troop (the troop leader, D126).
+ *  - a permission: only by someone who holds it for the whole troop, or who
+ *    manages the roles for the whole troop (the troop leader, D126). Health
+ *    has no permission of its own since 14b (D132).
  * Nobody else can hand out, or take from others, more than they have themselves.
  */
 function assertCanConfer(grants: Grants, role: { grantsAll: boolean }, permissions: Iterable<string>) {
   if (role.grantsAll && !holdsAllAtOrganization(grants)) fail("PRIVILEGE_ESCALATION");
   const list = [...permissions].filter(isPermission);
-  if (list.some(isProtected) && !holdsAt(grants, "roles.grant.health", ORGANIZATION)) fail("HEALTH_GRANT_REQUIRED");
-  if (!confersAny(grants) && list.some((p) => !isProtected(p) && !holdsAt(grants, p, ORGANIZATION))) fail("PRIVILEGE_ESCALATION");
+  if (!confersAny(grants) && list.some((p) => !holdsAt(grants, p, ORGANIZATION))) fail("PRIVILEGE_ESCALATION");
 }
 
 const roleWithPermissions = { include: { permissions: { select: { permission: true } } } } as const;
@@ -300,7 +298,6 @@ export async function grantRole(actor: Actor, input: z.input<typeof grantInput>)
       scope: data.scopeType,
       unitId,
       groupId,
-      protected: permissions.some(isProtected),
     });
     return assignment;
   });
@@ -333,7 +330,6 @@ export async function revokeRole(actor: Actor, input: z.input<typeof revokeInput
       scope: assignment.scopeType,
       unitId: assignment.unitId,
       groupId: assignment.groupId,
-      protected: permissions.some(isProtected),
       reason: reason || undefined,
     });
     return revoked;
@@ -394,8 +390,8 @@ const setPermissionsInput = z.object({ roleId: idSchema, permissions: permission
 
 /**
  * Replaces a role's permissions; everyone holding the role gets the change on
- * their next request. Adding or removing a protected (health) permission needs
- * roles.grant.health; adding or removing any other needs holding it yourself.
+ * their next request. Adding or removing one needs holding it yourself for the
+ * whole troop, or being the troop leader (D126).
  */
 export async function setRolePermissions(actor: Actor, input: z.input<typeof setPermissionsInput>) {
   const { roleId, permissions: requested } = parseInput(setPermissionsInput, input);
@@ -414,7 +410,6 @@ export async function setRolePermissions(actor: Actor, input: z.input<typeof set
       key: role.key,
       added: added.join(",") || undefined,
       removed: removed.join(",") || undefined,
-      protected: [...added, ...removed].some(isProtected),
     });
     return tx.role.findUniqueOrThrow({ where: { id: role.id }, ...roleWithPermissions });
   });
@@ -425,7 +420,7 @@ const togglePermissionInput = z.object({ roleId: idSchema, permission: z.string(
 /**
  * Adds or removes one permission of a role, with the rules and the audit
  * entry of setRolePermissions: roles.manage, and holding the permission
- * yourself for the whole troop (or roles.grant.health for a protected one).
+ * yourself for the whole troop, or being the troop leader.
  * The badge settings use it (D108: the unit leaders and secretaries may give
  * their unit's members badges).
  */
@@ -444,7 +439,6 @@ export async function setRolePermission(actor: Actor, input: z.input<typeof togg
       key: role.key,
       added: allowed ? p : undefined,
       removed: allowed ? undefined : p,
-      protected: isProtected(p),
     });
     return { changed: true };
   });

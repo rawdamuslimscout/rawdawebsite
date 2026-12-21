@@ -8,13 +8,10 @@ import {
   getDraftReview,
   getMemberProfileScreen,
   getMemberScoutingScreen,
-  getMemberVerificationScreen,
   getMyAccount,
   publishDraft,
-  reviewSection,
   setMemberLanguages,
   startDraft,
-  submitForReview,
   updateField,
   updatePersonalDetails,
   updateRestrictedDetails,
@@ -26,7 +23,7 @@ import { actorGrants } from "@/modules/registry/access";
 import { HIDEABLE_CORE_KEYS, loadConfig } from "@/modules/registry/config";
 import { fieldName, inFieldOrder, inSectionOrder, isAsked, sectionName } from "@/modules/registry/form-view";
 import { listColumns } from "@/modules/registry/member-lists";
-import { createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
+import { completionOf, createOrg, rejectsWith, sqlRejects, userWith, type Org } from "./registry-fixtures";
 
 // Increment 13a (13-form-builder-2.md §1, D125): the official fields and
 // sections are renamed and reordered in a draft and shown so once published;
@@ -102,14 +99,9 @@ test("13a: official fields and sections renamed and reordered in a draft, shown 
   assert.equal(sectionName(form, "education"), "التعليم");
   assert.deepEqual(inSectionOrder(form, ["personal", "education", "residence", "employment", "emergency"]), ["personal", "residence", "employment", "education", "emergency"]);
   assert.deepEqual(inFieldOrder(form, ["member.fullName", "member.placeOfBirth"], (k) => k), ["member.placeOfBirth", "member.fullName"]);
-  // The same names on حسابي's data, the scouting page, the verification page and the member lists.
+  // The same names on حسابي's data, the scouting page, the edit page's unanswered fields and the member lists.
   assert.equal(fieldName((await getMemberScoutingScreen(admin, memberId)).form, "member.placeOfBirth"), "محلّ الولادة");
-  const verification = await getMemberVerificationScreen(admin, memberId);
-  const personal = verification.sections.find((s) => s.key === "personal")!;
-  assert.equal(personal.required.find((i) => i.key === "member.placeOfBirth")?.label, "محلّ الولادة");
-  const order = verification.sections.map((s) => s.key);
-  assert.ok(order.indexOf("education") > order.indexOf("employment"), "the verification page follows the sections' order");
-  assert.equal(verification.sections.find((s) => s.key === "education")?.label, "التعليم");
+  assert.equal((await completionOf(memberId, "personal")).find((i) => i.key === "member.placeOfBirth")?.label, "محلّ الولادة");
   const columns = listColumns(await loadConfig(prisma, "published"), await actorGrants(prisma, admin)).flatMap((g) => g.columns);
   assert.equal(columns.find((c) => c.key === "member.placeOfBirth")?.label, "محلّ الولادة");
 });
@@ -153,8 +145,7 @@ test("13a: a field nothing else reads may be hidden: not asked nor required, its
   await rejectsWith(setMemberLanguages(admin, { memberId, languageIds: [], others: [] }), "FIELD_NOT_ASKED");
 
   // Not required, not offered as a column; the page still has the value, read only.
-  const verification = await getMemberVerificationScreen(admin, memberId);
-  const required = verification.sections.flatMap((s) => s.required.map((i) => i.key));
+  const required = (await completionOf(memberId)).map((i) => i.key);
   assert.ok(!required.includes("member.placeOfBirth") && !required.includes("employment.currentJob") && !required.includes("member.civilRegistryPlace"));
   const columns = listColumns(await loadConfig(prisma, "published"), await actorGrants(prisma, admin)).flatMap((g) => g.columns.map((c) => c.key));
   assert.ok(!columns.includes("member.placeOfBirth"));
@@ -171,46 +162,6 @@ test("13a: a field nothing else reads may be hidden: not asked nor required, its
   assert.equal(isAsked((await getMemberProfileScreen(admin, memberId)).form, "member.placeOfBirth"), true);
   await updatePersonalDetails(admin, { memberId, placeOfBirth: "صيدا" });
   assert.equal((await prisma.member.findUniqueOrThrow({ where: { id: memberId } })).placeOfBirth, "صيدا");
-});
-
-test("13a: a section whose fields are all hidden has nothing to review, and a file is verified without it", async () => {
-  if (await loadConfig(prisma, "draft")) await discardDraft(admin);
-  const m = await createMember(admin, { fullName: "ريم ١٣أ", gender: "FEMALE", dateOfBirth: "2011-05-06" });
-  await submitForReview(admin, { memberId: m.id });
-  const secretary = (await userWith("ts13a", { role: "troop_secretary", org: true })).actor;
-  // The sections' reviews written as the database takes them (four eyes, the edit seen): which sections
-  // a file needs is the point here, not each section's completion (4c's tests).
-  const reviewed = async (key: string) => {
-    const seen = await prisma.sectionState.findUnique({ where: { memberId_sectionKey: { memberId: m.id, sectionKey: key } } });
-    await prisma.sectionReview.create({
-      data: { memberId: m.id, sectionKey: key, decision: "VERIFIED", reviewerId: secretary.userId, seenEditAt: seen?.lastEditedAt ?? null },
-    });
-  };
-  const status = async () => (await prisma.member.findUniqueOrThrow({ where: { id: m.id } })).registryStatus;
-  for (const key of ["personal", "education", "residence", "employment", "health", "emergency", "scouting", "leadership"]) await reviewed(key);
-  await sqlRejects(`UPDATE "Member" SET "registryStatus" = 'VERIFIED' WHERE "id" = $1`, /RF_MEMBER_NOT_VERIFIED/, m.id);
-  assert.equal(await status(), "PENDING_REVIEW", "«general» still asks languages and hobbies");
-
-  // Both its fields hidden: publishing verifies the file, and the database agrees.
-  await startDraft(admin);
-  for (const key of ["general.languages", "general.hobbies"]) await updateField(admin, { fieldId: await fieldId(key), isEnabled: false });
-  assert.deepEqual((await getDraftReview(admin)).problems, []);
-  await publishDraft(admin, { notes: "13a general hidden" });
-  assert.equal(await status(), "VERIFIED");
-  const screen = await getMemberVerificationScreen(secretary, m.id);
-  assert.ok(!screen.sections.some((s) => s.key === "general"), "nothing to review there");
-  await rejectsWith(reviewSection(secretary, { memberId: m.id, sectionKey: "general", decision: "VERIFIED", note: "", seenEditAt: null }), "INVALID_INPUT");
-
-  // Asked again: the section is back, and the verified file goes back to review.
-  await startDraft(admin);
-  await updateField(admin, { fieldId: await fieldId("general.hobbies"), isEnabled: true });
-  assert.ok((await getDraftReview(admin)).impact.filesBackToReview >= 1);
-  await publishDraft(admin, { notes: "13a hobbies asked again" });
-  assert.equal(await status(), "PENDING_REVIEW");
-  assert.ok((await getMemberVerificationScreen(secretary, m.id)).sections.some((s) => s.key === "general"));
-  await sqlRejects(`UPDATE "Member" SET "registryStatus" = 'VERIFIED' WHERE "id" = $1`, /RF_MEMBER_NOT_VERIFIED/, m.id);
-  await reviewed("general");
-  await prisma.member.update({ where: { id: m.id }, data: { registryStatus: "VERIFIED" } });
 });
 
 test("13a: حسابي names the member's data as the published form does", async () => {
