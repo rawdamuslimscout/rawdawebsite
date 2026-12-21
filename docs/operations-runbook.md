@@ -3397,6 +3397,24 @@ Checked before merging, 2026-12-21:
     the personal data page; the verification, proposals and retention pages gone;
   - the troop leader: the roles page with no protected marks, the home page.
 
+**Done on production, 2026-12-21**, with the user's approval ("go ahead, apply the migration
+20261225120000_removals, merge and push"), the migration first:
+- backup `../rawda-backups/2026-12-21-before-removals-apply` (read-only, 133 tables; with
+  the rollback, the checks and the compare);
+- precheck all as expected (49 applied; no proposal waiting or kept; the eight permissions
+  on eight roles, 8 live grants of them, no office option; the proposals off;
+  `members.former.read` on no unit or group role; the five descriptions as 14a left them);
+- applied at 12:26 UTC; verify all OK (50 applied; none of the eight on any role or
+  office; `members.former.read` on the unit leader's and the group leader's roles; the log
+  entries, `audit_d132_` 8 and `audit_d133_` 2; what is kept unchanged); no drift;
+- compared with the backup: `AuditLog` 546 to 556, `Role` (the five descriptions),
+  `RolePermission` 232 to 217, and the migration's entry; every other table identical; 133
+  tables with RLS, 166 `rf_*` triggers;
+- then merged to `main` (`91a6469`, which also carried 14a's record), pushed at 12:28 UTC,
+  deployed by Vercel at 12:30 UTC;
+- signed out, `mis…/admin/members`, `mis…/admin/roles` and `mis…/admin/health-edits` go to
+  the sign-in page; `mis…/login` and the home page answer.
+
 ### Future schema changes
 
 1. Create the migration against the **dev** project: `pnpm prisma migrate dev --name <what_changed>`.
