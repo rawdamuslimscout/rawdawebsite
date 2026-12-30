@@ -49,7 +49,7 @@ export default async function MemberAttendancePage({
         <div className="mb-2">
           <StatusCountBadges counts={counts} />
         </div>
-        <p className="mb-4 text-xs leading-5 text-brand-ink/55">{RATES_NOTE}</p>
+        <p className="mb-4 text-xs leading-5 text-brand-ink/60">{RATES_NOTE}</p>
         {rows.length === 0 ? (
           <Empty>لم يُسجَّل للعضو حضور في هذه الفترة.</Empty>
         ) : (
@@ -70,11 +70,11 @@ export default async function MemberAttendancePage({
                   ) : (
                     <span className={`font-semibold text-brand-ink ${r.removed ? "line-through" : ""}`}>{r.activity.title}</span>
                   )}
-                  <span className="ms-2 text-xs text-brand-ink/55">
+                  <span className="ms-2 text-xs text-brand-ink/60">
                     {r.activity.typeLabel} · {ACTIVITY_LEVEL_LABELS[r.activity.level]}
                   </span>
                 </td>
-                <td className="px-2 py-2.5 text-brand-ink/70">{[r.unitTitle, r.groupName].filter(Boolean).join(" · ") || <span className="text-brand-ink/40">—</span>}</td>
+                <td className="px-2 py-2.5 text-brand-ink/70">{[r.unitTitle, r.groupName].filter(Boolean).join(" · ") || <span className="text-brand-ink/60">—</span>}</td>
                 <td className="px-2 py-2.5">
                   {r.removed ? <Badge tone="gray">محذوف</Badge> : <Badge tone={TONE[r.status]}>{ATTENDANCE_STATUS_LABELS[r.status]}</Badge>}
                 </td>

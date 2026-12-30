@@ -40,7 +40,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 /** Each currency with something in it, «15.00 $ و150,000 ل.ل.», or «لا شيء». */
 function Amounts({ value }: { value: Record<FundCurrencyKey, Cents> }) {
   const shown = FUND_CURRENCIES.filter((c) => value[c] !== 0);
-  if (!shown.length) return <span className="text-brand-ink/55">لا شيء</span>;
+  if (!shown.length) return <span className="text-brand-ink/60">لا شيء</span>;
   return (
     <span>
       {shown.map((c, i) => (
@@ -190,18 +190,18 @@ function GridTable({ view, grid, collect }: { view: View; grid: Grid; collect: b
         <tbody>
           {grid.members.map((m) => (
             <tr key={m.id}>
-              <th scope="row" className="sticky start-0 z-10 max-w-[12rem] border-b border-brand-purple/5 bg-white px-3 py-1.5 text-start font-semibold">
+              <th scope="row" className="sticky start-0 z-10 max-w-[12rem] border-b border-brand-purple/5 bg-surface px-3 py-1.5 text-start font-semibold">
                 <Link href={`/admin/funds/${place.key}/dues/${plan.id}/${m.id}`} className="block truncate text-brand-ink hover:text-brand-purple hover:underline">
                   {m.fullName}
                 </Link>
-                {m.standing && <span className="block truncate text-[11px] font-normal text-brand-ink/55">{basisLabel(m.standing, m.standing.siblings > 1)}</span>}
+                {m.standing && <span className="block truncate text-xs font-normal text-brand-ink/60">{basisLabel(m.standing, m.standing.siblings > 1)}</span>}
               </th>
               {m.cells.map((c, i) => (
-                <td key={i} className={`${CELL} ${c.state === "none" ? "bg-gray-50" : ""}`}>
+                <td key={i} className={`${CELL} ${c.state === "none" ? "bg-quiet-soft" : ""}`}>
                   <CellMark cell={c} collect={collect} memberId={m.id} period={periods[i]} name={m.fullName} />
                 </td>
               ))}
-              <td className={`${CELL} whitespace-nowrap text-xs font-semibold ${m.owed > 0 ? "text-red-700" : "text-brand-ink/40"}`}>
+              <td className={`${CELL} whitespace-nowrap text-xs font-semibold ${m.owed > 0 ? "text-danger" : "text-brand-ink/60"}`}>
                 {m.owed > 0 && m.currency ? <Money cents={m.owed} currency={m.currency} /> : "—"}
               </td>
             </tr>
@@ -231,19 +231,19 @@ function CellMark({ cell, collect, memberId, period, name }: { cell: Cell; colle
   const label = periodLabel(period);
   if (cell.state === "paid")
     return (
-      <span className="font-bold text-emerald-700" title={`دُفع ${formatAmount(cell.amount, cell.currency)}${cell.entry ? `، القيد ${cell.entry.serial}` : ""}`}>
+      <span className="font-bold text-ok" title={`دُفع ${formatAmount(cell.amount, cell.currency)}${cell.entry ? `، القيد ${cell.entry.serial}` : ""}`}>
         ✓<span className="sr-only">دفع {label}</span>
       </span>
     );
   if (cell.state === "elsewhere")
     return (
-      <span className="text-brand-ink/45" title="دُفع في صندوق آخر">
+      <span className="text-brand-ink/60" title="دُفع في صندوق آخر">
         ✓<span className="sr-only">دفع {label} في صندوق آخر</span>
       </span>
     );
   if (cell.state === "exempt")
     return (
-      <span className="text-xs text-brand-ink/50" title={cell.sibling ? "معفى بحسب ترتيبه بين إخوته" : "معفى"}>
+      <span className="text-xs text-brand-ink/60" title={cell.sibling ? "معفى بحسب ترتيبه بين إخوته" : "معفى"}>
         معفى
       </span>
     );
@@ -260,26 +260,26 @@ function CellMark({ cell, collect, memberId, period, name }: { cell: Cell; colle
           aria-label={`${name}: ${label}`}
           className="h-5 w-5"
         />
-        {cell.percent !== null && <span className="text-[10px] text-brand-ink/55">−{cell.percent}٪</span>}
+        {cell.percent !== null && <span className="text-xs text-brand-ink/60">−{cell.percent}٪</span>}
       </label>
     );
-  return period.later ? <span className="text-brand-ink/25">·</span> : <span className="text-red-700/70" title="لم يدفع">—</span>;
+  return period.later ? <span className="text-brand-ink/25">·</span> : <span className="text-danger/70" title="لم يدفع">—</span>;
 }
 
 function Legend() {
   return (
     <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-brand-ink/60 print:hidden">
       <span>
-        <span className="font-bold text-emerald-700">✓</span> دفع هنا
+        <span className="font-bold text-ok">✓</span> دفع هنا
       </span>
       <span>
-        <span className="text-brand-ink/45">✓</span> دفع في صندوق آخر
+        <span className="text-brand-ink/60">✓</span> دفع في صندوق آخر
       </span>
       <span>— لم يدفع</span>
       <span>معفى: إعفاء كامل، أو بحسب ترتيبه بين إخوته؛ وتحت المربّع نسبة التخفيض</span>
       <span>تحت الاسم، مع حسم الإخوة والمجالس: صفته وترتيبه بين إخوته في الفترة الحالية</span>
       <span>
-        <span className="inline-block h-3 w-3 bg-gray-50 align-middle ring-1 ring-brand-purple/10" /> لا يُجمع منه هنا في هذه الفترة
+        <span className="inline-block h-3 w-3 bg-quiet-soft align-middle ring-1 ring-brand-purple/10" /> لا يُجمع منه هنا في هذه الفترة
       </span>
       <span>«المتأخّر»: ما عليه من الفترات التي بدأت</span>
     </p>

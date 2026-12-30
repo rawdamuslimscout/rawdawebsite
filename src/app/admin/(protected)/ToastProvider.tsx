@@ -66,39 +66,40 @@ export default function ToastProvider({
   return (
     <ToastContext.Provider value={value}>
       {children}
+      {/* Above the phone's bottom bar; at the reading-end corner on wide screens. */}
       <div
         dir="rtl"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 print:hidden sm:items-end sm:px-6"
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex flex-col items-center gap-2 px-4 print:hidden sm:px-6 md:bottom-5 md:items-end"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role={toast.kind === "success" ? "status" : "alert"}
-            className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-xl border p-3 shadow-lg backdrop-blur-sm animate-hub-in ${
-              toast.kind === "success"
-                ? "border-emerald-200 bg-emerald-50/95 text-emerald-800"
-                : toast.kind === "warning"
-                  ? "border-amber-200 bg-amber-50/95 text-amber-800"
-                  : "border-red-200 bg-red-50/95 text-red-700"
+            className={`anim-pop pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-xl border bg-surface p-3.5 shadow-pop ${
+              toast.kind === "success" ? "border-ok-line" : toast.kind === "warning" ? "border-warn-line" : "border-danger-line"
             }`}
           >
-            {toast.kind === "success" ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            ) : toast.kind === "warning" ? (
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            ) : (
-              <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            )}
-            <p className="flex-1 text-sm font-medium leading-snug">
-              {toast.message}
-            </p>
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                toast.kind === "success" ? "bg-ok-soft text-ok" : toast.kind === "warning" ? "bg-warn-soft text-warn" : "bg-danger-soft text-danger"
+              }`}
+            >
+              {toast.kind === "success" ? (
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              ) : toast.kind === "warning" ? (
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+              )}
+            </span>
+            <p className="flex-1 pt-0.5 text-sm font-medium leading-6 text-brand-ink">{toast.message}</p>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
-              className="shrink-0 rounded-full p-0.5 opacity-60 transition-opacity hover:opacity-100"
+              className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-brand-ink/60 transition-colors hover:bg-quiet-soft hover:text-brand-ink"
               aria-label="إغلاق"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ))}

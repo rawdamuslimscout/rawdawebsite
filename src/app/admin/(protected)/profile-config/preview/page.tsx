@@ -13,8 +13,8 @@ type PreviewField = Preview["sections"][number]["fields"][number];
 
 /** A field as an empty form would show it; nothing can be saved here. */
 function Sample({ field: f }: { field: PreviewField }) {
-  if (f.dataType === "FILE") return <p className="text-xs text-brand-ink/55">ملف: يُرفع من صفحة الوثائق في ملفّ العضو، ويتحقّق منه شخص آخر.</p>;
-  if (f.source === "CORE") return <p className="text-xs text-brand-ink/55">حقل أساسي: يُعبَّأ في صفحته من ملفّ العضو.</p>;
+  if (f.dataType === "FILE") return <p className="text-xs text-brand-ink/60">ملف: يُرفع من صفحة الوثائق في ملفّ العضو، ويتحقّق منه شخص آخر.</p>;
+  if (f.source === "CORE") return <p className="text-xs text-brand-ink/60">حقل أساسي: يُعبَّأ في صفحته من ملفّ العضو.</p>;
   switch (f.dataType) {
     case "LONG_TEXT":
       return <textarea disabled rows={2} className={inputClass} />;
@@ -83,7 +83,7 @@ export default async function ProfileConfigPreviewPage({ searchParams }: { searc
                   {f.categories.length > 0 && <Badge tone="amber">يُطلب من: {formCategoriesLabel(f.categories, preview.stages)}</Badge>}
                 </p>
                 <Sample field={f} />
-                {f.helpAr && <p className="mt-1 text-xs text-brand-ink/55">{f.helpAr}</p>}
+                {f.helpAr && <p className="mt-1 text-xs text-brand-ink/60">{f.helpAr}</p>}
                 {f.defaultValue !== null && (
                   <p className="mt-1 text-xs text-brand-ink/60">
                     القيمة الافتراضية:{" "}
@@ -98,7 +98,7 @@ export default async function ProfileConfigPreviewPage({ searchParams }: { searc
                   </p>
                 )}
                 {f.conditions.length > 0 && (
-                  <p className="mt-1 text-xs text-amber-800">
+                  <p className="mt-1 text-xs text-warn">
                     يظهر عندما: {f.conditions.map((c) => `${c.dependsOnKey} ${OPERATOR_LABELS[c.operator]} ${c.values.join(" أو ")}`).join("، و")}
                   </p>
                 )}

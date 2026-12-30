@@ -290,7 +290,7 @@ export default function ResourceManager({
         >
           {field.label}
           {required && (
-            <span className="mr-1 text-red-500" aria-hidden="true">
+            <span className="mr-1 text-danger" aria-hidden="true">
               *
             </span>
           )}
@@ -348,7 +348,7 @@ export default function ResourceManager({
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex h-16 w-16 items-center justify-center rounded-lg border border-brand-purple/10 bg-brand-purple-tint/40 text-[11px] font-medium text-brand-purple"
+                    className="flex h-16 w-16 items-center justify-center rounded-lg border border-brand-purple/10 bg-brand-purple-tint/40 text-xs font-medium text-brand-purple"
                   >
                     ملف
                   </a>
@@ -359,7 +359,7 @@ export default function ResourceManager({
                   aria-label="إزالة هذه الصورة"
                   onClick={() => handleRemoveFile(id, uploadKey, url)}
                   disabled={isBusy}
-                  className="absolute -left-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+                  className="absolute -left-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-danger-solid text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -379,11 +379,11 @@ export default function ResourceManager({
 
   function renderSaveBar(busy: boolean, label: string) {
     return (
-      <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center gap-3 border-t border-brand-purple/10 bg-white/95 px-5 py-3 backdrop-blur sm:static sm:col-span-2 sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+      <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center gap-3 border-t border-brand-purple/10 bg-surface/95 px-5 py-3 backdrop-blur sm:static sm:col-span-2 sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
         <button
           type="submit"
           disabled={isBusy}
-          className="flex min-h-11 items-center gap-2 rounded-full bg-brand-purple px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-purple-dark disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {busy ? "جارٍ الحفظ…" : label}
@@ -423,7 +423,7 @@ export default function ResourceManager({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ابحث في هذا القسم…"
-              className="w-full rounded-full border border-brand-purple/15 bg-white py-2.5 pl-3 pr-10 text-base outline-none transition-colors focus:border-brand-purple sm:text-sm"
+              className="w-full rounded-full border border-brand-purple/15 bg-surface py-2.5 pl-3 pr-10 text-base outline-none transition-colors focus:border-brand-purple sm:text-sm"
             />
           </div>
         )}
@@ -434,7 +434,7 @@ export default function ResourceManager({
           <button
             type="button"
             onClick={() => setCreateOpen((v) => !v)}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-brand-purple px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-brand-purple-dark"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-strong"
           >
             <Plus
               className={`h-4 w-4 transition-transform ${createOpen ? "rotate-45" : ""}`}
@@ -445,12 +445,12 @@ export default function ResourceManager({
       </div>
 
       {createOpen && (
-        <section className="mt-4 rounded-2xl border border-brand-purple/15 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="font-display text-lg font-semibold text-brand-ink">
+        <section className="mt-4 rounded-2xl border border-brand-purple/15 bg-surface p-5 shadow-sm sm:p-6">
+          <h2 className="text-lg font-semibold text-brand-ink">
             {addLabel}
           </h2>
           <p className="mt-1 text-xs text-brand-ink/70">
-            الحقول التي عليها <span className="text-red-500">*</span> مطلوبة.
+            الحقول التي عليها <span className="text-danger">*</span> مطلوبة.
           </p>
           <form
             ref={createFormRef}
@@ -467,7 +467,7 @@ export default function ResourceManager({
 
       <section className="mt-6 space-y-3">
         {rows.length === 0 && !createOpen && (
-          <p className="rounded-2xl border border-dashed border-brand-purple/20 bg-white/60 p-6 text-center text-sm text-brand-ink/70">
+          <p className="rounded-2xl border border-dashed border-brand-purple/20 bg-surface/60 p-6 text-center text-sm text-brand-ink/70">
             {embedded
               ? "لم يُضف أحد بعد."
               : `لا توجد عناصر في هذا القسم بعد. اضغط «${addLabel}» للبدء.`}
@@ -487,7 +487,7 @@ export default function ResourceManager({
           return (
             <details
               key={id}
-              className="group rounded-2xl border border-brand-purple/10 bg-white shadow-sm open:border-brand-purple/25"
+              className="group rounded-2xl border border-brand-purple/10 bg-surface shadow-sm open:border-brand-purple/25"
             >
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-5">
                 {thumb ? (
@@ -551,7 +551,7 @@ export default function ResourceManager({
                       e.stopPropagation();
                       handleDelete(id, rowLabel);
                     }}
-                    className="rounded-lg p-2 text-brand-ink/70 transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="rounded-lg p-2 text-brand-ink/70 transition-colors hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     {busyKey === `delete-${id}` ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -586,7 +586,7 @@ export default function ResourceManager({
                     key={child.config.key}
                     className="mt-6 rounded-2xl bg-brand-purple-tint/40 p-4 sm:p-5"
                   >
-                    <h3 className="mb-3 font-display text-base font-semibold text-brand-ink">
+                    <h3 className="mb-3 text-base font-semibold text-brand-ink">
                       {child.label}
                     </h3>
                     <ResourceManager

@@ -165,9 +165,9 @@ export function DocumentUploadForm({
       <fieldset disabled={busy} className="contents">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-gray-800">الوثيقة</span>
+            <span className="mb-1 block font-semibold text-brand-ink">الوثيقة</span>
             {replaces ? (
-              <span className="block py-2 text-gray-700">{replaces.fieldLabel ?? replaces.recordLabel ?? DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
+              <span className="block py-2 text-brand-ink/80">{replaces.fieldLabel ?? replaces.recordLabel ?? DOCUMENT_CATEGORY_LABELS[replaces.category]}</span>
             ) : (
               <select
                 className={inputClass}
@@ -212,7 +212,7 @@ export function DocumentUploadForm({
           </label>
           {record && !replaces && (
             <label className="block text-sm">
-              <span className="mb-1 block font-semibold text-gray-800">نوع الوثيقة</span>
+              <span className="mb-1 block font-semibold text-brand-ink">نوع الوثيقة</span>
               <select
                 className={inputClass}
                 value={category}
@@ -230,7 +230,7 @@ export function DocumentUploadForm({
             </label>
           )}
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-gray-800">من يطّلع عليها</span>
+            <span className="mb-1 block font-semibold text-brand-ink">من يطّلع عليها</span>
             <select className={inputClass} value={chosenClass} onChange={(e) => setSensitivity(e.target.value as DocumentClass)}>
               {allowedClasses.map((c) => (
                 <option key={c} value={c}>
@@ -240,26 +240,26 @@ export function DocumentUploadForm({
             </select>
           </label>
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1 block font-semibold text-gray-800">وصف الوثيقة (اختياري)</span>
+            <span className="mb-1 block font-semibold text-brand-ink">وصف الوثيقة (اختياري)</span>
             <input name="title" maxLength={200} className={inputClass} placeholder="مثلًا: شهادة الشارة الخشبية" />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-gray-800">تاريخ الإصدار (اختياري)</span>
+            <span className="mb-1 block font-semibold text-brand-ink">تاريخ الإصدار (اختياري)</span>
             <input type="date" name="issuedOn" className={inputClass} />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-semibold text-gray-800">تاريخ انتهاء الصلاحية (اختياري)</span>
+            <span className="mb-1 block font-semibold text-brand-ink">تاريخ انتهاء الصلاحية (اختياري)</span>
             <input type="date" name="expiresOn" className={inputClass} />
           </label>
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1 block font-semibold text-gray-800">الملف</span>
+            <span className="mb-1 block font-semibold text-brand-ink">الملف</span>
             <input type="file" name="file" accept={UPLOAD_ACCEPT} required className="block w-full text-sm" />
-            <span className="mt-1 block text-xs text-gray-500">PDF أو JPEG أو PNG أو WebP، حتى 10 ميغابايت.</span>
+            <span className="mt-1 block text-xs text-brand-ink/65">PDF أو JPEG أو PNG أو WebP، حتى 10 ميغابايت.</span>
           </label>
         </div>
         {progress !== null && (
           <div className="h-2 overflow-hidden rounded-full bg-brand-purple/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-            <div className="h-full bg-brand-purple transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
+            <div className="h-full bg-primary transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
           </div>
         )}
         <div>

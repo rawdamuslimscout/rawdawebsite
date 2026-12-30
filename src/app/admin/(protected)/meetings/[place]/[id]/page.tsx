@@ -94,23 +94,23 @@ function Notices({ data: { meeting: m, can, shown } }: { data: Data }) {
   const box = "mb-5 rounded-xl px-4 py-3 text-sm leading-6";
   if (m.cancelledAt)
     return (
-      <p className={`${box} bg-red-50 text-red-900`}>
+      <p className={`${box} bg-danger-soft text-danger`}>
         ألغاها حساب «{m.cancelledBy}» في {formatDateTime(m.cancelledAt)}. السبب: <Text value={m.cancelReason} />
-        {m.number && <span className="block text-xs text-red-900/75">يبقى المحضر برقمه، ولا يُعطى رقمه لمحضر آخر.</span>}
+        {m.number && <span className="block text-xs text-danger/75">يبقى المحضر برقمه، ولا يُعطى رقمه لمحضر آخر.</span>}
       </p>
     );
   if (!shown) return <p className={`${box} bg-brand-purple-tint text-brand-ink`}>يكتب أمين السرّ هذا المحضر الآن. يظهر ما فيه بعد إقفاله.</p>;
   if (m.state === "APPROVED")
     return (
-      <p className={`${box} bg-emerald-50 text-emerald-900`}>
+      <p className={`${box} bg-ok-soft text-ok`}>
         أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}.
-        <span className="block text-xs text-emerald-900/75">لا يتغيّر فيه شيء بعد إقفاله. التصحيح يُكتب في محضر الجلسة التالية.</span>
+        <span className="block text-xs text-ok/75">لا يتغيّر فيه شيء بعد إقفاله. التصحيح يُكتب في محضر الجلسة التالية.</span>
       </p>
     );
   // Closed before D120 and not approved then: closing it again ends it.
   if (m.state !== "CLOSED") return null;
   return (
-    <p className={`${box} bg-amber-50 text-amber-900`}>
+    <p className={`${box} bg-warn-soft text-warn`}>
       أقفله حساب «{m.closedBy}» في {formatDateTime(m.closedAt)}، ولم يكتمل إقفاله{can.close ? ": أقفِله من جديد أدناه." : "."}
     </p>
   );
@@ -140,7 +140,7 @@ function Heading({ data }: { data: Data }) {
               ]),
         ]}
       />
-      <p className="mt-4 text-xs leading-5 text-brand-ink/55">
+      <p className="mt-4 text-xs leading-5 text-brand-ink/60">
         سجّلها حساب «{m.createdBy}» في {formatDateTime(m.createdAt)}
         {/* Closed, who did that and when is said above. */}
         {m.updatedAt && (m.state === "PLANNED" || m.state === "DRAFT") && `، وآخر تغيير من حساب «${m.updatedBy}» في ${formatDateTime(m.updatedAt)}`}.
@@ -250,7 +250,7 @@ function Planned({ data }: { data: Data }) {
       <Items data={data} kinds={["TOPIC"]} />
       {invitation && (
         <Section title="الدعوة" description={`نصّها ولائحة المدعوّين: ${place.members}، في يوم الجلسة.`}>
-          {body.length === 0 && <p className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">لم يُكلَّف أحد بمهمّة هنا بعد، فلا أسماء في لائحة المدعوّين.</p>}
+          {body.length === 0 && <p className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">لم يُكلَّف أحد بمهمّة هنا بعد، فلا أسماء في لائحة المدعوّين.</p>}
           {/* The text follows what is saved: the form starts again when it changes. */}
           <CopyInvitation key={invitation} text={invitation} />
         </Section>
@@ -307,7 +307,7 @@ function Files({ data: { place, meeting: m, files, can } }: { data: Data }) {
               <li key={f.id} className={row}>
                 <span className="min-w-0">
                   <FileName name={f.originalName} size={f.sizeBytes} /> {f.afterClosing && <Badge>أُضيف بعد الإقفال</Badge>}
-                  <span className="block text-xs text-brand-ink/55">
+                  <span className="block text-xs text-brand-ink/60">
                     أضافه حساب «{f.uploadedBy}» في {formatDateTime(f.uploadedAt)}
                   </span>
                 </span>
@@ -356,7 +356,7 @@ function Attendance({ data: { place, meeting: m, attendance, body, can } }: { da
             const names = attendance.filter((a) => a.presence === p);
             return names.length ? (
               <div key={p}>
-                <dt className="text-xs font-semibold text-brand-ink/55">
+                <dt className="text-xs font-semibold text-brand-ink/60">
                   {MEETING_PRESENCE_LABELS[p]} ({names.length})
                 </dt>
                 <dd className="text-brand-ink">{names.map((a) => a.name).join("، ")}</dd>
@@ -420,7 +420,7 @@ function Letters({ data: { place, meeting: m, letters, letterOptions, can } }: {
           {letterOptions.map((l) => (
             <li key={l.id}>
               <label className="flex items-start gap-2 text-sm leading-6">
-                <input type="checkbox" name="letterId" value={l.id} defaultChecked={chosen.has(l.id)} className="mt-1.5 h-4 w-4 shrink-0 accent-brand-purple" />
+                <input type="checkbox" name="letterId" value={l.id} defaultChecked={chosen.has(l.id)} className="mt-1.5 h-4 w-4 shrink-0 accent-primary" />
                 <span>
                   <bdi dir="rtl" className="whitespace-nowrap font-semibold">
                     {l.number}
@@ -454,7 +454,7 @@ function Closing({ data: { place, meeting: m, attendance, items, files } }: { da
         <p className="text-sm leading-6 text-brand-ink/75">ارفع ملفّ المحضر، أو اكتب فيه موضوعًا أو مقرّرًا واحدًا على الأقلّ، لتُقفله.</p>
       ) : (
         <>
-          {missing.length > 0 && <p className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">لم يُسجَّل بعد: {missing.join("، ")}. يمكنك الإقفال من دونه.</p>}
+          {missing.length > 0 && <p className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm leading-6 text-warn">لم يُسجَّل بعد: {missing.join("، ")}. يمكنك الإقفال من دونه.</p>}
           <ActionForm
             action={closeMinutesAction.bind(null, place.key, m.id)}
             submitLabel="إقفال المحضر"

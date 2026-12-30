@@ -73,7 +73,7 @@ export default async function RegisterPage({
               key={t.dir}
               href={`${base}?dir=${t.dir}&year=${year}`}
               aria-current={t.current ? "page" : undefined}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold ${t.current ? "bg-brand-purple text-white" : "text-brand-purple hover:bg-brand-purple-tint"}`}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold ${t.current ? "bg-primary text-white" : "text-brand-purple hover:bg-brand-purple-tint"}`}
             >
               {t.label}
               {t.waiting > 0 && ` (بانتظار التسجيل: ${t.waiting})`}
@@ -92,7 +92,7 @@ export default async function RegisterPage({
           >
             <ul className="space-y-3">
               {waiting.map((w) => (
-                <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-line bg-warn-soft/50 p-3">
                   <span className="min-w-0 text-sm leading-6">
                     <span className="block font-semibold text-brand-ink">
                       <Text value={w.subject} />
@@ -146,7 +146,7 @@ export default async function RegisterPage({
             {q ? "لا كتب تطابق البحث في هذه السنة." : incoming ? `لا كتب واردة مسجّلة في سنة ${year}.` : `لا كتب صادرة مسجّلة في سنة ${year}.`}
           </Empty>
         ) : (
-          <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+          <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
             {letters.map((l) => (
               <LetterRow key={l.id} line={l} href={`${base}/${l.id}`} />
             ))}
@@ -168,7 +168,7 @@ function LetterRow({ line: l, href }: { line: Line; href: string }) {
           <span className={`min-w-0 font-semibold text-brand-ink ${l.cancelledAt ? "line-through" : ""}`}>
             <LetterNo value={letterNumber(l)} className="me-1 text-brand-purple" /> <Text value={l.subject} />
           </span>
-          <span className="text-xs text-brand-ink/55">
+          <span className="text-xs text-brand-ink/60">
             <Day value={l.date} />
           </span>
         </span>

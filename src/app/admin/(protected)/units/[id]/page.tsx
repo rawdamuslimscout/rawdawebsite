@@ -72,7 +72,7 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
                   <Link href={`/admin/badges/${badgeGuide.key}`} className="font-semibold text-brand-turquoise-dark hover:underline">
                     {badgeGuide.titleAr}
                   </Link>
-                  <span className="text-brand-ink/55">{badgeGuide.own ? " (محدَّد للوحدة)" : " (دليل المرحلة)"}</span>
+                  <span className="text-brand-ink/60">{badgeGuide.own ? " (محدَّد للوحدة)" : " (دليل المرحلة)"}</span>
                 </>
               ),
             },
@@ -144,7 +144,7 @@ export default async function UnitPage({ params }: { params: Promise<{ id: strin
                       {g.name}
                     </Link>{" "}
                     <Badge tone="gray">{g.members} أعضاء</Badge> {!g.isActive && <Badge tone="gray">مؤرشفة</Badge>}
-                    {g.description && <p className="mt-1 text-xs text-brand-ink/55">{g.description}</p>}
+                    {g.description && <p className="mt-1 text-xs text-brand-ink/60">{g.description}</p>}
                   </div>
                   {can.manageGroups && (
                     <div className="flex flex-wrap gap-2">

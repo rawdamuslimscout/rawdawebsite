@@ -17,7 +17,7 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : u
 const cell = "border border-brand-purple/10 px-2 py-1.5 text-start align-top print:border-brand-ink/30";
 
 const Amount = ({ cents, currency }: { cents: Cents; currency: FundCurrencyKey }) => (
-  <bdi dir="ltr" className={`whitespace-nowrap ${cents < 0 ? "text-red-700 print:text-black" : ""}`}>
+  <bdi dir="ltr" className={`whitespace-nowrap ${cents < 0 ? "text-danger print:text-black" : ""}`}>
     {formatAmount(cents, currency)}
   </bdi>
 );
@@ -171,7 +171,7 @@ function CurrencyYear({ data, currency: c, base }: { data: Year; currency: FundC
             </td>
           </tr>
           {data.months.map((m) => (
-            <tr key={m.key} className={m.later ? "text-brand-ink/40" : undefined}>
+            <tr key={m.key} className={m.later ? "text-brand-ink/60" : undefined}>
               <th scope="row" className={`${cell} font-normal`}>
                 {m.later ? (
                   monthLabel(m.year, m.month)

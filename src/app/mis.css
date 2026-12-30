@@ -1,0 +1,315 @@
+/* ------------------------------------------------------------------
+   The system's own look (mis): imported only by the admin and sign-in
+   layouts, so the public site never loads it.
+
+   Every colour is a variable read by tailwind.config.ts. `.mis` is the
+   wrapper both layouts render; its data attributes come from the
+   visitor's display settings (src/lib/display-prefs.ts):
+     data-theme    light | dark | auto
+     data-text     md | lg | xl
+     data-contrast normal | more
+
+   Layout idea: a deep-purple rail carries the navigation (gold marks
+   where you are), the work happens on white sheets over a cool lilac
+   canvas, and colour inside the sheets always means something (state).
+------------------------------------------------------------------- */
+
+.mis {
+  /* canvas, sheets, ink */
+  --rf-cream: 245 244 250;
+  --rf-surface: 255 255 255;
+  --rf-ink: 28 20 46;
+  /* the troop's purple and its helpers */
+  --rf-purple: 75 42 130;
+  --rf-purple-dark: 44 23 80;
+  --rf-purple-light: 120 86 181;
+  --rf-purple-tint: 239 234 250;
+  --rf-turquoise: 47 191 186;
+  --rf-turquoise-dark: 14 104 101;
+  --rf-turquoise-tint: 228 246 245;
+  --rf-yellow: 240 180 41;
+  --rf-yellow-dark: 200 138 10;
+  --rf-primary: 75 42 130;
+  --rf-primary-strong: 52 28 94;
+  /* the rail */
+  --rf-side: 33 18 62;
+  --rf-side-raised: 52 33 92;
+  --rf-side-fg: 238 232 250;
+  /* states */
+  --rf-danger: 168 28 40;
+  --rf-danger-soft: 254 241 241;
+  --rf-danger-line: 247 200 202;
+  --rf-danger-solid: 196 36 48;
+  --rf-warn: 128 72 6;
+  --rf-warn-soft: 255 246 226;
+  --rf-warn-line: 246 214 140;
+  --rf-warn-solid: 214 138 8;
+  --rf-ok: 12 100 66;
+  --rf-ok-soft: 231 247 239;
+  --rf-ok-line: 166 222 192;
+  --rf-ok-solid: 14 126 82;
+  --rf-quiet: 86 80 102;
+  --rf-quiet-soft: 239 238 244;
+  --rf-quiet-line: 214 211 224;
+  --rf-quiet-solid: 108 102 124;
+  --rf-purple-boost: 1;
+  --rf-ink-boost: 1;
+
+  /* Small text a step larger than the public site's: lists and hints are read all day. */
+  --rf-text-xs: 0.8125rem;
+  --rf-leading-xs: 1.25rem;
+  --rf-text-sm: 0.9375rem;
+  --rf-leading-sm: 1.5rem;
+
+  --mis-shadow-sheet: 0 1px 2px rgb(28 20 46 / 0.05), 0 6px 20px -12px rgb(28 20 46 / 0.18);
+  --mis-shadow-pop: 0 2px 6px rgb(28 20 46 / 0.08), 0 24px 48px -16px rgb(28 20 46 / 0.35);
+
+  font-family: var(--font-mis), var(--font-sans), system-ui, sans-serif;
+  color: rgb(var(--rf-ink));
+  background-color: rgb(var(--rf-cream));
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Dark: the same roles, redrawn (not inverted) ---- */
+@media screen {
+  .mis[data-theme="dark"] {
+    --rf-cream: 17 13 27;
+    --rf-surface: 31 24 49;
+    --rf-ink: 238 234 248;
+    --rf-purple: 192 172 246;
+    --rf-purple-dark: 40 27 72;
+    --rf-purple-light: 150 122 216;
+    --rf-purple-tint: 45 35 74;
+    --rf-turquoise-dark: 104 216 210;
+    --rf-turquoise-tint: 18 50 52;
+    --rf-primary: 118 86 190;
+    --rf-primary-strong: 136 104 208;
+    --rf-side: 22 15 38;
+    --rf-side-raised: 46 34 78;
+    --rf-danger: 255 168 168;
+    --rf-danger-soft: 62 22 28;
+    --rf-danger-line: 116 42 50;
+    --rf-danger-solid: 206 52 62;
+    --rf-warn: 250 204 120;
+    --rf-warn-soft: 58 42 14;
+    --rf-warn-line: 112 82 26;
+    --rf-ok: 128 222 174;
+    --rf-ok-soft: 16 48 36;
+    --rf-ok-line: 32 92 66;
+    --rf-quiet: 186 180 202;
+    --rf-quiet-soft: 40 33 58;
+    --rf-quiet-line: 66 58 90;
+    --rf-quiet-solid: 132 124 152;
+    --rf-purple-boost: 1.7;
+    --rf-ink-boost: 1.12;
+    --mis-shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -14px rgb(0 0 0 / 0.7);
+    --mis-shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 24px 48px -16px rgb(0 0 0 / 0.8);
+    color-scheme: dark;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  .mis[data-theme="auto"] {
+    --rf-cream: 17 13 27;
+    --rf-surface: 31 24 49;
+    --rf-ink: 238 234 248;
+    --rf-purple: 192 172 246;
+    --rf-purple-dark: 40 27 72;
+    --rf-purple-light: 150 122 216;
+    --rf-purple-tint: 45 35 74;
+    --rf-turquoise-dark: 104 216 210;
+    --rf-turquoise-tint: 18 50 52;
+    --rf-primary: 118 86 190;
+    --rf-primary-strong: 136 104 208;
+    --rf-side: 22 15 38;
+    --rf-side-raised: 46 34 78;
+    --rf-danger: 255 168 168;
+    --rf-danger-soft: 62 22 28;
+    --rf-danger-line: 116 42 50;
+    --rf-danger-solid: 206 52 62;
+    --rf-warn: 250 204 120;
+    --rf-warn-soft: 58 42 14;
+    --rf-warn-line: 112 82 26;
+    --rf-ok: 128 222 174;
+    --rf-ok-soft: 16 48 36;
+    --rf-ok-line: 32 92 66;
+    --rf-quiet: 186 180 202;
+    --rf-quiet-soft: 40 33 58;
+    --rf-quiet-line: 66 58 90;
+    --rf-quiet-solid: 132 124 152;
+    --rf-purple-boost: 1.7;
+    --rf-ink-boost: 1.12;
+    --mis-shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -14px rgb(0 0 0 / 0.7);
+    --mis-shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 24px 48px -16px rgb(0 0 0 / 0.8);
+    color-scheme: dark;
+  }
+}
+
+/* ---- Higher contrast: muted text and hairlines get stronger, in either theme ---- */
+@media screen {
+  .mis[data-contrast="more"] {
+    --rf-ink-boost: 1.7;
+    --rf-purple-boost: 2.6;
+    --rf-ink: 12 8 22;
+    --rf-quiet: 50 46 62;
+    --rf-quiet-line: 150 146 164;
+    --rf-danger: 140 14 26;
+    --rf-warn: 100 54 0;
+    --rf-ok: 6 80 50;
+    --rf-turquoise-dark: 8 84 82;
+  }
+  .mis[data-contrast="more"][data-theme="dark"] {
+    --rf-ink: 255 255 255;
+    --rf-purple: 214 200 252;
+    --rf-quiet: 222 218 234;
+    --rf-quiet-line: 128 120 152;
+    --rf-danger: 255 196 196;
+    --rf-warn: 255 222 150;
+    --rf-ok: 160 240 200;
+    --rf-turquoise-dark: 140 232 226;
+    --rf-purple-boost: 3;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  .mis[data-contrast="more"][data-theme="auto"] {
+    --rf-ink: 255 255 255;
+    --rf-purple: 214 200 252;
+    --rf-quiet: 222 218 234;
+    --rf-quiet-line: 128 120 152;
+    --rf-danger: 255 196 196;
+    --rf-warn: 255 222 150;
+    --rf-ok: 160 240 200;
+    --rf-turquoise-dark: 140 232 226;
+    --rf-purple-boost: 3;
+  }
+}
+
+/* ---- What sits outside the wrapper: the page's own background and the text size ---- */
+html:has(.mis) body {
+  background-color: #f5f4fa;
+}
+html:has(.mis[data-theme="dark"]) body {
+  background-color: #110d1b;
+}
+@media (prefers-color-scheme: dark) {
+  html:has(.mis[data-theme="auto"]) body {
+    background-color: #110d1b;
+  }
+}
+/* Everything is sized in rem, so one number enlarges text, controls and spacing together. */
+html:has(.mis[data-text="lg"]) {
+  font-size: 112.5%;
+}
+html:has(.mis[data-text="xl"]) {
+  font-size: 125%;
+}
+@media print {
+  html:has(.mis) {
+    font-size: 100%;
+  }
+  html:has(.mis) body {
+    background-color: #fff;
+  }
+}
+
+/* ---- Shared pieces ---- */
+.mis .sheet {
+  border-radius: 1rem;
+  border: 1px solid rgb(var(--rf-purple) / calc(0.1 * var(--rf-purple-boost)));
+  background-color: rgb(var(--rf-surface));
+  box-shadow: var(--mis-shadow-sheet);
+}
+.mis .shadow-pop {
+  box-shadow: var(--mis-shadow-pop);
+}
+
+/* Page titles keep the troop's display face; everything else is the reading face. */
+.mis h2,
+.mis h3,
+.mis h4 {
+  letter-spacing: 0;
+}
+
+/* Native controls follow the theme. */
+.mis input,
+.mis select,
+.mis textarea {
+  color: rgb(var(--rf-ink));
+}
+.mis select {
+  background-color: rgb(var(--rf-surface));
+}
+.mis ::placeholder {
+  color: rgb(var(--rf-ink) / 0.5);
+  opacity: 1;
+}
+.mis input[type="checkbox"],
+.mis input[type="radio"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+/* Thin, quiet scrollbars inside panels. */
+.mis .scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rf-purple) / 0.25) transparent;
+}
+.mis .scroll-rail {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+/* A sheet that opens (menus, the search, dialogs): one short movement that answers the click. */
+@keyframes mis-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes mis-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes mis-slide {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.mis .anim-pop {
+  animation: mis-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mis .anim-rise {
+  animation: mis-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mis .anim-slide {
+  animation: mis-slide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mis .anim-pop,
+  .mis .anim-rise,
+  .mis .anim-slide {
+    animation: none;
+  }
+}
+
+/* Phones with a home indicator: the bottom bar and its page keep clear of it. */
+.mis .pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* The display face is for a page's title and the troop's name; headings inside a page use the reading face. */
+.mis main :is(h2, h3, h4) {
+  font-family: inherit;
+}

@@ -115,10 +115,10 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
                                   <label key={o.permission} className={`flex items-start gap-2 text-sm leading-6 ${disabled ? "opacity-60" : ""}`}>
                                     {/* A box that can't be changed isn't sent: what is on stays on. */}
                                     {disabled && o.on && <input type="hidden" name="on" value={o.permission} />}
-                                    <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-brand-purple" />
+                                    <input type="checkbox" name="on" value={o.permission} defaultChecked={o.on} disabled={disabled} className="mt-1.5 accent-primary" />
                                     <span>
                                       {o.label}
-                                      {o.byDefault && <span className="text-xs text-brand-ink/50"> (من صلاحياتها الأصلية)</span>}
+                                      {o.byDefault && <span className="text-xs text-brand-ink/60"> (من صلاحياتها الأصلية)</span>}
                                     </span>
                                   </label>
                                 );

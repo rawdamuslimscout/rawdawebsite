@@ -119,14 +119,14 @@ export default function CommandPalette({
   const memberCount = items.filter((i) => i.kind === "member").length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[12vh] sm:p-6 sm:pt-[14vh]" role="dialog" aria-modal="true" aria-label="البحث في البوابة" dir="rtl">
-      <div className="absolute inset-0 bg-brand-ink/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-brand-purple/10 bg-white shadow-2xl" onKeyDown={onKeyDown}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[8vh] sm:p-6 sm:pt-[14vh]" role="dialog" aria-modal="true" aria-label="البحث في البوابة" dir="rtl">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="anim-pop relative w-full max-w-xl overflow-hidden rounded-2xl border border-brand-purple/15 bg-surface shadow-pop" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-3 border-b border-brand-purple/10 px-4">
           {searching ? (
             <Loader2 className="h-5 w-5 shrink-0 animate-spin text-brand-purple" aria-hidden="true" />
           ) : (
-            <Search className="h-5 w-5 shrink-0 text-brand-ink/40" aria-hidden="true" />
+            <Search className="h-5 w-5 shrink-0 text-brand-ink/60" aria-hidden="true" />
           )}
           <input
             ref={inputRef}
@@ -136,13 +136,13 @@ export default function CommandPalette({
             aria-label="البحث"
             aria-controls="palette-results"
             aria-activedescendant={items[active] ? `palette-${active}` : undefined}
-            className="h-14 w-full bg-transparent text-base text-brand-ink outline-none placeholder:text-brand-ink/40"
+            className="h-14 w-full bg-transparent text-base text-brand-ink outline-none placeholder:text-brand-ink/60"
           />
-          <kbd className="hidden rounded-md border border-brand-purple/15 px-1.5 py-0.5 text-[10px] text-brand-ink/45 sm:block">Esc</kbd>
+          <kbd className="hidden rounded-md border border-brand-purple/15 px-1.5 py-0.5 text-xs text-brand-ink/60 sm:block">Esc</kbd>
         </div>
         <ul id="palette-results" ref={listRef} role="listbox" className="max-h-[55vh] overflow-y-auto p-2">
           {items.length === 0 && (
-            <li className="px-3 py-8 text-center text-sm text-brand-ink/50">
+            <li className="px-3 py-8 text-center text-sm text-brand-ink/60">
               {searching ? "جارٍ البحث…" : query.trim().length >= 2 && canSearchMembers ? "لا نتائج تطابق ما كتبت." : "لا صفحة بهذا الاسم."}
             </li>
           )}
@@ -152,7 +152,7 @@ export default function CommandPalette({
             return (
               <li key={item.key} role="presentation">
                 {first && (
-                  <p className="px-3 pb-1 pt-2 text-[11px] font-bold text-brand-ink/45">
+                  <p className="px-3 pb-1 pt-2 text-xs font-bold text-brand-ink/60">
                     {item.kind === "member" ? `الأعضاء${memberCount === 8 ? " (أوّل 8)" : ""}` : "الصفحات"}
                   </p>
                 )}
@@ -164,18 +164,18 @@ export default function CommandPalette({
                   aria-selected={i === active}
                   onMouseMove={() => setActive(i)}
                   onClick={() => go(item)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-right ${i === active ? "bg-brand-purple-tint" : ""}`}
+                  className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-right ${i === active ? "bg-brand-purple-tint" : ""}`}
                 >
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                      i === active ? "bg-brand-purple text-white" : "bg-brand-cream text-brand-ink/50"
+                      i === active ? "bg-primary text-white" : "bg-quiet-soft text-brand-ink/65"
                     }`}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-brand-ink">{item.title}</span>
-                    <span className="block truncate text-xs text-brand-ink/50" dir="auto">
+                    <span className="block truncate text-xs text-brand-ink/60" dir="auto">
                       {item.hint}
                     </span>
                   </span>
@@ -185,7 +185,7 @@ export default function CommandPalette({
             );
           })}
         </ul>
-        <div className="hidden items-center gap-4 border-t border-brand-purple/10 bg-brand-cream/50 px-4 py-2 text-[11px] text-brand-ink/50 sm:flex">
+        <div className="hidden items-center gap-4 border-t border-brand-purple/10 bg-quiet-soft/70 px-4 py-2 text-xs text-brand-ink/60 sm:flex">
           <span>↑ ↓ للتنقّل</span>
           <span>Enter للفتح</span>
           <span>Esc للإغلاق</span>

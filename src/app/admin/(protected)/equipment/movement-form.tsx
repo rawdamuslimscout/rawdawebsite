@@ -43,7 +43,7 @@ export function MovementForm({
             key={k}
             className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${kind === k ? "border-brand-purple bg-brand-purple-tint text-brand-purple" : "border-brand-purple/15 text-brand-ink"}`}
           >
-            <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="accent-brand-purple" />
+            <input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="accent-primary" />
             {MOVEMENT_LABELS[k]}
           </label>
         ))}

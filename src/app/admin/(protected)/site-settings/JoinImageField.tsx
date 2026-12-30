@@ -61,7 +61,7 @@ export default function JoinImageField({
       <div className="flex flex-wrap items-center gap-2">
         <label
           htmlFor={inputId}
-          className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-brand-purple/20 bg-white px-5 text-sm font-bold text-brand-purple hover:bg-brand-purple-tint/40 focus-within:ring-2 focus-within:ring-brand-purple/30"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-brand-purple/20 bg-surface px-5 text-sm font-bold text-brand-purple hover:bg-brand-purple-tint/40 focus-within:ring-2 focus-within:ring-brand-purple/30"
         >
           <ImagePlus className="h-4 w-4" aria-hidden="true" />
           {previewSrc ? "اختيار صورة أخرى" : "اختيار صورة"}
@@ -90,7 +90,7 @@ export default function JoinImageField({
           <button
             type="button"
             onClick={() => setRemoved(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-red-700 hover:bg-red-50"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-danger hover:bg-danger-soft"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             إزالة الصورة
@@ -115,7 +115,7 @@ export default function JoinImageField({
         </p>
       )}
       {!file && removed && savedUrl && (
-        <p className="mt-2 text-xs font-semibold text-red-700">
+        <p className="mt-2 text-xs font-semibold text-danger">
           ستُزال الصورة عند الحفظ، وتُستخدم صورة من المعرض بدلًا منها.
         </p>
       )}
@@ -188,12 +188,12 @@ function PreviewContent({ compact = false }: { compact?: boolean }) {
         <p className={`font-display font-bold text-white ${compact ? "text-base" : "text-xl sm:text-3xl"}`}>
           انضمّوا إلينا
         </p>
-        <p className={`mt-1 font-semibold text-brand-yellow ${compact ? "text-[8px]" : "text-[10px] sm:text-xs"}`}>
+        <p className={`mt-1 font-semibold text-brand-yellow ${compact ? "text-[8px]" : "text-xs sm:text-xs"}`}>
           موعد الاجتماع الأسبوعي
         </p>
         <span
           className={`mt-2 rounded-full bg-brand-yellow font-bold text-brand-purple-dark ${
-            compact ? "px-3 py-1 text-[7px]" : "px-4 py-1.5 text-[9px] sm:text-[11px]"
+            compact ? "px-3 py-1 text-[7px]" : "px-4 py-1.5 text-[9px] sm:text-xs"
           }`}
         >
           ابدأوا الانتساب عبر واتساب

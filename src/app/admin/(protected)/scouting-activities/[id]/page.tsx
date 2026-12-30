@@ -27,10 +27,10 @@ type Status = keyof typeof ATTENDANCE_STATUS_LABELS;
 const STATUSES = Object.keys(ATTENDANCE_STATUS_LABELS) as Status[];
 const TONE: Record<Status, "green" | "amber" | "red" | "gray"> = { PRESENT: "green", LATE: "amber", ABSENT: "red", EXCUSED: "gray" };
 const CHECKED: Record<Status, string> = {
-  PRESENT: "has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-600 has-[:checked]:text-white",
-  LATE: "has-[:checked]:border-amber-500 has-[:checked]:bg-amber-500 has-[:checked]:text-white",
-  ABSENT: "has-[:checked]:border-red-600 has-[:checked]:bg-red-600 has-[:checked]:text-white",
-  EXCUSED: "has-[:checked]:border-gray-500 has-[:checked]:bg-gray-500 has-[:checked]:text-white",
+  PRESENT: "has-[:checked]:border-ok-solid has-[:checked]:bg-ok-solid has-[:checked]:text-white",
+  LATE: "has-[:checked]:border-warn-solid has-[:checked]:bg-warn-solid has-[:checked]:text-white",
+  ABSENT: "has-[:checked]:border-danger-solid has-[:checked]:bg-danger-solid has-[:checked]:text-white",
+  EXCUSED: "has-[:checked]:border-quiet-solid has-[:checked]:bg-quiet-solid has-[:checked]:text-white",
 };
 
 /** The four statuses of one line, as buttons (radio inputs: "s:<memberId>"). */
@@ -40,7 +40,7 @@ function StatusPicker({ line }: { line: Line }) {
       {STATUSES.map((s) => (
         <label
           key={s}
-          className={`cursor-pointer select-none rounded-lg border border-brand-purple/15 bg-white px-2.5 py-1 text-xs font-bold text-brand-ink/70 transition-colors hover:bg-brand-purple-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-purple/30 ${CHECKED[s]}`}
+          className={`cursor-pointer select-none rounded-lg border border-brand-purple/15 bg-surface px-2.5 py-1 text-xs font-bold text-brand-ink/70 transition-colors hover:bg-brand-purple-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-purple/30 ${CHECKED[s]}`}
         >
           <input type="radio" name={`s:${line.memberId}`} value={s} defaultChecked={line.row?.status === s} className="sr-only" />
           {ATTENDANCE_STATUS_LABELS[s]}
@@ -60,7 +60,7 @@ function SheetTable({ lines }: { lines: Line[] }) {
         <tr key={l.memberId}>
           <td className="px-2 py-2.5">
             <span className="font-semibold text-brand-ink">{l.fullName}</span>
-            <span className="ms-2 text-xs text-brand-ink/50" dir="ltr">
+            <span className="ms-2 text-xs text-brand-ink/60" dir="ltr">
               {l.memberCode}
             </span>
             {!l.expected && (
@@ -69,14 +69,14 @@ function SheetTable({ lines }: { lines: Line[] }) {
               </span>
             )}
           </td>
-          <td className="px-2 py-2.5 text-brand-ink/70">{placeOf(l) || <span className="text-brand-ink/40">—</span>}</td>
+          <td className="px-2 py-2.5 text-brand-ink/70">{placeOf(l) || <span className="text-brand-ink/60">—</span>}</td>
           <td className="px-2 py-2.5">
             {l.canRecord ? (
               <StatusPicker line={l} />
             ) : l.row ? (
               <Badge tone={TONE[l.row.status]}>{ATTENDANCE_STATUS_LABELS[l.row.status]}</Badge>
             ) : (
-              <span className="text-xs text-brand-ink/45">لم يُسجَّل</span>
+              <span className="text-xs text-brand-ink/60">لم يُسجَّل</span>
             )}
           </td>
           <td className="px-2 py-2.5">
@@ -165,7 +165,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
                   }}
                   today={todayKey}
                 />
-                <p className="text-xs leading-5 text-brand-ink/55">
+                <p className="text-xs leading-5 text-brand-ink/60">
                   لا يتغيّر مكان النشاط (الفوج أو الوحدة أو المجموعة) بعد إنشائه. ولا تُقبل تواريخ تُخرج يومًا سُجّل فيه حضور.
                 </p>
               </ActionForm>
@@ -185,7 +185,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
                 </ActionForm>
               </Disclosure>
             ) : (
-              <p className="max-w-md text-xs leading-5 text-brand-ink/55">لا يُلغى نشاط سُجّل فيه حضور أو ضيوف: يُحذف كلّ تسجيل خاطئ بسببه أوّلًا.</p>
+              <p className="max-w-md text-xs leading-5 text-brand-ink/60">لا يُلغى نشاط سُجّل فيه حضور أو ضيوف: يُحذف كلّ تسجيل خاطئ بسببه أوّلًا.</p>
             )}
           </div>
         )}
@@ -205,7 +205,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
                   href={`/admin/scouting-activities/${a.id}?day=${d}`}
                   aria-current={d === day ? "page" : undefined}
                   dir="ltr"
-                  className={`rounded-xl border px-3 py-1.5 text-sm font-semibold ${d === day ? "border-brand-purple bg-brand-purple text-white" : "border-brand-purple/15 bg-white text-brand-purple hover:bg-brand-purple-tint"}`}
+                  className={`rounded-xl border px-3 py-1.5 text-sm font-semibold ${d === day ? "border-brand-purple bg-primary text-white" : "border-brand-purple/15 bg-surface text-brand-purple hover:bg-brand-purple-tint"}`}
                 >
                   {d}
                 </Link>
@@ -345,7 +345,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
                 <h3 className="mb-2 text-sm font-bold text-brand-ink/70">تسجيلات محذوفة</h3>
                 <ul className="space-y-1.5 text-sm">
                   {removed.map((r) => (
-                    <li key={r.id} className="rounded-lg bg-red-50/40 px-3 py-2 text-brand-ink/70">
+                    <li key={r.id} className="rounded-lg bg-danger-soft/40 px-3 py-2 text-brand-ink/70">
                       <span className="line-through">
                         {r.fullName}: {ATTENDANCE_STATUS_LABELS[r.status]}
                       </span>
@@ -367,7 +367,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
               ) : (
                 <ul className="space-y-1.5 text-sm">
                   {guests.map((g) => (
-                    <li key={g.id} className={`rounded-lg px-3 py-2 ${g.removed ? "bg-red-50/40 text-brand-ink/60" : "bg-brand-cream/60 text-brand-ink"}`}>
+                    <li key={g.id} className={`rounded-lg px-3 py-2 ${g.removed ? "bg-danger-soft/40 text-brand-ink/60" : "bg-brand-cream/60 text-brand-ink"}`}>
                       <span className={g.removed ? "line-through" : "font-semibold"}>{g.fullName}</span>
                       {g.note && <span className="ms-2 text-xs text-brand-ink/60">{g.note}</span>}
                       {g.removed && (

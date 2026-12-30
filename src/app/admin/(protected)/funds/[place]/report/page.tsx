@@ -72,7 +72,7 @@ export default async function FundReportPage({
         </nav>
       </div>
 
-      <article className="rounded-2xl border border-brand-purple/10 bg-white p-6 text-sm leading-7 text-brand-ink shadow-sm print:border-0 print:p-0 print:text-black print:shadow-none">
+      <article className="rounded-2xl border border-brand-purple/10 bg-surface p-6 text-sm leading-7 text-brand-ink shadow-sm print:border-0 print:p-0 print:text-black print:shadow-none">
         <header className="mb-6 text-center">
           <p className="mb-2">بسم الله الرحمن الرحيم</p>
           {site.parent && <p className="font-semibold">{site.parent}</p>}
@@ -91,7 +91,7 @@ export default async function FundReportPage({
 
         {lines.length > 0 && (
           <section className="mt-6 break-inside-avoid-page">
-            <h2 className="mb-2 font-display text-base font-bold">قيود الشهر</h2>
+            <h2 className="mb-2 text-base font-bold">قيود الشهر</h2>
             <table className="w-full border-collapse text-right text-xs">
               <thead>
                 <tr>
@@ -160,7 +160,7 @@ function CurrencyPart({ book, currency: c }: { book: Book; currency: FundCurrenc
   ];
   return (
     <section className="mb-5 break-inside-avoid">
-      <h2 className="mb-2 font-display text-base font-bold">{FUND_CURRENCY_LABELS[c]}</h2>
+      <h2 className="mb-2 text-base font-bold">{FUND_CURRENCY_LABELS[c]}</h2>
       <table className="w-full border-collapse text-right">
         <tbody>
           {rows.map((r) => (

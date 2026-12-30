@@ -56,12 +56,12 @@ export default function IssueLink({
       </button>
 
       {issued && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
-          <p className="font-semibold text-emerald-800">
+        <div className="rounded-xl border border-ok-line bg-ok-soft p-4 text-sm">
+          <p className="font-semibold text-ok">
             الرابط صالح مرّة واحدة لمدّة 24 ساعة. لن يظهر مرّة أخرى: انسخه الآن.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code dir="ltr" className="block max-w-full flex-1 overflow-x-auto rounded-lg bg-white px-3 py-2 text-xs text-brand-ink">
+            <code dir="ltr" className="block max-w-full flex-1 overflow-x-auto rounded-lg bg-surface px-3 py-2 text-xs text-brand-ink">
               {issued.url}
             </code>
             <button

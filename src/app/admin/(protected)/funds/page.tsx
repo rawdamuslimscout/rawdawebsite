@@ -52,7 +52,7 @@ function FundCard({ place: p }: { place: Place }) {
       <Link href={`/admin/funds/${p.key}`} className="block h-full rounded-xl border border-brand-purple/10 p-4 hover:bg-brand-purple-tint/50">
         <span className="font-semibold text-brand-ink">{p.title}</span>
         <span className="mt-2 block text-sm text-brand-ink/80">
-          <span className="block text-xs text-brand-ink/55">الرصيد</span>
+          <span className="block text-xs text-brand-ink/60">الرصيد</span>
           <Balances balance={p.balance} />
         </span>
         {p.level !== "TROOP" && (

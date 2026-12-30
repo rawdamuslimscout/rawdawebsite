@@ -136,7 +136,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                         <span className="font-semibold text-brand-ink">{m.fullName}</span>
                         <StatusBadges m={m} />
                       </span>
-                      <span className="mt-0.5 block text-xs text-brand-ink/55">
+                      <span className="mt-0.5 block text-xs text-brand-ink/60">
                         <bdi dir="ltr">{m.memberCode}</bdi> · {m.unit?.title ?? "بلا وحدة"}
                         {m.groups.length ? ` · ${m.groups.map((g) => g.name).join("، ")}` : ""}
                       </span>
@@ -162,7 +162,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                     <td className="px-2 py-2.5 text-xs" dir="ltr">
                       {m.memberCode}
                     </td>
-                    <td className="px-2 py-2.5">{m.unit?.title ?? <span className="text-brand-ink/40">بلا وحدة</span>}</td>
+                    <td className="px-2 py-2.5">{m.unit?.title ?? <span className="text-brand-ink/60">بلا وحدة</span>}</td>
                     <td className="px-2 py-2.5">{m.groups.map((g) => g.name).join("، ")}</td>
                     <td className="px-2 py-2.5">
                       <StatusBadges m={m} />

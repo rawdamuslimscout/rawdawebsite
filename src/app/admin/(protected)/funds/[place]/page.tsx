@@ -118,7 +118,7 @@ export default async function FundPage({
         {lines.length === 0 ? (
           <Empty>لا قيود في {monthLabel(month.year, month.month)}.</Empty>
         ) : (
-          <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+          <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
             {lines.map((l) => (
               <EntryRow key={l.id} line={l} href={`${base}/${l.id}`} />
             ))}
@@ -198,7 +198,7 @@ function EntryRow({ line: l, href }: { line: Line; href: string }) {
           <span className={`min-w-0 font-semibold text-brand-ink ${l.cancelled ? "line-through" : ""}`}>
             <span className="me-1 text-brand-purple">{l.serial}</span> <Text value={l.description} />
           </span>
-          <span className={`font-semibold ${l.cancelled ? "text-brand-ink/45 line-through" : incoming ? "text-green-700" : "text-red-700"}`}>
+          <span className={`font-semibold ${l.cancelled ? "text-brand-ink/60 line-through" : incoming ? "text-ok" : "text-danger"}`}>
             {incoming ? "+" : "−"}
             <bdi dir="ltr">{formatAmount(l.amount, l.currency)}</bdi> {l.currency === "USD" ? "$" : "ل.ل."}
           </span>
@@ -321,7 +321,7 @@ function Audits({ book }: { book: Book }) {
                 <span className="font-semibold text-brand-ink">
                   دُقّق حتى <Day value={a.throughDate} />
                 </span>
-                <span className="text-xs text-brand-ink/55">
+                <span className="text-xs text-brand-ink/60">
                   {a.by && `دقّقه حساب «${a.by}» في `}
                   {formatDateTime(a.at)}
                 </span>

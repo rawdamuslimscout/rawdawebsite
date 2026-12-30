@@ -536,9 +536,9 @@ function Unanswered({ memberId, fields }: { memberId: string; fields: Awaited<Re
         {fields.map((f) => (
           <li key={f.key} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-brand-ink/80">{f.label}</span>
-            {f.section && <span className="text-xs text-brand-ink/50">({f.section})</span>}
+            {f.section && <span className="text-xs text-brand-ink/60">({f.section})</span>}
             <Badge tone={f.state === "missing" ? "red" : "purple"}>{f.state === "missing" ? "ناقص" : RESPONSE_STATE_LABELS[f.state]}</Badge>
-            {f.originalValue && <span className="text-xs text-brand-ink/55">(الأصل: {f.originalValue})</span>}
+            {f.originalValue && <span className="text-xs text-brand-ink/60">(الأصل: {f.originalValue})</span>}
             {f.state === "missing" ? (
               <Disclosure label="غير معروف / لا ينطبق">
                 <ActionForm action={setResponseAction.bind(null, memberId, f.key)} submitLabel="تسجيل" success="سُجّلت الإجابة.">

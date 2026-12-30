@@ -112,7 +112,7 @@ const Line = ({ label, value }: { label: string; value: string }) =>
 
 const Part = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="mt-4">
-    <h2 className="break-after-avoid font-display text-base font-bold">{title}</h2>
+    <h2 className="break-after-avoid text-base font-bold">{title}</h2>
     <ol className="list-decimal space-y-1 ps-6">{children}</ol>
   </section>
 );

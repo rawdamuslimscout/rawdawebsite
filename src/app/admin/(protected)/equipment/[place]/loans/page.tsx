@@ -38,7 +38,7 @@ export default async function LoansPage({ params, searchParams }: { params: Prom
       {loans.length === 0 ? (
         <Empty>{data.all ? "لم يُعَر شيء من هذا المخزن." : "لا شيء معار من هذا المخزن الآن."}</Empty>
       ) : (
-        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
           {loans.map((l) => (
             <li key={l.id}>
               <Link href={`${base}/loans/${l.id}`} className="block p-4 hover:bg-brand-purple-tint/40">
@@ -55,11 +55,11 @@ export default async function LoansPage({ params, searchParams }: { params: Prom
                   <span>
                     موعد الإرجاع <Day value={l.dueOn} />
                   </span>
-                  {l.state.lost > 0 && <span className="text-red-700">لم يرجع منها {l.state.lost}</span>}
+                  {l.state.lost > 0 && <span className="text-danger">لم يرجع منها {l.state.lost}</span>}
                 </span>
                 <span className="mt-1 block text-xs text-brand-ink/60">
                   {l.lines.map((x, n) => (
-                    <span key={n} className={x.returned ? "text-brand-ink/45" : undefined}>
+                    <span key={n} className={x.returned ? "text-brand-ink/60" : undefined}>
                       {n > 0 && "، "}
                       {x.quantity} × <Text value={x.name} />
                     </span>

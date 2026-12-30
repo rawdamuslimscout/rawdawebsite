@@ -47,7 +47,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       />
 
       {!can.manage && (
-        <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-800">
+        <p className="mb-6 rounded-xl bg-warn-soft p-4 text-sm leading-6 text-warn">
           لهذا الحساب أدوار أوسع من صلاحياتك على مستوى الفوج، لذا لا يمكنك تعديل حالته أو كلمة مروره أو سحب أدواره.
         </p>
       )}
@@ -145,7 +145,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                       تسري من&nbsp;<bdi dir="ltr">{formatDay(g.office.startDate)}</bdi>
                     </Badge>
                   )}
-                  <span className="text-xs text-brand-ink/50">
+                  <span className="text-xs text-brand-ink/60">
                     منذ {formatDateTime(g.grantedAt)}
                     {g.grantedBy ? ` — ${g.office ? "أعطاه" : "منحه"} ${g.grantedBy}` : ""}
                   </span>
@@ -225,7 +225,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                 <tr key={g.id} className="text-brand-ink/70">
                   <td className="px-2 py-2">
                     {g.roleName}
-                    {g.office && <span className="block text-xs text-brand-ink/55">مع مهمّة «{g.office.title}»</span>}
+                    {g.office && <span className="block text-xs text-brand-ink/60">مع مهمّة «{g.office.title}»</span>}
                   </td>
                   <td className="px-2 py-2">{g.scope}</td>
                   <td className="px-2 py-2 text-xs">

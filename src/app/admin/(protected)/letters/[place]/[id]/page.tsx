@@ -48,13 +48,13 @@ export default async function LetterPage({ params }: { params: Promise<{ place: 
       </PageHeader>
 
       {l.cancelledAt && (
-        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+        <p className="mb-5 rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger">
           ألغاه حساب «{l.cancelledBy}» في {formatDateTime(l.cancelledAt)}. السبب: <Text value={l.cancelReason} />
-          <span className="block text-xs text-red-900/75">يبقى في السجلّ برقمه، ولا يُعطى رقمه لكتاب آخر.</span>
+          <span className="block text-xs text-danger/75">يبقى في السجلّ برقمه، ولا يُعطى رقمه لكتاب آخر.</span>
         </p>
       )}
       {source?.cancelledAt && (
-        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+        <p className="mb-5 rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger">
           ألغى المرسِل هذا الكتاب في {formatDateTime(source.cancelledAt)}. السبب: <Text value={source.cancelReason} />
         </p>
       )}
@@ -84,7 +84,7 @@ export default async function LetterPage({ params }: { params: Promise<{ place: 
             { label: "ملاحظات", value: l.notes && <Text value={l.notes} /> },
           ]}
         />
-        <p className="mt-4 text-xs leading-5 text-brand-ink/55">
+        <p className="mt-4 text-xs leading-5 text-brand-ink/60">
           سجّله حساب «{l.createdBy}» في {formatDateTime(l.createdAt)}
           {l.updatedAt && `، وآخر تغيير من حساب «${l.updatedBy}» في ${formatDateTime(l.updatedAt)}`}.
         </p>
@@ -116,7 +116,7 @@ export default async function LetterPage({ params }: { params: Promise<{ place: 
             {l.decisionNote && <Text value={l.decisionNote} />}
           </p>
           {l.decidedAt && (
-            <p className="mt-2 text-xs text-brand-ink/55">
+            <p className="mt-2 text-xs text-brand-ink/60">
               سجّله حساب «{l.decidedBy}» في {formatDateTime(l.decidedAt)}.
             </p>
           )}
@@ -237,7 +237,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
           <li key={f.id} className={row}>
             <span className="min-w-0">
               <FileName name={f.originalName} size={f.sizeBytes} />
-              <span className="block text-xs text-brand-ink/55">من المرسِل</span>
+              <span className="block text-xs text-brand-ink/60">من المرسِل</span>
             </span>
             <FileLinks href={`/admin/letters/files/${f.id}`} name={f.originalName} />
           </li>
@@ -246,7 +246,7 @@ function Files({ data: { place, letter, files, source, can } }: { data: Letter }
           <li key={f.id} className={row}>
             <span className="min-w-0">
               <FileName name={f.originalName} size={f.sizeBytes} />
-              <span className="block text-xs text-brand-ink/55">
+              <span className="block text-xs text-brand-ink/60">
                 أضافه حساب «{f.uploadedBy}» في {formatDateTime(f.uploadedAt)}
               </span>
             </span>

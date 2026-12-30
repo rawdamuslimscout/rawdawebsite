@@ -43,7 +43,7 @@ export default async function BadgeFollowUpPage() {
               {awaiting.map((r) => (
                 <tr key={r.id}>
                   <td className="px-2 py-2.5">
-                    <input type="checkbox" name="memberBadgeIds" value={r.id} aria-label={`${r.member.fullName}: ${r.badgeName}`} className="h-4 w-4 accent-brand-purple" />
+                    <input type="checkbox" name="memberBadgeIds" value={r.id} aria-label={`${r.member.fullName}: ${r.badgeName}`} className="h-4 w-4 accent-primary" />
                   </td>
                   <td className="px-2 py-2.5">
                     <Link href={`/admin/members/${r.member.id}/badges`} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">

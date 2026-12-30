@@ -78,7 +78,7 @@ function Head({
             key={t.key}
             href={t.href}
             aria-current={t.key === tab ? "page" : undefined}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold ${t.key === tab ? "bg-brand-purple text-white" : "text-brand-purple hover:bg-brand-purple-tint"}`}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold ${t.key === tab ? "bg-primary text-white" : "text-brand-purple hover:bg-brand-purple-tint"}`}
           >
             {t.label}
           </Link>
@@ -151,7 +151,7 @@ async function Minutes({ place: key, year: wantedYear, q: wantedQ }: { place: st
       {meetings.length === 0 ? (
         <Empty>{q ? "لا محاضر تطابق البحث في هذه السنة." : `لا محاضر في سنة ${year}.`}</Empty>
       ) : (
-        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
           {meetings.map((m) => (
             <MinutesRow key={m.id} line={m} href={`${base}/${m.id}`} />
           ))}
@@ -174,7 +174,7 @@ function MinutesRow({ line: m, href }: { line: Register["meetings"][number]; hre
           <span className={`font-semibold text-brand-ink ${m.cancelledAt ? "line-through" : ""}`}>
             محضر رقم <MinutesNo value={m.number} className="text-brand-purple" />
           </span>
-          <span className="text-xs text-brand-ink/55">
+          <span className="text-xs text-brand-ink/60">
             <Day value={m.date} />
           </span>
         </span>
@@ -212,7 +212,7 @@ async function FollowUp({ place: key, done }: { place: string; done: boolean }) 
   return (
     <div>
       <Head {...data} tab="follow-up" />
-      <h2 className="mb-3 hidden font-display text-lg font-bold print:block">
+      <h2 className="mb-3 hidden text-lg font-bold print:block">
         {place.title}: {done ? "ما نُفّذ من المقرّرات والتكليفات" : "المقرّرات والتكليفات المفتوحة"}
       </h2>
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
@@ -226,7 +226,7 @@ async function FollowUp({ place: key, done }: { place: string; done: boolean }) 
       {items.length === 0 ? (
         <Empty>{done ? "لم يُسجَّل تنفيذ شيء بعد." : "لا شيء مفتوح: لا مقرّرات ولا تكليفات تنتظر التنفيذ."}</Empty>
       ) : (
-        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm print:border-0 print:shadow-none">
+        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm print:border-0 print:shadow-none">
           {items.map((i) => (
             <li key={i.id} className="break-inside-avoid p-4">
               <p className="whitespace-pre-line text-sm leading-6 text-brand-ink">

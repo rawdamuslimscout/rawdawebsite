@@ -119,7 +119,7 @@ export default function AboutImagesField({
           <label
             htmlFor={inputId}
             aria-disabled={free <= 0}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-purple/20 bg-white px-5 text-sm font-bold text-brand-purple focus-within:ring-2 focus-within:ring-brand-purple/30 ${
+            className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-purple/20 bg-surface px-5 text-sm font-bold text-brand-purple focus-within:ring-2 focus-within:ring-brand-purple/30 ${
               free > 0 ? "cursor-pointer hover:bg-brand-purple-tint/40" : "cursor-not-allowed opacity-50"
             }`}
           >
@@ -143,14 +143,14 @@ export default function AboutImagesField({
             {slots.map((slot) => (
               <li key={slot.key} className="relative aspect-square overflow-hidden rounded-lg bg-brand-purple-tint">
                 <Thumb src={srcOf(slot)} local={slot.kind === "new"} />
-                <span className="absolute inset-x-1 bottom-1 truncate rounded bg-brand-ink/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                <span className="absolute inset-x-1 bottom-1 truncate rounded bg-brand-ink/70 px-1.5 py-0.5 text-xs font-semibold text-white">
                   {slot.kind === "new" ? "جديدة، لم تُحفظ" : slot.kind === "saved" ? "مرفوعة" : "من المعرض"}
                 </span>
                 <button
                   type="button"
                   onClick={() => remove(slot)}
                   aria-label="إزالة الصورة"
-                  className="absolute end-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-red-700 shadow hover:bg-white"
+                  className="absolute end-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-surface/90 text-danger shadow hover:bg-surface"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -162,7 +162,7 @@ export default function AboutImagesField({
         )}
 
         {notice && (
-          <p role="status" className="mt-2 text-xs font-semibold text-red-700">
+          <p role="status" className="mt-2 text-xs font-semibold text-danger">
             {notice}
           </p>
         )}
@@ -181,7 +181,7 @@ export default function AboutImagesField({
               <Smartphone className="h-4 w-4" aria-hidden="true" />
               على الهاتف
             </figcaption>
-            <div aria-hidden="true" className="grid grid-cols-2 gap-0.5 overflow-hidden rounded-lg bg-white ring-4 ring-brand-ink/80">
+            <div aria-hidden="true" className="grid grid-cols-2 gap-0.5 overflow-hidden rounded-lg bg-surface ring-4 ring-brand-ink/80">
               {previewItems.slice(0, 3).map((p, i) => (
                 <div key={p.key} className={`relative h-14 ${i === 0 && previewItems.length >= 3 ? "col-span-2" : ""}`}>
                   <Thumb src={p.src} local={p.local} faded={p.auto} />
@@ -194,7 +194,7 @@ export default function AboutImagesField({
               <Monitor className="h-4 w-4" aria-hidden="true" />
               على الكمبيوتر
             </figcaption>
-            <div aria-hidden="true" className="grid aspect-[1440/440] grid-cols-3 gap-0.5 overflow-hidden rounded-lg bg-white ring-4 ring-brand-ink/80">
+            <div aria-hidden="true" className="grid aspect-[1440/440] grid-cols-3 gap-0.5 overflow-hidden rounded-lg bg-surface ring-4 ring-brand-ink/80">
               {previewItems.slice(0, 3).map((p) => (
                 <div key={p.key} className="relative">
                   <Thumb src={p.src} local={p.local} faded={p.auto} />
@@ -230,7 +230,7 @@ export default function AboutImagesField({
                   >
                     <SafeImage src={item.imageUrl} variant="thumb" alt={item.title} className="h-full w-full object-cover" />
                     {selected && (
-                      <span className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand-purple text-white">
+                      <span className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white">
                         <Check className="h-4 w-4" aria-hidden="true" />
                       </span>
                     )}

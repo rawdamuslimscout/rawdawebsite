@@ -21,7 +21,7 @@ export function Progress({ value }: { value: number }) {
   const percent = Math.round(value * 100);
   return (
     <div className="h-2 overflow-hidden rounded-full bg-brand-purple/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-      <div className="h-full bg-brand-purple transition-[width]" style={{ width: `${percent}%` }} />
+      <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
     </div>
   );
 }

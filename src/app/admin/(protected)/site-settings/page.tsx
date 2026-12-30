@@ -70,7 +70,7 @@ export default async function SiteSettingsPage() {
       </p>
 
       {dbError && (
-        <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
+        <p className="mt-6 rounded-xl bg-danger-soft p-4 text-sm leading-6 text-danger">
           {dbError}
         </p>
       )}

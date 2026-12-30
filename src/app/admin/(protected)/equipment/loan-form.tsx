@@ -47,7 +47,7 @@ export function LoanForm({
               key={k}
               className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${kind === k ? "border-brand-purple bg-brand-purple-tint text-brand-purple" : "border-brand-purple/15 text-brand-ink"}`}
             >
-              <input type="radio" name="borrowerKind" value={k} checked={kind === k} onChange={() => setKind(k)} className="accent-brand-purple" />
+              <input type="radio" name="borrowerKind" value={k} checked={kind === k} onChange={() => setKind(k)} className="accent-primary" />
               {BORROWER_LABELS[k]}
             </label>
           ))}
@@ -109,7 +109,7 @@ export function LoanForm({
             <input type="search" value={what} onChange={(e) => setWhat(e.target.value)} autoComplete="off" className={inputClass} />
           </Field>
         )}
-        <ul className="divide-y divide-brand-purple/5 rounded-xl border border-brand-purple/10 bg-white">
+        <ul className="divide-y divide-brand-purple/5 rounded-xl border border-brand-purple/10 bg-surface">
           {items.map((i) => (
             <li key={i.id} className={`flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 ${matches(i) ? "" : "hidden"}`}>
               <span className="min-w-0 text-sm">

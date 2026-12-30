@@ -31,7 +31,7 @@ export function FileLinks({ href, name }: { href: string; name: string }) {
 export function FileName({ name, size }: { name: string; size: number }) {
   return (
     <span className="min-w-0 text-sm text-brand-ink">
-      <bdi className="break-all font-semibold">{name}</bdi> <span className="whitespace-nowrap text-xs text-brand-ink/55">{formatSize(size)}</span>
+      <bdi className="break-all font-semibold">{name}</bdi> <span className="whitespace-nowrap text-xs text-brand-ink/60">{formatSize(size)}</span>
     </span>
   );
 }

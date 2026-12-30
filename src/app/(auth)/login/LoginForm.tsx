@@ -3,11 +3,9 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { CircleAlert, Eye, EyeOff, Loader2 } from "lucide-react";
+import { authError, authInput, authLabel, authSubmit } from "@/app/_mis/auth-ui";
 import { safeCallbackPath } from "@/lib/session-constants";
-
-const inputClass =
-  "w-full rounded-xl border border-brand-purple/15 bg-white px-4 py-3 text-sm text-brand-ink outline-none transition-colors focus:border-brand-purple disabled:bg-brand-cream/60";
 
 /** NextAuth reports a rejected password as "CredentialsSignin"; thrown messages (rate limit…) come through as-is. */
 function loginErrorMessage(error: string): string {
@@ -54,10 +52,10 @@ export default function LoginForm() {
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="mt-8 space-y-5 rounded-2xl border border-brand-purple/10 bg-white p-6 shadow-soft sm:p-7"
+      className="sheet mt-7 space-y-5 p-5 sm:p-7"
     >
       <div>
-        <label htmlFor="login-username" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
+        <label htmlFor="login-username" className={authLabel}>
           اسم المستخدم أو رقم العضوية
         </label>
         <input
@@ -70,11 +68,15 @@ export default function LoginForm() {
           autoComplete="username"
           dir="ltr"
           disabled={loading}
-          className={`${inputClass} text-left`}
+          className={authInput}
+          aria-describedby="login-username-hint"
         />
+        <p id="login-username-hint" className="mt-1.5 text-xs leading-5 text-brand-ink/65">
+          رقم العضوية يُكتب هكذا: <bdi dir="ltr" className="font-semibold">1234-5678</bdi> (دون RF).
+        </p>
       </div>
       <div>
-        <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
+        <label htmlFor="login-password" className={authLabel}>
           كلمة المرور
         </label>
         <div className="relative">
@@ -87,7 +89,7 @@ export default function LoginForm() {
             autoComplete="current-password"
             dir="ltr"
             disabled={loading}
-            className={`${inputClass} pl-11 text-left`}
+            className={`${authInput} pl-14`}
           />
           <button
             type="button"
@@ -95,27 +97,29 @@ export default function LoginForm() {
             aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
             aria-pressed={showPassword}
             aria-controls="login-password"
-            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-brand-ink/60 hover:text-brand-ink"
+            className="absolute left-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-brand-ink/65 hover:bg-brand-purple-tint hover:text-brand-purple"
           >
-            {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+            {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+        <p role="alert" className={authError}>
+          <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
 
-      <button type="submit" disabled={loading} className="btn-purple w-full disabled:cursor-not-allowed disabled:opacity-60">
-        {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+      <button type="submit" disabled={loading} className={authSubmit}>
+        {loading && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
         {loading ? "جارٍ الدخول..." : "تسجيل الدخول"}
       </button>
-      <p className="text-center text-xs leading-6 text-brand-ink/55">
-        يمكن للأعضاء الدخول برقم العضوية (مثل 1234-5678، دون RF). نسيت كلمة المرور؟ اطلب من أمين سرّ
-        الفوج رابطًا لتعيين كلمة مرور جديدة.
-      </p>
+      <div className="space-y-1 border-t border-brand-ink/10 pt-4 text-xs leading-6 text-brand-ink/70">
+        <p>
+          <b className="font-semibold text-brand-ink/90">نسيت كلمة المرور؟</b> اطلب من أمين سرّ الفوج رابطًا لاختيار كلمة جديدة.
+        </p>
+      </div>
     </form>
   );
 }

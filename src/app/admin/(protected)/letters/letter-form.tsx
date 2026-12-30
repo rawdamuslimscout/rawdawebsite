@@ -64,8 +64,8 @@ export function DecisionFields({ decision = null, note = "" }: { decision?: Lett
 export function FirstNumbers({ year, serial = 1, number = 1 }: { year: number; serial?: number; number?: number }) {
   const digits = { type: "number", min: 1, max: MAX_FIRST_NUMBER, required: true, inputMode: "numeric", dir: "ltr", className: inputClass } as const;
   return (
-    <div className="rounded-xl bg-amber-50 p-4">
-      <p className="mb-3 text-sm leading-6 text-amber-900">
+    <div className="rounded-xl bg-warn-soft p-4">
+      <p className="mb-3 text-sm leading-6 text-warn">
         هذا أوّل كتاب في هذا السجلّ. إن كنتم تسجّلون على الورق هذه السنة، فاكتبوا الرقم الذي يلي آخر رقم في الدفتر. بعده يتسلسل الترقيم وحده.
       </p>
       <FieldGrid>

@@ -71,8 +71,8 @@ export function HeadingFields({ value, today, next, first }: { value: Heading; t
 /** A body's first minutes: their number may go on from the paper register's. */
 export function FirstNumber({ year, number = 1 }: { year: number; number?: number }) {
   return (
-    <div className="rounded-xl bg-amber-50 p-4">
-      <p className="mb-3 text-sm leading-6 text-amber-900">
+    <div className="rounded-xl bg-warn-soft p-4">
+      <p className="mb-3 text-sm leading-6 text-warn">
         هذا أوّل محضر هنا. إن كنتم تكتبون المحاضر على الورق هذه السنة، فاكتبوا الرقم الذي يلي آخر محضر. بعده يتسلسل الترقيم وحده.
       </p>
       <Field label={`رقم المحضر في سنة ${year}`}>
@@ -141,7 +141,7 @@ export function RecordForm({ place, value, today, next, first }: { place: string
         <FilesInput label="ملفّ المحضر (اختياري، ويمكن إضافته لاحقًا)" hint={MINUTES_FILE_HINT} onChange={setFiles} />
         {files > 0 && (
           <label className="flex items-start gap-2 text-sm leading-6 text-brand-ink">
-            <input type="checkbox" name="close" className="mt-1.5 h-4 w-4 accent-brand-purple" />
+            <input type="checkbox" name="close" className="mt-1.5 h-4 w-4 accent-primary" />
             <span>
               المحضر كامل في الملفّ: أقفِله الآن، فلا يتغيّر فيه شيء بعدها.
               <span className="block text-xs text-brand-ink/60">اتركها فارغة إن أردت أن تضيف الحضور أو التكليفات أوّلًا.</span>
@@ -161,9 +161,9 @@ export function RecordForm({ place, value, today, next, first }: { place: string
 type Entry = { memberId: string; name: string; office: string; presence: MeetingPresenceKey | null };
 
 const CHIP: Record<MeetingPresenceKey, string> = {
-  PRESENT: "border-emerald-600 bg-emerald-600 text-white",
-  EXCUSED: "border-amber-500 bg-amber-500 text-white",
-  ABSENT: "border-red-600 bg-red-600 text-white",
+  PRESENT: "border-ok-solid bg-ok-solid text-white",
+  EXCUSED: "border-warn-solid bg-warn-solid text-white",
+  ABSENT: "border-danger-solid bg-danger-solid text-white",
 };
 
 /** The body's list, one tap per name; a second tap clears it. */
@@ -197,7 +197,7 @@ export function AttendanceFields({ entries }: { entries: Entry[] }) {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setMarks((m) => ({ ...m, [e.memberId]: on ? null : p }))}
-                    className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold ${on ? CHIP[p] : "border-brand-purple/20 bg-white text-brand-ink/70 hover:bg-brand-purple-tint"}`}
+                    className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold ${on ? CHIP[p] : "border-brand-purple/20 bg-surface text-brand-ink/70 hover:bg-brand-purple-tint"}`}
                   >
                     {MEETING_PRESENCE_LABELS[p]}
                   </button>
@@ -218,7 +218,7 @@ export function PreviousFields({ number, read, remarks }: { number: string | nul
   return (
     <div className="space-y-3">
       <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink/80">
-        <input type="checkbox" name="previousRead" checked={on} onChange={(e) => setOn(e.target.checked)} className="h-4 w-4 accent-brand-purple" />
+        <input type="checkbox" name="previousRead" checked={on} onChange={(e) => setOn(e.target.checked)} className="h-4 w-4 accent-primary" />
         <span>
           تُلي محضر الجلسة السابقة{number && <> (<bdi dir="ltr">{number}</bdi>)</>} واعتُمد
         </span>

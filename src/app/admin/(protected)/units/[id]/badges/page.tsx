@@ -43,19 +43,19 @@ export default async function UnitBadgeRecordPage({ params }: { params: Promise<
                     <Link href={`/admin/members/${m.id}/badges`} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">
                       {m.fullName}
                     </Link>
-                    <div className="text-xs text-brand-ink/50" dir="ltr">
+                    <div className="text-xs text-brand-ink/60" dir="ltr">
                       {m.memberCode}
                     </div>
                   </td>
                   <td className="px-2 py-2.5">
                     {m.inProgress.length === 0 ? (
-                      <span className="text-brand-ink/40">—</span>
+                      <span className="text-brand-ink/60">—</span>
                     ) : (
                       <ul className="space-y-1">
                         {m.inProgress.map((b) => (
                           <li key={b.id}>
                             {b.nameAr}{" "}
-                            <span className="text-xs text-brand-ink/55">
+                            <span className="text-xs text-brand-ink/60">
                               منذ <span dir="ltr">{formatDay(b.chosenOn)}</span>
                             </span>{" "}
                             {b.overdue && <Badge tone="amber">متأخّرة</Badge>}
@@ -66,13 +66,13 @@ export default async function UnitBadgeRecordPage({ params }: { params: Promise<
                   </td>
                   <td className="px-2 py-2.5">
                     {m.earned.length === 0 ? (
-                      <span className="text-brand-ink/40">—</span>
+                      <span className="text-brand-ink/60">—</span>
                     ) : (
                       <ul className="space-y-1">
                         {m.earned.map((b) => (
                           <li key={b.id}>
                             {b.nameAr}{" "}
-                            <span className="text-xs text-brand-ink/55" dir="ltr">
+                            <span className="text-xs text-brand-ink/60" dir="ltr">
                               {formatDay(b.earnedOn)}
                             </span>
                           </li>
@@ -80,7 +80,7 @@ export default async function UnitBadgeRecordPage({ params }: { params: Promise<
                       </ul>
                     )}
                   </td>
-                  <td className="px-2 py-2.5">{waiting.length ? waiting.map((b) => b.nameAr).join("، ") : <span className="text-brand-ink/40">—</span>}</td>
+                  <td className="px-2 py-2.5">{waiting.length ? waiting.map((b) => b.nameAr).join("، ") : <span className="text-brand-ink/60">—</span>}</td>
                 </tr>
               );
             })}

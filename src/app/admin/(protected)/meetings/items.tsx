@@ -154,7 +154,7 @@ function LineFields({ kind, item }: { kind: MeetingItemKindKey; item?: Item }) {
       )}
       {kind === "DECISION" && (
         <label className="flex items-start gap-2 text-sm leading-6 text-brand-ink">
-          <input type="checkbox" name="followUp" defaultChecked={item ? item.followUp : true} className="mt-1.5 h-4 w-4 accent-brand-purple" />
+          <input type="checkbox" name="followUp" defaultChecked={item ? item.followUp : true} className="mt-1.5 h-4 w-4 accent-primary" />
           <span>
             يُتابَع حتى يُنفَّذ
             <span className="block text-xs text-brand-ink/60">أزِل العلامة عن مقرّر لا يحتاج إلى تنفيذ، مثل الموافقة على أمر.</span>

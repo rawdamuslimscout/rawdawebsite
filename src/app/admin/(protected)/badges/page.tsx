@@ -33,7 +33,7 @@ export default async function BadgeGuidesPage() {
         {followUp && (
           <Link href="/admin/badges/follow-up" className={buttonClass("primary")}>
             متابعة الشارات
-            {followUp.overdue + followUp.late > 0 && <span className="rounded-full bg-white/25 px-2 text-xs">{followUp.overdue + followUp.late}</span>}
+            {followUp.overdue + followUp.late > 0 && <span className="rounded-full bg-surface/25 px-2 text-xs">{followUp.overdue + followUp.late}</span>}
           </Link>
         )}
       </PageHeader>
@@ -46,10 +46,10 @@ export default async function BadgeGuidesPage() {
             <Link
               key={g.id}
               href={`/admin/badges/${g.key}`}
-              className={`block rounded-2xl border bg-white p-5 shadow-sm transition-shadow hover:shadow-md ${g.isActive ? "border-brand-purple/10" : "border-gray-200 opacity-70"}`}
+              className={`block rounded-2xl border bg-surface p-5 shadow-sm transition-shadow hover:shadow-md ${g.isActive ? "border-brand-purple/10" : "border-quiet-line opacity-70"}`}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg font-bold text-brand-purple">{g.titleAr}</h2>
+                <h2 className="text-lg font-bold text-brand-ink">{g.titleAr}</h2>
                 {!g.isActive && <Badge tone="gray">لم يعد مستعملًا</Badge>}
               </div>
               <p className="mt-1 text-xs text-brand-ink/60">
@@ -103,7 +103,7 @@ function BadgeGivers({ settings }: { settings: NonNullable<Awaited<ReturnType<ty
     >
       <ul className="space-y-3">
         {settings.troopSecretary && (
-          <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-purple/10 bg-white px-4 py-3">
+          <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-purple/10 bg-surface px-4 py-3">
             <div>
               <p className="font-semibold text-brand-ink">{settings.troopSecretary.nameAr}</p>
               <p className="text-xs text-brand-ink/60">لأعضاء الفوج كلّهم · ممنوح لـ {settings.troopSecretary.holders}</p>
@@ -112,7 +112,7 @@ function BadgeGivers({ settings }: { settings: NonNullable<Awaited<ReturnType<ty
           </li>
         )}
         {settings.givers.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-purple/10 bg-white px-4 py-3">
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-purple/10 bg-surface px-4 py-3">
             <div>
               <p className="font-semibold text-brand-ink">{r.nameAr}</p>
               <p className="text-xs text-brand-ink/60">لأعضاء وحدته فقط · ممنوح لـ {r.holders}</p>

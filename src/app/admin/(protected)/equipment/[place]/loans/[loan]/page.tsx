@@ -30,7 +30,7 @@ export default async function LoanPage({ params }: { params: Promise<{ place: st
       <PageHeader title={`الإعارة ${l.serial}`} back={{ href: `${base}/loans`, label: "الإعارات" }} subtitle={<LoanBadge state={state} cancelled={!!l.cancelledAt} />} />
 
       {l.cancelledAt && (
-        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+        <p className="mb-5 rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger">
           ألغاها حساب «{l.cancelledBy}» في {formatDateTime(l.cancelledAt)}. السبب: <Text value={l.cancelReason} />
         </p>
       )}
@@ -52,7 +52,7 @@ export default async function LoanPage({ params }: { params: Promise<{ place: st
             { label: "ملاحظات", value: l.notes && <Text value={l.notes} /> },
           ]}
         />
-        <p className="mt-4 text-xs leading-5 text-brand-ink/55">
+        <p className="mt-4 text-xs leading-5 text-brand-ink/60">
           سجّلها حساب «{l.createdBy}» في {formatDateTime(l.createdAt)}
           {l.updatedAt && `، وآخر تغيير من حساب «${l.updatedBy}» في ${formatDateTime(l.updatedAt)}`}.
         </p>
@@ -110,7 +110,7 @@ export default async function LoanPage({ params }: { params: Promise<{ place: st
                   <Text value={x.returnNote} />
                 </span>
               )}
-              {x.returnedBy && <span className="mt-1 block text-xs text-brand-ink/55">سجّل رجوعه حساب «{x.returnedBy}»</span>}
+              {x.returnedBy && <span className="mt-1 block text-xs text-brand-ink/60">سجّل رجوعه حساب «{x.returnedBy}»</span>}
             </li>
           ))}
         </ul>
@@ -138,9 +138,9 @@ function ReturnForm({ data }: { data: Data }) {
         <input type="date" name="returnedOn" required defaultValue={day(data.today)} max={day(data.today)} min={day(data.minReturn)} className={inputClass} />
       </Field>
       {out.map((x) => (
-        <fieldset key={x.id} className="grid gap-3 rounded-xl border border-brand-purple/10 bg-white p-3">
+        <fieldset key={x.id} className="grid gap-3 rounded-xl border border-brand-purple/10 bg-surface p-3">
           <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink">
-            <input type="checkbox" name="back" value={x.id} defaultChecked className="accent-brand-purple" />
+            <input type="checkbox" name="back" value={x.id} defaultChecked className="accent-primary" />
             <span className="text-brand-purple">{x.item.serial}</span> <Text value={x.item.name} />: أُعير {x.quantity}، {CONDITION_LABELS[x.condition]}
           </label>
           <FieldGrid>

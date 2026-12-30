@@ -18,7 +18,7 @@ export function Borrower({ borrower: b, short = false }: { borrower: { kind: Bor
       {!short && b.kind !== "PLACE" && <span className="text-brand-ink/60">{BORROWER_LABELS[b.kind]}: </span>}
       <Text value={b.name} />
       {b.code && (
-        <span className="text-xs text-brand-ink/55">
+        <span className="text-xs text-brand-ink/60">
           {" "}
           (<bdi dir="ltr">{b.code}</bdi>)
         </span>
@@ -37,7 +37,7 @@ export function LoanBadge({ state, cancelled }: { state: { out: boolean; overdue
 /** The value of what a store holds, per currency, where it is known. */
 export function StoreValue({ value }: { value: Record<FundCurrencyKey, Cents> }) {
   const shown = (["USD", "LBP"] as const).filter((c) => value[c] > 0);
-  if (!shown.length) return <span className="text-brand-ink/55">غير مسجّلة</span>;
+  if (!shown.length) return <span className="text-brand-ink/60">غير مسجّلة</span>;
   return (
     <span className="flex flex-col gap-0.5">
       {shown.map((c) => (

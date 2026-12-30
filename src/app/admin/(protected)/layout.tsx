@@ -8,6 +8,7 @@ import ToastProvider from "./ToastProvider";
 import NavProgress from "./NavProgress";
 import AdminNav, { type NavSection } from "./AdminNav";
 import SkipLink from "@/components/layout/SkipLink";
+import MisShell, { readDisplayPrefs } from "@/app/_mis/shell";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -103,31 +104,31 @@ export default async function AdminLayout({
     });
   }
 
+  const display = await readDisplayPrefs();
+
   return (
-    <ToastProvider>
-      <SkipLink />
-      <Suspense fallback={null}>
-        <NavProgress />
-      </Suspense>
-      <div
-        dir="rtl"
-        className="min-h-screen w-full overflow-x-hidden bg-brand-cream"
-      >
+    <MisShell className="overflow-x-clip">
+      <ToastProvider>
+        <SkipLink />
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <div className="flex min-h-screen w-full flex-col md:flex-row">
           {/* Not printed: a report prints without the menu (increment 10a). */}
           <div className="contents print:hidden">
-            <AdminNav sections={sections} userName={workspace.displayName} canSearchMembers={can.members} />
+            <AdminNav sections={sections} userName={workspace.displayName} canSearchMembers={can.members} display={display} />
           </div>
 
+          {/* On phones the page ends above the bottom bar. */}
           <main
             id="main-content"
             tabIndex={-1}
-            className="min-w-0 flex-1 px-4 pb-10 pt-5 outline-none sm:px-6 sm:pt-6 lg:px-10 lg:pt-8"
+            className="min-w-0 flex-1 px-4 pb-28 pt-5 outline-none sm:px-6 sm:pt-6 md:pb-12 lg:px-10 lg:pt-9 print:p-0"
           >
-            <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+            <div className="mx-auto w-full max-w-[1320px]">{children}</div>
           </main>
         </div>
-      </div>
-    </ToastProvider>
+      </ToastProvider>
+    </MisShell>
   );
 }

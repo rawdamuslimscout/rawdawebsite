@@ -117,7 +117,7 @@ export function AcceptPanel({
         <span>{advice}</span>
       </p>
       {(otherGender || otherStage) && (
-        <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm leading-6 text-amber-900">
+        <p className="flex items-start gap-2 rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm leading-6 text-warn">
           <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             {otherGender && `هذه الوحدة لل${GENDER_UNIT[unit!.gender!]}. `}

@@ -74,7 +74,7 @@ export default async function MemberDocumentsPage({
       <MemberTabs memberId={m} current="documents" show={{ profile: can.viewProfile, health: can.viewHealth }} />
 
       {recordKey && (
-        <p className="mb-4 rounded-xl bg-brand-purple/5 px-4 py-3 text-sm text-gray-700">
+        <p className="mb-4 rounded-xl bg-brand-purple/5 px-4 py-3 text-sm text-brand-ink/80">
           وثائق {RECORD_KIND_LABEL[recordKey.kind]}
           {recordLabel ? `: ${recordLabel}` : ""} فقط.{" "}
           <Link href={`/admin/members/${m}/documents`} className="font-semibold text-brand-purple hover:underline">
@@ -150,22 +150,22 @@ function DocumentCard({
 }) {
   const href = `/admin/members/${memberId}/documents/${d.id}`;
   return (
-    <li className="rounded-2xl border border-brand-purple/10 bg-white p-4">
+    <li className="rounded-2xl border border-brand-purple/10 bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 font-semibold text-gray-900">
+          <p className="flex items-center gap-2 font-semibold text-brand-ink">
             <FileText className="h-4 w-4 shrink-0 text-brand-purple" aria-hidden="true" />
             {d.field ? d.field.label : DOCUMENT_CATEGORY_LABELS[d.category]}
-            {d.title && <span className="font-normal text-gray-600">— {d.title}</span>}
+            {d.title && <span className="font-normal text-brand-ink/65">— {d.title}</span>}
           </p>
-          {d.field && <p className="mt-0.5 text-xs text-gray-500">{DOCUMENT_CATEGORY_LABELS[d.category]} · وثيقة تطلبها الاستمارة</p>}
+          {d.field && <p className="mt-0.5 text-xs text-brand-ink/65">{DOCUMENT_CATEGORY_LABELS[d.category]} · وثيقة تطلبها الاستمارة</p>}
           {d.record && (
-            <p className="mt-0.5 text-xs text-gray-500">
+            <p className="mt-0.5 text-xs text-brand-ink/65">
               تخصّ {RECORD_KIND_LABEL[d.record.kind]}: {d.record.label}
               {d.record.removed ? " (سجلّ أُزيل من الملف)" : d.record.ended ? " (انتهى)" : ""}
             </p>
           )}
-          <p className="mt-1 break-all text-sm text-gray-500" dir="auto">
+          <p className="mt-1 break-all text-sm text-brand-ink/65" dir="auto">
             {d.originalName} · {formatSize(d.sizeBytes)}
           </p>
         </div>
@@ -180,7 +180,7 @@ function DocumentCard({
         </div>
       </div>
 
-      <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm text-gray-600 sm:grid-cols-2">
+      <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm text-brand-ink/65 sm:grid-cols-2">
         <div>
           <dt className="inline">رُفعت: </dt>
           <dd className="inline">
@@ -200,7 +200,7 @@ function DocumentCard({
             <dt className="inline">{d.reviewStatus === "REJECTED" ? "رُفضت: " : "وُثّقت: "}</dt>
             <dd className="inline">
               {formatDateTime(d.reviewedAt)} — {d.reviewedBy}
-              {d.reviewNote && <span className="block text-gray-700">{d.reviewNote}</span>}
+              {d.reviewNote && <span className="block text-brand-ink/80">{d.reviewNote}</span>}
             </dd>
           </div>
         )}
@@ -261,7 +261,7 @@ function DocumentCard({
               success="سُحبت الوثيقة وحُذف ملفّها."
               confirm="سيُحذف الملف نهائيًا من التخزين، ويبقى سجلّ الوثيقة مع السبب. متابعة؟"
             >
-              <p className="text-sm text-gray-600">للوثيقة المرفوعة خطأً (عضو آخر، ملف غير صحيح). الوثيقة الموثّقة لا تُسحب.</p>
+              <p className="text-sm text-brand-ink/65">للوثيقة المرفوعة خطأً (عضو آخر، ملف غير صحيح). الوثيقة الموثّقة لا تُسحب.</p>
               <Field label="السبب">
                 <input name="reason" required maxLength={500} className={inputClass} />
               </Field>

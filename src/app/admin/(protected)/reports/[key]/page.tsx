@@ -43,7 +43,7 @@ function TableView({ table, memberHref }: { table: ReportTable; memberHref: (id:
       {/* A wide table scrolls on a phone; a narrow one fits as it is. */}
       <table className={`w-full text-right text-sm print:min-w-0 print:text-xs ${table.columns.length > 3 ? "min-w-[560px]" : ""}`}>
         <thead>
-          <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/55">
+          <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/60">
             {table.columns.map((c, i) => (
               <th key={i} scope="col" className="px-2 py-2 font-semibold">
                 {c.label}
@@ -130,7 +130,7 @@ function ListFilters({ report, choosing }: { report: Awaited<ReturnType<typeof r
         </select>
       </Field>
       {/* Open until columns are chosen; then the list comes first (a phone would scroll past every box). */}
-      <details className="basis-full rounded-xl border border-brand-purple/10 bg-white p-4" open={choosing}>
+      <details className="basis-full rounded-xl border border-brand-purple/10 bg-surface p-4" open={choosing}>
         <summary className="cursor-pointer text-sm font-semibold text-brand-purple">الأعمدة</summary>
         <p className="mt-2 text-xs leading-5 text-brand-ink/60">
           الاسم الكامل ورقم العضو في كلّ قائمة. الأعمدة المعلَّمة «شخصية» أو «مقيّدة» لا تُنزَّل إلّا لمن يملك صلاحية تصدير بيانات الأعضاء. لا تظهر البيانات الصحية في أيّ قائمة.
@@ -147,7 +147,7 @@ function ListFilters({ report, choosing }: { report: Awaited<ReturnType<typeof r
                       <span>
                         {c.label}
                         {c.cls !== "G" && (
-                          <span className="ms-1.5 rounded bg-brand-cream px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink/70">{CLASS_TAG[c.cls]}</span>
+                          <span className="ms-1.5 rounded bg-brand-cream px-1.5 py-0.5 text-xs font-semibold text-brand-ink/70">{CLASS_TAG[c.cls]}</span>
                         )}
                       </span>
                     </label>
@@ -264,7 +264,7 @@ export default async function ReportPage({
         )}
       </Form>
       {form.period === "year" && (
-        <p className="-mt-4 mb-6 text-xs text-brand-ink/55 print:hidden">
+        <p className="-mt-4 mb-6 text-xs text-brand-ink/60 print:hidden">
           تبدأ السنة الكشفية في 1 أيلول وتنتهي في 31 آب. لفترة أخرى، اختاروا «من يوم إلى يوم» واكتبوا اليومين.
         </p>
       )}
@@ -283,10 +283,10 @@ export default async function ReportPage({
       </p>
 
       {report.tables.map((t, i) => (
-        <section key={t.title} className="mb-6 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm print:break-inside-avoid print:border-0 print:p-0 print:shadow-none">
+        <section key={t.title} className="mb-6 rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm print:break-inside-avoid print:border-0 print:p-0 print:shadow-none">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg font-bold text-brand-purple">{t.title}</h2>
+              <h2 className="text-lg font-bold text-brand-ink">{t.title}</h2>
               {t.description && (
                 <p className="mt-1 text-xs leading-5 text-brand-ink/60">
                   <Text value={t.description} />

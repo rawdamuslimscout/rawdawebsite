@@ -30,9 +30,9 @@ export default async function ProfileConfigPublishPage() {
 
       <Section title="المشكلات" description="يُمنع النشر ما دامت هناك مشكلات.">
         {review.problems.length === 0 ? (
-          <p className="text-sm text-emerald-700">لا مشكلات.</p>
+          <p className="text-sm text-ok">لا مشكلات.</p>
         ) : (
-          <ul className="list-disc space-y-1 ps-5 text-sm text-red-700">
+          <ul className="list-disc space-y-1 ps-5 text-sm text-danger">
             {review.problems.map((p, i) => (
               <li key={i}>{p.message}</li>
             ))}
