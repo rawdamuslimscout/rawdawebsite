@@ -73,6 +73,7 @@ async function main() {
         ageRange: s.ageRange,
         description: s.description,
         icon: s.icon,
+        badge: s.badge ?? "",
         order: i,
       },
     });

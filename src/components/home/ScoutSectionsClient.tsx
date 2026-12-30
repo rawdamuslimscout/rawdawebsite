@@ -72,6 +72,11 @@ export default function ScoutSectionsClient({
                   aria-hidden="true"
                   className="absolute inset-0 bg-gradient-to-t from-brand-ink/85 via-brand-ink/20 to-transparent"
                 />
+                {stage.badge && (
+                  <span className="absolute start-3 top-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-brand-yellow px-3 py-1 text-xs font-bold text-brand-purple-dark shadow-soft sm:start-4 sm:top-4 sm:text-sm">
+                    {stage.badge}
+                  </span>
+                )}
                 <span className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
                   <span className="block text-sm font-semibold text-brand-yellow">{stage.ageRange}</span>
                   <span className="mt-1 block font-display text-2xl font-bold text-white">

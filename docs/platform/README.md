@@ -610,7 +610,7 @@ documents, reports, member lists and the rest rewritten where the rules changed)
 rehearsed on a local copy of production's data, rollback and re-apply included (runbook
 §4).
 
-**Increment 15, speed and the admin's look (built 2026-12-21; no migration):** asked for by the
+**Increment 15, speed and the admin's look (live 2026-12-21 at 16:48 UTC; no migration):** asked for by the
 user ("enhance the UI/UX to the max, and enhance the speed of the system"):
 - **speed** (D135): the server's functions move to Frankfurt (`fra1`, in `vercel.json`), next
   to the database, which they reached across the Atlantic; a page reads a reader's grants

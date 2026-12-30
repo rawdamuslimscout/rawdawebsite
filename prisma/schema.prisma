@@ -95,6 +95,8 @@ model ScoutStage {
   icon          String
   imageUrl      String           @default("")
   fileUrl       String           @default("")
+  /// A short label over the stage's card on the home page («قريبًا»); empty = none.
+  badge         String           @default("")
   order         Int              @default(0)
   leaders       ScoutLeader[]
   orgNodes      OrgNode[]
