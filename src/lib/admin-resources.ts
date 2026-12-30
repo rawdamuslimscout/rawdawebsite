@@ -322,6 +322,15 @@ export const resourceRegistry: Record<string, ResourceConfig> = {
       },
       { name: "description", label: "وصف قصير", type: "textarea" },
       {
+        name: "badge",
+        label: "شارة على البطاقة",
+        type: "text",
+        optional: true,
+        maxLength: 24,
+        placeholder: "مثال: قريبًا",
+        help: "اختيارية. كلمة أو كلمتان تظهران على بطاقة المرحلة في الصفحة الرئيسية، مثل «قريبًا» أو «جديد». اتركها فارغة لإخفاء الشارة.",
+      },
+      {
         name: "icon",
         label: "الأيقونة على البطاقة",
         type: "select",

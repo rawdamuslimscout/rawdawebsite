@@ -171,6 +171,7 @@ export const getScoutStages = cache(async (): Promise<ScoutStage[]> => {
         icon: r.icon as ScoutStage["icon"],
         imageUrl: r.imageUrl,
         fileUrl: safeHref(r.fileUrl),
+        badge: r.badge.trim(),
         leaders: r.orgNodes.flatMap((unit) =>
           unit.assignments.map((a) => ({
             id: a.id,

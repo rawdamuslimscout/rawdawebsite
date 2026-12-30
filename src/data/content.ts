@@ -44,6 +44,8 @@ export type ScoutStage = {
   icon: "sprout" | "tent" | "compass" | "flag" | "mountain" | "shield";
   imageUrl?: string;
   fileUrl?: string;
+  /** A short label over the card («قريبًا»); empty or missing = none. */
+  badge?: string;
   leaders: ScoutLeader[];
 };
 
@@ -93,6 +95,7 @@ export const scoutStages: ScoutStage[] = [
     description:
       "مرحلة المبادرة والخدمة العامة: يخطط الجوال والدليلة للمشاريع، ويتحمّل المسؤولية، ويطوّر مهاراته القيادية والمهنية لخدمة الوطن والمجتمع.",
     icon: "mountain",
+    badge: "قريبًا",
     leaders: [],
   },
 ];
