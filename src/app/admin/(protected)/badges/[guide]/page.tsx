@@ -20,11 +20,11 @@ function BadgeGrid({ guideKey, badges }: { guideKey: string; badges: Shown[] }) 
         <li key={b.id}>
           <Link
             href={`/admin/badges/${guideKey}/${b.slug}`}
-            className={`flex h-full flex-col items-center gap-2 rounded-xl border p-3 text-center transition-colors hover:bg-brand-purple-tint/40 ${b.isActive ? "border-brand-purple/10" : "border-gray-200 bg-gray-50/60 opacity-70"}`}
+            className={`flex h-full flex-col items-center gap-2 rounded-xl border p-3 text-center transition-colors hover:bg-brand-purple-tint/40 ${b.isActive ? "border-brand-purple/10" : "border-quiet-line bg-quiet-soft/60 opacity-70"}`}
           >
             <BadgePicture src={b.pictureUrl} alt={b.nameAr} />
             <span className="text-sm font-semibold leading-5 text-brand-ink">{b.nameAr}</span>
-            <span className="text-xs text-brand-ink/55">{ruleText(b.passCount, b.requirements)}</span>
+            <span className="text-xs text-brand-ink/60">{ruleText(b.passCount, b.requirements)}</span>
             {(b.origin === "TROOP" || !b.isActive) && (
               <span className="flex flex-wrap justify-center gap-1">
                 {b.origin === "TROOP" && <Badge tone="green">شارة الفوج</Badge>}

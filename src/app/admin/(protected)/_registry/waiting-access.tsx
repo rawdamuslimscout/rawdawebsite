@@ -24,11 +24,11 @@ export function WaitingAccess({ rows, showAccount = true }: { rows: Waiting[]; s
   return (
     <ul className="space-y-3">
       {rows.map((w) => (
-        <li key={w.appointmentId} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
+        <li key={w.appointmentId} className="rounded-xl border border-warn-line bg-warn-soft/40 p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge>{w.title}</Badge>
             <span className="text-brand-ink/70">{w.place}</span>
-            <span className="text-xs text-brand-ink/50">
+            <span className="text-xs text-brand-ink/60">
               منذ <bdi dir="ltr">{formatDay(w.startDate)}</bdi>
             </span>
           </div>

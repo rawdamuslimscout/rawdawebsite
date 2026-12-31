@@ -29,7 +29,7 @@ function Initial({ name, erased }: { name: string; erased: boolean }) {
     <span
       aria-hidden="true"
       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold ${
-        erased ? "bg-gray-100 text-gray-400" : "bg-brand-purple-tint text-brand-purple"
+        erased ? "bg-quiet-soft text-brand-ink/65" : "bg-brand-purple-tint text-brand-purple"
       }`}
     >
       {erased ? "—" : name.trim().charAt(0)}
@@ -39,7 +39,7 @@ function Initial({ name, erased }: { name: string; erased: boolean }) {
 
 function Received({ row }: { row: Row }) {
   return (
-    <span title={formatDateTime(row.receivedAt)} className={row.late ? "font-semibold text-red-700" : "text-brand-ink/70"}>
+    <span title={formatDateTime(row.receivedAt)} className={row.late ? "font-semibold text-danger" : "text-brand-ink/70"}>
       {sinceText(daysSince(row.receivedAt))}
     </span>
   );
@@ -66,11 +66,11 @@ function FormStatus({ settings }: { settings: Settings }) {
     </>
   );
   return (
-    <section className="mb-6 rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm sm:p-5">
+    <section className="mb-6 rounded-2xl border border-brand-purple/10 bg-surface p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center gap-4">
-        <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500"}`}>
+        <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${open ? "bg-ok-soft text-ok" : "bg-quiet-soft text-brand-ink/65"}`}>
           <Globe className="h-5 w-5" aria-hidden="true" />
-          {open && <span className="absolute -end-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />}
+          {open && <span className="absolute -end-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-ok-solid" />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-display text-base font-bold text-brand-ink">{open ? "النموذج مفتوح على الموقع" : "النموذج مغلق على الموقع"}</p>
@@ -127,13 +127,13 @@ function FormStatus({ settings }: { settings: Settings }) {
             </ActionForm>
           </Disclosure>
           {settings.updatedBy && (
-            <p className="mt-3 text-xs text-brand-ink/50">
+            <p className="mt-3 text-xs text-brand-ink/60">
               آخر تعديل: {settings.updatedBy}، {formatDay(settings.updatedAt)}
             </p>
           )}
         </div>
       ) : (
-        <p className="mt-3 text-xs text-brand-ink/55">
+        <p className="mt-3 text-xs text-brand-ink/60">
           مدّة الردّ: {daysText(settings.replyDays)}. تفتح أمانة سرّ الفوج النموذج وتغلقه.
         </p>
       )}
@@ -158,14 +158,14 @@ function Stat({
 }) {
   const tones = {
     purple: "bg-brand-purple-tint text-brand-purple",
-    amber: "bg-amber-50 text-amber-700",
-    red: "bg-red-50 text-red-700",
-    gray: "bg-gray-100 text-gray-500",
+    amber: "bg-warn-soft text-warn",
+    red: "bg-danger-soft text-danger",
+    gray: "bg-quiet-soft text-brand-ink/65",
   };
   return (
     <Link
       href={href}
-      className={`group rounded-2xl border bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${tone === "red" ? "border-red-200" : "border-brand-purple/10"}`}
+      className={`group rounded-2xl border bg-surface p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${tone === "red" ? "border-danger-line" : "border-brand-purple/10"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-brand-ink/60">{label}</span>
@@ -173,8 +173,8 @@ function Stat({
           <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
       </div>
-      <p className={`mt-1 font-display text-3xl font-bold ${tone === "red" ? "text-red-700" : "text-brand-ink"}`}>{value}</p>
-      <p className="mt-0.5 truncate text-xs text-brand-ink/55">{note}</p>
+      <p className={`mt-1 font-display text-3xl font-bold ${tone === "red" ? "text-danger" : "text-brand-ink"}`}>{value}</p>
+      <p className="mt-0.5 truncate text-xs text-brand-ink/60">{note}</p>
     </Link>
   );
 }
@@ -240,7 +240,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
         <Stat label="قائمة الانتظار" value={screen.counts.WAITING} note="لا مكان لها الآن" href="/admin/applications?filter=WAITING" icon={Hourglass} />
       </div>
 
-      <section className="rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+      <section className="rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
         <div className="border-b border-brand-purple/5 p-4 sm:p-5">
           <nav aria-label="حالات الطلبات" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
             {tabs.map((t) => (
@@ -249,12 +249,12 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                 href={href({ filter: t.key === "OPEN" ? undefined : t.key, page: undefined })}
                 aria-current={filter === t.key ? "page" : undefined}
                 className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${
-                  filter === t.key ? "bg-brand-purple text-white" : "text-brand-ink/70 hover:bg-brand-purple-tint"
+                  filter === t.key ? "bg-primary text-white" : "text-brand-ink/70 hover:bg-brand-purple-tint"
                 }`}
               >
                 {t.label}
                 <span
-                  className={`rounded-full px-1.5 text-[11px] leading-5 ${filter === t.key ? "bg-white/20 text-white" : "bg-brand-ink/5 text-brand-ink/55"}`}
+                  className={`rounded-full px-1.5 text-xs leading-5 ${filter === t.key ? "bg-surface/20 text-white" : "bg-brand-ink/5 text-brand-ink/60"}`}
                 >
                   {t.count}
                 </span>
@@ -270,7 +270,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
               <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-ink/35" aria-hidden="true" />
               <input id="q" name="q" defaultValue={screen.q} maxLength={100} placeholder="رقم الطلب، رقم هاتف، أو جزء من الاسم" className={`${inputClass} ps-10`} />
             </div>
-            <button type="submit" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand-purple px-4 text-sm font-semibold text-white hover:bg-brand-purple-dark">
+            <button type="submit" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-strong">
               بحث
             </button>
             {screen.q && (
@@ -283,20 +283,20 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
         </div>
 
         <div className="flex items-center justify-between px-4 pt-4 sm:px-5">
-          <h2 className="font-display text-base font-bold text-brand-purple">
+          <h2 className="text-base font-bold text-brand-ink">
             {screen.q ? `نتائج البحث عن «${screen.q}»` : current}
-            <span className="ms-2 text-sm font-normal text-brand-ink/50">{screen.total}</span>
+            <span className="ms-2 text-sm font-normal text-brand-ink/60">{screen.total}</span>
           </h2>
         </div>
 
         {screen.rows.length === 0 ? (
           <div className="flex flex-col items-center px-5 py-12 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-cream text-brand-ink/40">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-cream text-brand-ink/60">
               <Inbox className="h-6 w-6" aria-hidden="true" />
             </span>
             <p className="mt-3 text-sm font-semibold text-brand-ink/70">{screen.q ? "لا طلبات تطابق البحث." : "لا طلبات هنا."}</p>
             {!screen.q && filter === "OPEN" && (
-              <p className="mt-1 text-xs text-brand-ink/50">{settings.isOpen ? "تظهر هنا الطلبات فور وصولها من الموقع." : "النموذج مغلق على الموقع: لا تصل طلبات جديدة."}</p>
+              <p className="mt-1 text-xs text-brand-ink/60">{settings.isOpen ? "تظهر هنا الطلبات فور وصولها من الموقع." : "النموذج مغلق على الموقع: لا تصل طلبات جديدة."}</p>
             )}
           </div>
         ) : (
@@ -309,7 +309,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                     <Initial name={r.fullName} erased={r.erased} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className={`truncate font-semibold ${r.erased ? "text-brand-ink/45" : "text-brand-ink"}`}>{r.erased ? "بيانات محذوفة" : r.fullName}</p>
+                        <p className={`truncate font-semibold ${r.erased ? "text-brand-ink/60" : "text-brand-ink"}`}>{r.erased ? "بيانات محذوفة" : r.fullName}</p>
                         <StepBadges row={r} />
                       </div>
                       <p className="mt-0.5 text-xs text-brand-ink/60">
@@ -320,7 +320,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs">
                         <Received row={r} />
                         <span className="text-brand-ink/30">·</span>
-                        <span className="text-brand-ink/50" dir="ltr">
+                        <span className="text-brand-ink/60" dir="ltr">
                           {r.reference}
                         </span>
                         {r.assignedTo && (
@@ -341,7 +341,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-right text-sm">
                 <thead>
-                  <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/50">
+                  <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/60">
                     <th className="px-5 py-3 font-semibold">المنتسب</th>
                     <th className="px-3 py-3 font-semibold">العمر</th>
                     <th className="px-3 py-3 font-semibold">الحالة</th>
@@ -362,12 +362,12 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                             <Link
                               href={`/admin/applications/${r.id}`}
                               className={`font-semibold after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-purple ${
-                                r.erased ? "text-brand-ink/45" : "text-brand-ink"
+                                r.erased ? "text-brand-ink/60" : "text-brand-ink"
                               }`}
                             >
                               {r.erased ? "بيانات محذوفة" : r.fullName}
                             </Link>
-                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-brand-ink/50">
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-brand-ink/60">
                               <span dir="ltr">{r.reference}</span>
                               {r.siblings > 0 && (
                                 <span className="inline-flex items-center gap-1">
@@ -382,7 +382,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-brand-ink/80">
                         {r.age != null ? ageText(r.age) : `مواليد ${r.birthYear}`}
-                        <span className="block text-xs text-brand-ink/50">
+                        <span className="block text-xs text-brand-ink/60">
                           {r.gender === "MALE" ? "ذكر" : "أنثى"}
                           {r.stage && ` · ${r.stage}`}
                         </span>

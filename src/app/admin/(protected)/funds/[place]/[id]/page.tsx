@@ -42,9 +42,9 @@ export default async function FundEntryPage({ params }: { params: Promise<{ plac
       />
 
       {e.cancelledAt && (
-        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+        <p className="mb-5 rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger">
           ألغاه حساب «{e.cancelledBy}» في {formatDateTime(e.cancelledAt)}. السبب: <Text value={e.cancelReason} />
-          <span className="block text-xs text-red-900/75">يبقى في السجلّ بمتسلسله، ولا يدخل في أيّ مجموع أو رصيد.</span>
+          <span className="block text-xs text-danger/75">يبقى في السجلّ بمتسلسله، ولا يدخل في أيّ مجموع أو رصيد.</span>
         </p>
       )}
       {data.auditedThrough && (
@@ -82,7 +82,7 @@ export default async function FundEntryPage({ params }: { params: Promise<{ plac
             { label: "ملاحظات", value: e.notes && <Text value={e.notes} /> },
           ]}
         />
-        <p className="mt-4 text-xs leading-5 text-brand-ink/55">
+        <p className="mt-4 text-xs leading-5 text-brand-ink/60">
           سجّله حساب «{e.createdBy}» في {formatDateTime(e.createdAt)}
           {e.updatedAt && `، وآخر تغيير من حساب «${e.updatedBy}» في ${formatDateTime(e.updatedAt)}`}.
         </p>
@@ -166,7 +166,7 @@ function Linked({ data }: { data: Entry }) {
       >
         <ul className="divide-y divide-brand-purple/5 text-sm">
           {link.payments.map((p) => (
-            <li key={p.id} className={`flex flex-wrap items-baseline justify-between gap-2 py-2 ${p.cancelled ? "text-brand-ink/55 line-through" : ""}`}>
+            <li key={p.id} className={`flex flex-wrap items-baseline justify-between gap-2 py-2 ${p.cancelled ? "text-brand-ink/60 line-through" : ""}`}>
               <a href={`${base}/dues/${link.plan.id}/${p.member.id}`} className="font-semibold text-brand-ink hover:underline">
                 {p.member.fullName}
               </a>
@@ -226,7 +226,7 @@ function Files({ data: { place, entry, files, can } }: { data: Entry }) {
           <li key={f.id} className={row}>
             <span className="min-w-0">
               <FileName name={f.originalName} size={f.sizeBytes} />
-              <span className="block text-xs text-brand-ink/55">
+              <span className="block text-xs text-brand-ink/60">
                 أضافه حساب «{f.uploadedBy}» في {formatDateTime(f.uploadedAt)}
               </span>
             </span>

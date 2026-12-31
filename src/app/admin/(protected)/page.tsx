@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Award, BarChart3, BellRing, Building2, CalendarCheck, CheckCircle2, CircleUser, ClipboardList, Globe, KeyRound, Mail, NotebookPen, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
+import { Award, BarChart3, BellRing, Building2, CalendarCheck, CheckCircle2, ChevronLeft, CircleUser, ClipboardList, Globe, KeyRound, Mail, NotebookPen, ShieldCheck, SlidersHorizontal, Tent, Users, Wallet, Workflow } from "lucide-react";
 import { requireActor } from "@/lib/session";
 import { countBadgeFollowUp, countEquipment, countFunds, countLetters, countMeetings, countNewJoinApplications, countRepeatedAbsences, countWaitingOfficeAccess, getWorkspace } from "@/modules/registry";
 import { load } from "./_registry/load";
@@ -14,25 +14,24 @@ type CardData = {
   count?: number | null;
 };
 
-/** Something waiting for this user: the number first, then what it is. */
-function AttentionCard({ href, icon: Icon, title, description, count }: CardData) {
+/** Something waiting for this user: the number first, then what it is. One row of a single list. */
+function AttentionRow({ href, icon: Icon, title, description, count }: CardData) {
   return (
-    <Link
-      href={href}
-      className="group flex items-start gap-4 rounded-2xl border border-amber-200/70 bg-gradient-to-l from-amber-50 to-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
-    >
-      <span className="flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100 px-2 font-display text-xl font-bold text-amber-800">
-        {count}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold text-brand-ink">
-          <Icon className="h-4 w-4 shrink-0 text-amber-700" />
-          {title}
+    <li>
+      <Link href={href} className="group flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-warn-soft/60 sm:px-5">
+        <span className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-warn-line bg-warn-soft px-2 text-lg font-bold text-warn">
+          {count}
         </span>
-        <span className="mt-0.5 block text-xs leading-5 text-brand-ink/60">{description}</span>
-      </span>
-      <ArrowLeft className="mt-1 h-4 w-4 shrink-0 text-brand-ink/25 transition group-hover:-translate-x-0.5 group-hover:text-amber-700" aria-hidden="true" />
-    </Link>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 text-[0.95rem] font-semibold text-brand-ink">
+            <Icon className="h-4 w-4 shrink-0 text-warn" />
+            {title}
+          </span>
+          <span className="mt-0.5 block text-xs leading-5 text-brand-ink/65">{description}</span>
+        </span>
+        <ChevronLeft className="h-5 w-5 shrink-0 text-brand-ink/35 transition group-hover:-translate-x-0.5 group-hover:text-warn" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }
 
@@ -41,23 +40,32 @@ function Tile({ href, icon: Icon, title, description, count }: CardData) {
   return (
     <Link
       href={href}
-      className="group flex items-start gap-3.5 rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
+      className="sheet group flex items-start gap-3.5 p-4 transition hover:border-brand-purple/35 hover:shadow-pop"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-purple-tint text-brand-purple transition group-hover:bg-brand-purple group-hover:text-white">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-purple-tint text-brand-purple transition-colors group-hover:bg-primary group-hover:text-white">
         <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="font-display text-[15px] font-semibold text-brand-ink">{title}</span>
+          <span className="text-[0.95rem] font-bold text-brand-ink">{title}</span>
           {typeof count === "number" && (
             <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-0.5 text-xs font-bold text-brand-purple">{count}</span>
           )}
         </span>
-        <span className="mt-0.5 block text-xs leading-5 text-brand-ink/55">{description}</span>
+        <span className="mt-0.5 block text-xs leading-5 text-brand-ink/65">{description}</span>
       </span>
     </Link>
   );
 }
+
+/** The sections in the menu's own order and names, so the home page and the rail teach the same map. */
+const GROUPS: { label: string; hrefs: string[] }[] = [
+  { label: "السجلّ والأنشطة", hrefs: ["/admin/members", "/admin/applications", "/admin/scouting-activities", "/admin/badges", "/admin/courses", "/admin/reports"] },
+  { label: "الأمانات", hrefs: ["/admin/letters", "/admin/meetings", "/admin/funds", "/admin/equipment"] },
+  { label: "التنظيم والاستمارة", hrefs: ["/admin/units", "/admin/positions", "/admin/profile-config"] },
+  { label: "الحسابات والصلاحيات", hrefs: ["/admin/users", "/admin/roles", "/admin/offices"] },
+  { label: "حسابي والموقع", hrefs: ["/admin/me", "/admin/site"] },
+];
 
 const todayLabel = () =>
   new Intl.DateTimeFormat("ar-LB-u-nu-latn", { timeZone: "Asia/Beirut", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
@@ -195,30 +203,33 @@ export default async function AdminHome() {
   ];
   const onlyAccount = registryCards.length === 0 && !can.site;
 
+  const grouped = GROUPS.map((g) => ({ label: g.label, tiles: g.hrefs.flatMap((href) => tiles.filter((t) => t.href === href)) })).filter((g) => g.tiles.length);
+  const leftover = tiles.filter((t) => !GROUPS.some((g) => g.hrefs.includes(t.href)));
+  if (leftover.length) grouped.push({ label: "أقسام أخرى", tiles: leftover });
+
   return (
     <div>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-brand-turquoise-dark">{todayLabel()}</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-brand-ink sm:text-3xl">أهلًا، {workspace.displayName}</h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-brand-ink/60">ما ينتظرك أوّلًا، ثمّ الأقسام التي تفتحها لك أدوارك في الفوج.</p>
-        </div>
+      <header>
+        <p className="text-sm font-semibold text-brand-turquoise-dark">{todayLabel()}</p>
+        <h1 className="mt-1 font-display text-[1.75rem] font-bold leading-tight text-brand-ink sm:text-[2.1rem]">أهلًا، {workspace.displayName}</h1>
+        {!onlyAccount && <p className="mt-1.5 max-w-2xl text-sm leading-7 text-brand-ink/70">ما ينتظرك أوّلًا، ثمّ الأقسام التي تفتحها لك مهامّك في الفوج.</p>}
       </header>
 
       {!onlyAccount && (
         <section aria-labelledby="attention-title" className="mt-7">
-          <h2 id="attention-title" className="flex items-center gap-2 font-display text-lg font-bold text-brand-ink">
-            <BellRing className="h-5 w-5 text-amber-600" aria-hidden="true" />
+          <h2 id="attention-title" className="flex items-center gap-2 text-[1.0625rem] font-bold text-brand-ink">
+            <BellRing className="h-5 w-5 text-warn" aria-hidden="true" />
             ينتظرك
+            {attention.length > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-bold text-warn">{attention.length}</span>}
           </h2>
           {attention.length ? (
-            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="sheet mt-3 divide-y divide-brand-ink/10 overflow-hidden lg:max-w-4xl">
               {attention.map((c) => (
-                <AttentionCard key={c.title} {...c} />
+                <AttentionRow key={c.title} {...c} />
               ))}
-            </div>
+            </ul>
           ) : (
-            <p className="mt-3 flex items-center gap-2.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-800">
+            <p className="mt-3 flex items-center gap-2.5 rounded-2xl border border-ok-line bg-ok-soft px-4 py-3.5 text-sm font-medium text-ok lg:max-w-4xl">
               <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
               لا شيء ينتظرك الآن.
             </p>
@@ -226,20 +237,22 @@ export default async function AdminHome() {
         </section>
       )}
 
-      <section aria-labelledby="sections-title" className="mt-9">
-        <h2 id="sections-title" className="font-display text-lg font-bold text-brand-ink">
-          الأقسام
-        </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {tiles.map((c) => (
-            <Tile key={c.href + c.title} {...c} />
-          ))}
-        </div>
-      </section>
+      {grouped.map((g, i) => (
+        <section key={g.label} aria-labelledby={`group-${i}`} className={i === 0 ? "mt-9" : "mt-7"}>
+          <h2 id={`group-${i}`} className="text-sm font-bold text-brand-ink/70">
+            {g.label}
+          </h2>
+          <div className="mt-2.5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {g.tiles.map((c) => (
+              <Tile key={c.href + c.title} {...c} />
+            ))}
+          </div>
+        </section>
+      ))}
 
       {onlyAccount && (
-        <p className="mt-6 max-w-2xl rounded-2xl border border-brand-purple/10 bg-white p-4 text-sm leading-7 text-brand-ink/70 shadow-sm">
-          لا توجد لحسابك أدوار إدارية في الفوج. إن كنت قائدًا أو مسؤولًا وتحتاج إلى أحد الأقسام، اطلب من أمين سرّ الفوج منحك
+        <p className="sheet mt-6 max-w-2xl p-4 text-sm leading-7 text-brand-ink/75">
+          لا توجد لحسابك مهامّ إدارية في الفوج. إن كنت قائدًا أو مسؤولًا وتحتاج إلى أحد الأقسام، اطلب من أمين سرّ الفوج منحك
           الدور المناسب.
         </p>
       )}

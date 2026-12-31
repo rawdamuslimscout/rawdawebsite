@@ -29,7 +29,7 @@ export default async function StocktakesPage({ params }: { params: Promise<{ pla
       {stocktakes.length === 0 ? (
         <Empty>لم يُجرد هذا المخزن بعد.</Empty>
       ) : (
-        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
           {stocktakes.map((s) => (
             <li key={s.id}>
               <Link href={`${base}/stocktakes/${s.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-4 hover:bg-brand-purple-tint/40">
@@ -39,7 +39,7 @@ export default async function StocktakesPage({ params }: { params: Promise<{ pla
                 <span className="text-sm text-brand-ink/65">{s.lines ? linesLabel(s.lines) : "فارغ"}</span>
                 {s.missing > 0 && <Badge tone="red">ناقص {s.missing}</Badge>}
                 {s.conditions > 0 && <Badge tone="amber">تغيّرت حالة {s.conditions === 1 ? "صنف" : linesLabel(s.conditions)}</Badge>}
-                {s.by && <span className="text-xs text-brand-ink/55">حساب «{s.by}»</span>}
+                {s.by && <span className="text-xs text-brand-ink/60">حساب «{s.by}»</span>}
               </Link>
             </li>
           ))}

@@ -14,15 +14,15 @@ import { placeLabel, whenLabel } from "../../fields";
 
 export const dynamic = "force-dynamic";
 
-const NONE = <span className="text-brand-ink/40">—</span>;
+const NONE = <span className="text-brand-ink/60">—</span>;
 
 function AnswerCell({ value }: { value: HealthAnswer }) {
   if (!value) return NONE;
-  return <span className={value.flag ? "font-bold text-red-700" : undefined}>{value.text}</span>;
+  return <span className={value.flag ? "font-bold text-danger" : undefined}>{value.text}</span>;
 }
 
 function Contacts({ value }: { value: string[] | null }) {
-  if (value === null) return <span className="text-brand-ink/50">غير متاح</span>;
+  if (value === null) return <span className="text-brand-ink/60">غير متاح</span>;
   if (!value.length) return NONE;
   return (
     <ul className="space-y-0.5">
@@ -55,7 +55,7 @@ function Who({ line }: { line: HealthLine }) {
   return (
     <>
       <span className="block font-semibold text-brand-ink">{line.fullName}</span>
-      <span className="block text-xs text-brand-ink/50">
+      <span className="block text-xs text-brand-ink/60">
         <bdi dir="ltr" className="whitespace-nowrap">
           {line.memberCode}
         </bdi>
@@ -110,11 +110,11 @@ export default async function HealthSheetPage({ params, searchParams }: { params
         )}
       </PageHeader>
 
-      <p className="mb-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900 print:border-red-300">
+      <p className="mb-5 flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm leading-6 text-danger print:border-danger-line">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
           بيانات صحية سرّية: لا تُشارَك إلّا مع من يحتاجها في هذا النشاط. يُسجَّل كلّ فتح لهذه الورقة باسم من فتحها، ولا تُنزَّل ملفًّا.
-          <span className="block text-xs text-red-900/75">
+          <span className="block text-xs text-danger/75">
             فتحها {sheet.openedBy} في {formatDateTime(sheet.openedAt)}.
           </span>
         </span>
@@ -133,7 +133,7 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                     href={`/admin/scouting-activities/${a.id}/health?day=${d}`}
                     aria-current={d === day ? "page" : undefined}
                     dir="ltr"
-                    className={`rounded-xl border px-3 py-1.5 text-sm font-semibold ${d === day ? "border-brand-purple bg-brand-purple text-white" : "border-brand-purple/15 bg-white text-brand-purple hover:bg-brand-purple-tint"}`}
+                    className={`rounded-xl border px-3 py-1.5 text-sm font-semibold ${d === day ? "border-brand-purple bg-primary text-white" : "border-brand-purple/15 bg-surface text-brand-purple hover:bg-brand-purple-tint"}`}
                   >
                     {d}
                   </Link>
@@ -165,13 +165,13 @@ export default async function HealthSheetPage({ params, searchParams }: { params
               {/* A phone: one card per member. */}
               <ul className="space-y-3 md:hidden print:hidden">
                 {lines.map((l) => (
-                  <li key={l.memberId} className="rounded-2xl border border-brand-purple/10 bg-white p-4 shadow-sm">
+                  <li key={l.memberId} className="rounded-2xl border border-brand-purple/10 bg-surface p-4 shadow-sm">
                     <Who line={l} />
                     {/* A section never filled: only its badge and the contacts. */}
                     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
                       {items.filter((it) => l.filled || !it.field).map((it) => (
                         <div key={it.label} className="contents">
-                          <dt className="pt-0.5 text-xs font-semibold text-brand-ink/55">{it.label}</dt>
+                          <dt className="pt-0.5 text-xs font-semibold text-brand-ink/60">{it.label}</dt>
                           <dd className="text-brand-ink">
                             <Cell item={it} line={l} />
                           </dd>
@@ -182,10 +182,10 @@ export default async function HealthSheetPage({ params, searchParams }: { params
                 ))}
               </ul>
               {/* A computer, and the printed sheet: one table. */}
-              <div className="hidden rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm md:block print:block print:border-0 print:p-0 print:shadow-none">
+              <div className="hidden rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm md:block print:block print:border-0 print:p-0 print:shadow-none">
                 <table className="w-full text-right text-sm print:text-xs">
                   <thead>
-                    <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/55">
+                    <tr className="border-b border-brand-purple/10 text-xs text-brand-ink/60">
                       <th scope="col" className="px-2 py-2 font-semibold">
                         العضو
                       </th>

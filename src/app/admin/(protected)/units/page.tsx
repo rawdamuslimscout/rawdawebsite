@@ -23,10 +23,10 @@ export default async function UnitsPage() {
           <Link
             key={u.id}
             href={`/admin/units/${u.id}`}
-            className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
+            className="rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm transition-shadow hover:shadow-md"
           >
-            <h2 className="font-display text-base font-semibold text-brand-ink">{u.title}</h2>
-            <p className="mt-1 text-xs text-brand-ink/55">{u.stage ?? "بلا مرحلة"}</p>
+            <h2 className="text-base font-semibold text-brand-ink">{u.title}</h2>
+            <p className="mt-1 text-xs text-brand-ink/60">{u.stage ?? "بلا مرحلة"}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               <Badge>{u.members} عضوًا</Badge>
               <Badge tone="gray">{u.groups} مجموعات</Badge>

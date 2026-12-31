@@ -26,7 +26,7 @@ function fileValue(field: CustomFieldView, memberId?: string): React.ReactNode {
   return (
     <span className="flex flex-wrap items-center gap-2">
       <Badge tone={FILE_TONE[file.state]}>{FILE_FIELD_STATE_LABELS[file.state]}</Badge>
-      {latest && <span className="text-xs text-brand-ink/55">رُفعت {formatDateTime(latest.uploadedAt)}</span>}
+      {latest && <span className="text-xs text-brand-ink/60">رُفعت {formatDateTime(latest.uploadedAt)}</span>}
       {memberId && (
         // A full page load, never a client navigation: only the documents page may send files to storage (its security policy).
         <a href={`/admin/members/${memberId}/documents?field=${encodeURIComponent(field.key)}`} className="text-xs font-semibold text-brand-purple underline">
@@ -116,13 +116,13 @@ function Input({ field }: { field: CustomFieldView }) {
         <div className="flex flex-wrap gap-4">
           {field.options.map((o) => (
             <label key={o.key} className="flex items-center gap-2 text-sm">
-              <input type="radio" name={name} value={o.key} defaultChecked={value === o.key} className="h-4 w-4 accent-brand-purple" />
+              <input type="radio" name={name} value={o.key} defaultChecked={value === o.key} className="h-4 w-4 accent-primary" />
               {o.labelAr}
               {o.isActive ? "" : " (قديم)"}
             </label>
           ))}
           <label className="flex items-center gap-2 text-sm text-brand-ink/60">
-            <input type="radio" name={name} value="" defaultChecked={!value} className="h-4 w-4 accent-brand-purple" />
+            <input type="radio" name={name} value="" defaultChecked={!value} className="h-4 w-4 accent-primary" />
             بلا إجابة
           </label>
         </div>
@@ -142,7 +142,7 @@ function Input({ field }: { field: CustomFieldView }) {
         <div className="flex flex-wrap gap-4">
           {field.options.map((o) => (
             <label key={o.key} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name={name} value={o.key} defaultChecked={field.input.includes(o.key)} className="h-4 w-4 accent-brand-purple" />
+              <input type="checkbox" name={name} value={o.key} defaultChecked={field.input.includes(o.key)} className="h-4 w-4 accent-primary" />
               {o.labelAr}
               {o.isActive ? "" : " (قديم)"}
             </label>
@@ -192,7 +192,7 @@ export function CustomFieldsBlock({ memberId, sectionKey, fields, form }: { memb
                         <fieldset>
                           <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">{label}</legend>
                           <Input field={f} />
-                          {hint && <span className="mt-1 block text-xs leading-5 text-brand-ink/55">{hint}</span>}
+                          {hint && <span className="mt-1 block text-xs leading-5 text-brand-ink/60">{hint}</span>}
                         </fieldset>
                       ) : (
                         <Field label={label} hint={hint}>

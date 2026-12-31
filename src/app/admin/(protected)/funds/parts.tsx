@@ -4,7 +4,7 @@ import { formatAmount, FUND_CURRENCY_SIGNS, type Cents, type FundCurrencyKey } f
 
 /** «1,234.50 $», kept on one line, left to right; red below zero. */
 export const Money = ({ cents, currency, className = "" }: { cents: Cents; currency: FundCurrencyKey; className?: string }) => (
-  <span className={`whitespace-nowrap ${cents < 0 ? "text-red-700" : ""} ${className}`}>
+  <span className={`whitespace-nowrap ${cents < 0 ? "text-danger" : ""} ${className}`}>
     <bdi dir="ltr">{formatAmount(cents, currency)}</bdi> {FUND_CURRENCY_SIGNS[currency]}
   </span>
 );
@@ -12,7 +12,7 @@ export const Money = ({ cents, currency, className = "" }: { cents: Cents; curre
 /** A balance per currency, the dollars first; a currency never used shows nothing unless `always`. */
 export function Balances({ balance, always = false }: { balance: Record<FundCurrencyKey, Cents>; always?: boolean }) {
   const shown = (["USD", "LBP"] as const).filter((c) => always || balance[c] !== 0);
-  if (!shown.length) return <span className="text-brand-ink/55">لا شيء</span>;
+  if (!shown.length) return <span className="text-brand-ink/60">لا شيء</span>;
   return (
     <span className="flex flex-col gap-0.5">
       {shown.map((c) => (

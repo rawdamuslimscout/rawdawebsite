@@ -58,7 +58,7 @@ function StoreCard({ place: p }: { place: Place }) {
               {p.onLoan > 0 && <span className="block text-xs text-brand-ink/60">منها {p.onLoan} معارة</span>}
             </>
           ) : (
-            <span className="text-brand-ink/55">لا شيء في المخزن</span>
+            <span className="text-brand-ink/60">لا شيء في المخزن</span>
           )}
         </span>
         <span className="mt-1 block text-xs text-brand-ink/60">

@@ -14,10 +14,10 @@ export function PlacesField({
     <fieldset>
       <legend className="mb-1.5 text-sm font-semibold text-brand-ink/80">من يشمل الاشتراك</legend>
       <input type="hidden" name="placesShown" value="1" />
-      <p className="mb-2 text-xs leading-5 text-brand-ink/55">الوحدة المختارة تشمل أعضاءها كلّهم. ولاشتراك بعض المجموعات وحدها، اختر المجموعات دون وحدتها.</p>
+      <p className="mb-2 text-xs leading-5 text-brand-ink/60">الوحدة المختارة تشمل أعضاءها كلّهم. ولاشتراك بعض المجموعات وحدها، اختر المجموعات دون وحدتها.</p>
       <ul className="space-y-2">
         {units.map((u) => (
-          <li key={u.key} className="rounded-xl border border-brand-purple/10 bg-white p-3">
+          <li key={u.key} className="rounded-xl border border-brand-purple/10 bg-surface p-3">
             <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink">
               <input type="checkbox" name="places" value={u.key} defaultChecked={on.has(u.key)} />
               {u.title}

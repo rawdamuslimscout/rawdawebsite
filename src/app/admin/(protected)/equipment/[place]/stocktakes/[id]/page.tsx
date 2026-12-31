@@ -38,7 +38,7 @@ export default async function StocktakeReportPage({ params }: { params: Promise<
         </PageHeader>
       </div>
 
-      <article className="rounded-2xl border border-brand-purple/10 bg-white p-6 text-sm leading-7 text-brand-ink shadow-sm print:border-0 print:p-0 print:text-black print:shadow-none">
+      <article className="rounded-2xl border border-brand-purple/10 bg-surface p-6 text-sm leading-7 text-brand-ink shadow-sm print:border-0 print:p-0 print:text-black print:shadow-none">
         <header className="mb-6 text-center">
           <p className="mb-2">بسم الله الرحمن الرحيم</p>
           {site.parent && <p className="font-semibold">{site.parent}</p>}
@@ -256,7 +256,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-5">
-      <h2 className="mb-2 font-display text-base font-bold">{title}</h2>
+      <h2 className="mb-2 text-base font-bold">{title}</h2>
       {children}
     </section>
   );

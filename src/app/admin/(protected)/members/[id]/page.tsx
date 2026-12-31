@@ -92,7 +92,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
       {/* Accepted in the last 30 days (9b): the form gave the essentials; the rest of the file is completed here. No review since 14b. */}
       {joinedVia?.acceptedAt && Date.now() - joinedVia.acceptedAt.getTime() < 30 * 86_400_000 && (can.viewProfile || can.editGeneral) && (
-        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-7 text-emerald-900">
+        <div className="mb-6 rounded-2xl border border-ok-line bg-ok-soft px-5 py-4 text-sm leading-7 text-ok">
           <p className="font-bold">انتسب عبر طلب الانتساب، وسُجّل بما ورد في الطلب.</p>
           <p className="mt-1">
             أُخذت من الطلب: الاسم والجنس وتاريخ الميلاد، وهاتفا الوالدين، والسكن، والمدرسة والصفّ، والوحدة من يوم الانتساب. أكمِل الملفّ
@@ -264,7 +264,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             <Table head={["", "من", "إلى", "اعتبارًا من", "السبب"]}>
               {history.membershipChanges.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-2 py-2 text-xs text-brand-ink/55">العضوية</td>
+                  <td className="px-2 py-2 text-xs text-brand-ink/60">العضوية</td>
                   <td className="px-2 py-2">{c.fromStatus ? MEMBERSHIP_STATUS_LABELS[c.fromStatus] : "—"}</td>
                   <td className="px-2 py-2">{MEMBERSHIP_STATUS_LABELS[c.toStatus]}</td>
                   <td className="px-2 py-2" dir="ltr">
@@ -277,7 +277,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               ))}
               {history.activityChanges.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-2 py-2 text-xs text-brand-ink/55">النشاط</td>
+                  <td className="px-2 py-2 text-xs text-brand-ink/60">النشاط</td>
                   <td className="px-2 py-2">{c.fromStatus ? ACTIVITY_STATUS_LABELS[c.fromStatus] : "—"}</td>
                   <td className="px-2 py-2">{ACTIVITY_STATUS_LABELS[c.toStatus]}</td>
                   <td className="px-2 py-2" dir="ltr">
@@ -427,10 +427,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge>{a.title}</Badge>
                   {a.groupName && <span className="text-brand-ink/60">{a.groupName}</span>}
-                  <span className="text-xs text-brand-ink/50">
+                  <span className="text-xs text-brand-ink/60">
                     منذ <span dir="ltr">{formatDay(a.startDate)}</span>
                   </span>
-                  {a.appointingAuthority && <span className="text-xs text-brand-ink/50">— {a.appointingAuthority}</span>}
+                  {a.appointingAuthority && <span className="text-xs text-brand-ink/60">— {a.appointingAuthority}</span>}
                   {officeAccess[a.id] && officeAccess[a.id] !== "NONE" && (
                     <Badge tone={officeAccess[a.id] === "LIVE" ? "green" : officeAccess[a.id] === "WAITING" ? "amber" : "gray"}>
                       {OFFICE_ACCESS_LABELS[officeAccess[a.id]]}
@@ -519,7 +519,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <Table head={["", "الاسم", "من", "إلى", "ملاحظة"]}>
             {history.unitPeriods.map((p) => (
               <tr key={p.id}>
-                <td className="px-2 py-2 text-xs text-brand-ink/55">وحدة</td>
+                <td className="px-2 py-2 text-xs text-brand-ink/60">وحدة</td>
                 <td className="px-2 py-2">{p.unitTitle}</td>
                 <td className="px-2 py-2" dir="ltr">
                   {formatDay(p.startDate)}
@@ -539,14 +539,14 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     />
                   )}
                   {!p.current && !can.setFormerVisibility && p.formerUnitMayView && (
-                    <span className="text-xs text-brand-ink/55">ما زالت الوحدة تراه</span>
+                    <span className="text-xs text-brand-ink/60">ما زالت الوحدة تراه</span>
                   )}
                 </td>
               </tr>
             ))}
             {history.groupPeriods.map((p) => (
               <tr key={p.id}>
-                <td className="px-2 py-2 text-xs text-brand-ink/55">مجموعة</td>
+                <td className="px-2 py-2 text-xs text-brand-ink/60">مجموعة</td>
                 <td className="px-2 py-2">{p.groupName}</td>
                 <td className="px-2 py-2" dir="ltr">
                   {formatDay(p.startDate)}
@@ -559,7 +559,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             ))}
             {history.appointments.map((a) => (
               <tr key={a.id}>
-                <td className="px-2 py-2 text-xs text-brand-ink/55">مهمة</td>
+                <td className="px-2 py-2 text-xs text-brand-ink/60">مهمة</td>
                 <td className="px-2 py-2">
                   {a.title}
                   {a.groupName ? ` (${a.groupName})` : ""}

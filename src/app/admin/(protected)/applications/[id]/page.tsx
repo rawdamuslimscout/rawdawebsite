@@ -44,7 +44,7 @@ const given = (items: { label: string; value: React.ReactNode; always?: boolean 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <dt className="shrink-0 text-brand-ink/55">{label}</dt>
+      <dt className="shrink-0 text-brand-ink/60">{label}</dt>
       <dd className="text-end font-semibold text-brand-ink">{children}</dd>
     </div>
   );
@@ -55,7 +55,7 @@ function Contact({ label, typed, e164, message }: { label: string; typed: string
   return (
     <li className="flex items-center justify-between gap-3 rounded-xl border border-brand-purple/10 p-3">
       <div className="min-w-0">
-        <p className="truncate text-xs text-brand-ink/55">{label}</p>
+        <p className="truncate text-xs text-brand-ink/60">{label}</p>
         <p dir="ltr" className="text-end font-semibold text-brand-ink">
           {typed}
         </p>
@@ -68,7 +68,7 @@ function Contact({ label, typed, e164, message }: { label: string; typed: string
             rel="noopener noreferrer"
             aria-label={`واتساب: ${label}`}
             title="واتساب"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition hover:bg-emerald-600 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-ok-soft text-ok transition hover:bg-ok-solid hover:text-white"
           >
             <FaWhatsapp className="h-[18px] w-[18px]" aria-hidden="true" />
           </a>
@@ -76,7 +76,7 @@ function Contact({ label, typed, e164, message }: { label: string; typed: string
             href={telHref(e164)}
             aria-label={`اتصال: ${label}`}
             title="اتصال"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-purple-tint text-brand-purple transition hover:bg-brand-purple hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-purple-tint text-brand-purple transition hover:bg-primary hover:text-white"
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
           </a>
@@ -145,33 +145,33 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
         <aside className="space-y-4 xl:sticky xl:top-6 xl:order-2">
-          <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
-            <h2 className="font-display text-base font-bold text-brand-purple">المتابعة</h2>
+          <section className="rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm">
+            <h2 className="text-base font-bold text-brand-ink">المتابعة</h2>
             <dl className="mt-3 space-y-2.5 text-sm">
               <Row label="الحالة">
                 <Badge tone={STEP_TONE[a.status]}>{JOIN_STATUS_LABELS[a.status]}</Badge>
               </Row>
-              <Row label="يتابعه">{a.assignedTo ?? <span className="font-normal text-brand-ink/45">لم يستلمه أحد</span>}</Row>
+              <Row label="يتابعه">{a.assignedTo ?? <span className="font-normal text-brand-ink/60">لم يستلمه أحد</span>}</Row>
               <Row label="وصل">
-                <span className={late ? "text-red-700" : undefined}>{sinceText(waited)}</span>
+                <span className={late ? "text-danger" : undefined}>{sinceText(waited)}</span>
               </Row>
               {a.statusChangedAt && (
                 <Row label="آخر تغيير">
                   <span title={formatDateTime(a.statusChangedAt)}>
                     {sinceText(daysSince(a.statusChangedAt))}
-                    {a.statusChangedBy && <span className="block text-xs font-normal text-brand-ink/55">{a.statusChangedBy}</span>}
+                    {a.statusChangedBy && <span className="block text-xs font-normal text-brand-ink/60">{a.statusChangedBy}</span>}
                   </span>
                 </Row>
               )}
             </dl>
             {a.statusReason && (
               <div className="mt-3 rounded-xl bg-brand-cream px-3 py-2.5 text-sm">
-                <p className="text-xs font-semibold text-brand-ink/55">السبب</p>
+                <p className="text-xs font-semibold text-brand-ink/60">السبب</p>
                 <p className="mt-0.5 whitespace-pre-line leading-6 text-brand-ink">{a.statusReason}</p>
               </div>
             )}
             {late && (
-              <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs leading-5 text-red-800">
+              <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-xs leading-5 text-danger">
                 تجاوز الطلب {daysText(replyDays)}، المدّة التي وُعدت بها العائلة، ولم يستلمه أحد.
               </p>
             )}
@@ -184,16 +184,16 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   success="استلمت الطلب."
                   className="[&_button]:w-full"
                 />
-                <p className="mt-1.5 text-center text-[11px] text-brand-ink/50">
+                <p className="mt-1.5 text-center text-xs text-brand-ink/60">
                   {a.status === "NEW" ? "يصبح باسمك، وينتقل إلى «قيد المتابعة»." : "يصبح الطلب باسمك."}
                 </p>
               </div>
             )}
-            {mine && a.open && <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">تتابع أنت هذا الطلب.</p>}
+            {mine && a.open && <p className="mt-4 rounded-xl bg-ok-soft px-3 py-2 text-xs font-semibold text-ok">تتابع أنت هذا الطلب.</p>}
 
             {canProcess && choices.length > 0 && (
               <div className="mt-4 border-t border-brand-purple/5 pt-4">
-                <p className="mb-2 text-xs font-semibold text-brand-ink/55">تغيير الحالة</p>
+                <p className="mb-2 text-xs font-semibold text-brand-ink/60">تغيير الحالة</p>
                 <StepActions key={a.status} action={setApplicationStepAction.bind(null, a.id, a.status)} choices={choices} />
               </div>
             )}
@@ -201,19 +201,19 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <div className="mt-4 border-t border-brand-purple/5 pt-4">
                 <a
                   href="#accept"
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ok-solid px-4 text-sm font-bold text-white shadow-sm transition hover:bg-ok-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ok-solid/40"
                 >
                   <UserCheck className="h-4 w-4" aria-hidden="true" />
                   قبول الطلب
                 </a>
-                <p className="mt-1.5 text-center text-[11px] text-brand-ink/50">يُسجَّل عضوًا ويُنسَّب إلى وحدة.</p>
+                <p className="mt-1.5 text-center text-xs text-brand-ink/60">يُسجَّل عضوًا ويُنسَّب إلى وحدة.</p>
               </div>
             )}
           </section>
 
           {acceptance.kind === "accepted" && (
-            <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold text-emerald-900">
+            <section className="rounded-2xl border border-ok-line bg-ok-soft/50 p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 text-base font-bold text-ok">
                 <UserCheck className="h-4 w-4" aria-hidden="true" />
                 العضو
               </h2>
@@ -221,7 +221,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 <Link href={`/admin/members/${acceptance.member.id}`} className="font-bold text-brand-ink underline-offset-4 hover:underline">
                   {acceptance.member.fullName}
                 </Link>
-                <span className="ms-2 text-xs text-brand-ink/55">
+                <span className="ms-2 text-xs text-brand-ink/60">
                   <span dir="ltr">{acceptance.member.memberCode}</span>
                 </span>
               </p>
@@ -237,7 +237,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               </dl>
               <Link
                 href={`/admin/members/${acceptance.member.id}`}
-                className="mt-4 flex min-h-[40px] items-center justify-center rounded-xl border border-emerald-300 bg-white px-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                className="mt-4 flex min-h-[40px] items-center justify-center rounded-xl border border-ok-line bg-surface px-3 text-sm font-semibold text-ok transition hover:bg-ok-soft"
               >
                 فتح ملفّ العضو
               </Link>
@@ -245,8 +245,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           )}
 
           {acceptance.kind === "accepted" && (
-            <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
-              <h2 className="font-display text-base font-bold text-brand-purple">الاشتراك</h2>
+            <section className="rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm">
+              <h2 className="text-base font-bold text-brand-ink">الاشتراك</h2>
               <p className="mt-3 text-sm">
                 {acceptance.fee.paidOn ? (
                   <>
@@ -261,7 +261,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               </p>
               {acceptance.fee.note && <p className="mt-2 whitespace-pre-line rounded-xl bg-brand-cream px-3 py-2 text-sm leading-6 text-brand-ink">{acceptance.fee.note}</p>}
               {acceptance.fee.updatedAt && (
-                <p className="mt-2 text-[11px] text-brand-ink/50">
+                <p className="mt-2 text-xs text-brand-ink/60">
                   آخر تعديل {formatDateTime(acceptance.fee.updatedAt)}
                   {acceptance.fee.updatedBy ? ` · ${acceptance.fee.updatedBy}` : ""}
                 </p>
@@ -290,22 +290,22 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           )}
 
           {!familyErased && (s.fatherPhone || s.motherPhone || s.fillerPhone) && (
-            <section className="rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm">
-              <h2 className="font-display text-base font-bold text-brand-purple">التواصل مع العائلة</h2>
+            <section className="rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm">
+              <h2 className="text-base font-bold text-brand-ink">التواصل مع العائلة</h2>
               <ul className="mt-3 space-y-2">
                 <Contact label="الأب" typed={s.fatherPhone} e164={s.fatherPhoneE164} message={message} />
                 <Contact label="الأمّ" typed={s.motherPhone} e164={s.motherPhoneE164} message={message} />
                 <Contact label={`${s.fillerName} (${relation})`} typed={s.fillerPhone} e164={s.fillerPhoneE164} message={message} />
               </ul>
-              <p className="mt-3 text-[11px] leading-5 text-brand-ink/50">تُفتح رسالة الواتساب بتحيّة ورقم الطلب، ويمكن تعديلها قبل الإرسال.</p>
+              <p className="mt-3 text-xs leading-5 text-brand-ink/60">تُفتح رسالة الواتساب بتحيّة ورقم الطلب، ويمكن تعديلها قبل الإرسال.</p>
             </section>
           )}
         </aside>
 
         <div className="min-w-0 xl:order-1">
           {acceptance.kind === "acceptable" && (
-            <section id="accept" className="mb-6 scroll-mt-6 rounded-2xl border-2 border-emerald-200 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-emerald-900">
+            <section id="accept" className="mb-6 scroll-mt-6 rounded-2xl border-2 border-ok-line bg-surface p-5 shadow-sm sm:p-6">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-ok">
                 <UserCheck className="h-5 w-5" aria-hidden="true" />
                 قبول الطلب وتسجيل العضو
               </h2>
@@ -314,7 +314,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 الانتساب. ثمّ يُفتح ملفّه لإكمال باقي البيانات.
               </p>
               {sameChild && (sameChild.members.length > 0 || sameChild.applications.length > 0) && (
-                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                <div className="mt-4 rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn">
                   <p className="flex items-center gap-2 font-bold">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     قد يكون مسجّلًا من قبل
@@ -328,7 +328,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                         <span dir="ltr" className="text-xs">
                           {m.memberCode}
                         </span>
-                        <span className="text-amber-900/75">
+                        <span className="text-warn/75">
                           {" "}
                           · {m.former ? "عضو سابق" : (m.unit ?? "بلا وحدة")} · الاسم وتاريخ الميلاد{m.samePhone ? "، وهاتف أحد الوالدين" : ""}
                         </span>
@@ -339,14 +339,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                         <Link href={`/admin/applications/${d.id}`} className="font-semibold underline underline-offset-4">
                           طلب <span dir="ltr">{d.reference}</span>
                         </Link>
-                        <span className="text-amber-900/75">
+                        <span className="text-warn/75">
                           {" "}
                           · {JOIN_STATUS_LABELS[d.status as keyof typeof JOIN_STATUS_LABELS]} · وصل {formatDay(d.receivedAt)}
                         </span>
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-xs leading-5 text-amber-900/75">لا يُدمج شيء تلقائيًا. إن كان هو نفسه فلا تقبل هذا الطلب، بل استبعده لأنّه مكرّر.</p>
+                  <p className="mt-2 text-xs leading-5 text-warn/75">لا يُدمج شيء تلقائيًا. إن كان هو نفسه فلا تقبل هذا الطلب، بل استبعده لأنّه مكرّر.</p>
                 </div>
               )}
               {family.length > 0 && (
@@ -359,7 +359,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                         <Link href={`/admin/members/${m.id}`} className="font-semibold underline-offset-4 hover:underline">
                           {m.fullName}
                         </Link>
-                        <span className="text-xs text-brand-ink/55"> · {m.former ? "عضو سابق" : (m.unit ?? "بلا وحدة")}</span>
+                        <span className="text-xs text-brand-ink/60"> · {m.former ? "عضو سابق" : (m.unit ?? "بلا وحدة")}</span>
                       </li>
                     ))}
                   </ul>
@@ -401,7 +401,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                           {a.stage ? (
                             <span className="mt-1 block w-fit rounded bg-brand-turquoise-tint px-1.5 text-xs font-semibold text-brand-turquoise-dark">مرحلة {a.stage}</span>
                           ) : (
-                            a.age != null && <span className="mt-1 block w-fit rounded bg-amber-50 px-1.5 text-xs font-semibold text-amber-800">خارج أعمار مراحل الفوج</span>
+                            a.age != null && <span className="mt-1 block w-fit rounded bg-warn-soft px-1.5 text-xs font-semibold text-warn">خارج أعمار مراحل الفوج</span>
                           )}
                         </>
                       ),
@@ -485,7 +485,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 />
                 {s.notes && (
                   <div className="mt-4 rounded-xl bg-brand-cream px-4 py-3">
-                    <p className="text-xs font-semibold text-brand-ink/55">ملاحظات العائلة</p>
+                    <p className="text-xs font-semibold text-brand-ink/60">ملاحظات العائلة</p>
                     <p className="mt-1 whitespace-pre-line text-sm leading-7 text-brand-ink">{s.notes}</p>
                   </div>
                 )}
@@ -556,8 +556,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                       className="flex items-center justify-between gap-2 rounded-xl border border-brand-purple/10 px-3.5 py-2.5 text-sm transition hover:border-brand-purple/30 hover:bg-brand-purple-tint/40"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <Users className="h-4 w-4 shrink-0 text-brand-ink/40" aria-hidden="true" />
-                        <span className={`truncate font-semibold ${sib.erased ? "text-brand-ink/45" : "text-brand-ink"}`}>{sib.erased ? "بيانات محذوفة" : sib.fullName}</span>
+                        <Users className="h-4 w-4 shrink-0 text-brand-ink/60" aria-hidden="true" />
+                        <span className={`truncate font-semibold ${sib.erased ? "text-brand-ink/60" : "text-brand-ink"}`}>{sib.erased ? "بيانات محذوفة" : sib.fullName}</span>
                       </span>
                       <Badge tone={STEP_TONE[sib.status]}>{JOIN_STATUS_LABELS[sib.status]}</Badge>
                     </Link>
@@ -579,7 +579,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                         return (
                           <label
                             key={kind}
-                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-brand-purple/15 bg-white px-3 text-xs font-semibold text-brand-ink/70 has-[:checked]:border-brand-purple has-[:checked]:bg-brand-purple has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-purple/30"
+                            className="flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-brand-purple/15 bg-surface px-3 text-xs font-semibold text-brand-ink/70 has-[:checked]:border-brand-purple has-[:checked]:bg-primary has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-purple/30"
                           >
                             <input type="radio" name="kind" value={kind} defaultChecked={kind === "CONTACT"} className="sr-only" />
                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -599,7 +599,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                       placeholder="ماذا جرى؟ مثال: اتّصلت بالأمّ، وسيحضر الاجتماع يوم السبت."
                       className={`${inputClass} resize-y leading-7`}
                     />
-                    <span className="mt-1 block text-[11px] text-brand-ink/50">لا تُكتب هنا معلومات صحية.</span>
+                    <span className="mt-1 block text-xs text-brand-ink/60">لا تُكتب هنا معلومات صحية.</span>
                   </label>
                   <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-brand-ink/70">
                     اليوم
@@ -617,27 +617,27 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   return (
                     <li key={n.id} className="relative">
                       <span
-                        className={`absolute -start-[38px] top-0 flex h-7 w-7 items-center justify-center rounded-full ring-4 ring-white ${
-                          n.removedAt ? "bg-gray-100 text-gray-400" : "bg-brand-purple-tint text-brand-purple"
+                        className={`absolute -start-[38px] top-0 flex h-7 w-7 items-center justify-center rounded-full ring-4 ring-surface ${
+                          n.removedAt ? "bg-quiet-soft text-brand-ink/65" : "bg-brand-purple-tint text-brand-purple"
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                        <span className={`font-bold ${n.removedAt ? "text-brand-ink/45" : "text-brand-ink"}`}>{JOIN_NOTE_KIND_LABELS[n.kind as keyof typeof JOIN_NOTE_KIND_LABELS]}</span>
-                        <span className="text-brand-ink/50" dir="ltr">
+                        <span className={`font-bold ${n.removedAt ? "text-brand-ink/60" : "text-brand-ink"}`}>{JOIN_NOTE_KIND_LABELS[n.kind as keyof typeof JOIN_NOTE_KIND_LABELS]}</span>
+                        <span className="text-brand-ink/60" dir="ltr">
                           {formatDay(n.day)}
                         </span>
-                        {n.createdBy && <span className="text-brand-ink/50">· {n.createdBy}</span>}
+                        {n.createdBy && <span className="text-brand-ink/60">· {n.createdBy}</span>}
                         {n.removedAt && <Badge tone="red">أزيلت</Badge>}
                       </div>
                       {n.erased ? (
-                        <p className="mt-1 text-sm text-brand-ink/45">حُذف النصّ مع بيانات الطلب.</p>
+                        <p className="mt-1 text-sm text-brand-ink/60">حُذف النصّ مع بيانات الطلب.</p>
                       ) : (
-                        <p className={`mt-1 whitespace-pre-line text-sm leading-7 ${n.removedAt ? "text-brand-ink/45 line-through" : "text-brand-ink"}`}>{n.text}</p>
+                        <p className={`mt-1 whitespace-pre-line text-sm leading-7 ${n.removedAt ? "text-brand-ink/60 line-through" : "text-brand-ink"}`}>{n.text}</p>
                       )}
                       {n.removedAt && !n.erased && (
-                        <p className="mt-1 text-xs text-brand-ink/50">
+                        <p className="mt-1 text-xs text-brand-ink/60">
                           أزالها {n.removedBy ?? "—"} في {formatDay(n.removedAt)}: {n.removeReason}
                         </p>
                       )}
@@ -663,32 +663,32 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             <ol className="relative ms-3 space-y-4 border-s-2 border-brand-purple/10 ps-6 text-sm">
               {[...history].reverse().map((h) => (
                 <li key={h.id} className="relative">
-                  <span className="absolute -start-[33px] top-1.5 h-3 w-3 rounded-full bg-brand-purple ring-4 ring-white" />
+                  <span className="absolute -start-[33px] top-1.5 h-3 w-3 rounded-full bg-primary ring-4 ring-surface" />
                   <p className="text-brand-ink">
                     إلى <Badge tone={STEP_TONE[h.to]}>{JOIN_STATUS_LABELS[h.to]}</Badge>
-                    <span className="ms-1.5 text-xs text-brand-ink/50">من «{JOIN_STATUS_LABELS[h.from]}»</span>
+                    <span className="ms-1.5 text-xs text-brand-ink/60">من «{JOIN_STATUS_LABELS[h.from]}»</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-brand-ink/50">
+                  <p className="mt-0.5 text-xs text-brand-ink/60">
                     {formatDateTime(h.at)}
                     {h.by ? ` · ${h.by}` : ""}
                   </p>
                 </li>
               ))}
               <li className="relative">
-                <span className="absolute -start-[33px] top-1.5 h-3 w-3 rounded-full bg-brand-purple/30 ring-4 ring-white" />
+                <span className="absolute -start-[33px] top-1.5 h-3 w-3 rounded-full bg-brand-purple/30 ring-4 ring-surface" />
                 <p className="text-brand-ink">وصل الطلب من الموقع</p>
-                <p className="mt-0.5 text-xs text-brand-ink/50">{formatDateTime(s.receivedAt)}</p>
+                <p className="mt-0.5 text-xs text-brand-ink/60">{formatDateTime(s.receivedAt)}</p>
               </li>
             </ol>
           </Section>
 
           {canProcess && a.erasable && (
-            <section className="mb-6 rounded-2xl border border-red-200 bg-red-50/40 p-5">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-red-800">
+            <section className="mb-6 rounded-2xl border border-danger-line bg-danger-soft/40 p-5">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-danger">
                 <Trash2 className="h-5 w-5" aria-hidden="true" />
                 حذف بيانات الطلب
               </h2>
-              <p className="mt-1 text-xs leading-5 text-red-900/70">
+              <p className="mt-1 text-xs leading-5 text-danger/70">
                 يحذف اسم المنتسب وتاريخ ميلاده ومدرسته وسبب الحالة ونصوص الملاحظات، ثمّ بيانات العائلة حين لا يبقى لأحد في الطلب بيانات. يبقى سطر بلا بيانات
                 شخصية للأعداد. لا رجوع عن الحذف.
               </p>

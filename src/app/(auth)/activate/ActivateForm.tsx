@@ -2,11 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, CircleCheck, Loader2 } from "lucide-react";
+import { authError, authInput, authLabel, authSubmit } from "@/app/_mis/auth-ui";
 import { activateAction } from "./actions";
-
-const inputClass =
-  "w-full rounded-xl border border-brand-purple/15 bg-white px-4 py-3 text-left text-sm text-brand-ink outline-none transition-colors focus:border-brand-purple disabled:bg-brand-cream/60";
 
 /**
  * Reads the one-time token from the address after "#" (never sent to the
@@ -25,12 +23,15 @@ export default function ActivateForm() {
     if (value) window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
-  if (token === null) return <div className="mt-8 h-64 animate-pulse rounded-2xl bg-white" />;
+  if (token === null) return <div className="mt-7 h-64 animate-pulse rounded-2xl bg-surface" />;
 
   if (done) {
     return (
-      <div className="mt-8 space-y-4 rounded-2xl border border-brand-purple/10 bg-white p-6 shadow-soft">
-        <p className="font-semibold text-emerald-700">تمّ حفظ كلمة المرور.</p>
+      <div className="sheet mt-7 space-y-4 p-5 sm:p-7">
+        <p className="flex items-center gap-2 font-bold text-ok">
+          <CircleCheck className="h-5 w-5" aria-hidden="true" />
+          حُفظت كلمة المرور.
+        </p>
         <p className="text-sm leading-7 text-brand-ink/75">
           ادخل الآن باسم المستخدم <strong dir="ltr">{done.username}</strong>
           {done.memberCode && (
@@ -41,7 +42,7 @@ export default function ActivateForm() {
           )}
           ، وكلمة المرور التي اخترتها.
         </p>
-        <Link href="/login" className="btn-purple w-full">
+        <Link href="/login" className={authSubmit}>
           تسجيل الدخول
         </Link>
       </div>
@@ -50,7 +51,8 @@ export default function ActivateForm() {
 
   if (!token) {
     return (
-      <p role="alert" className="mt-8 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+      <p role="alert" className={`${authError} mt-7`}>
+        <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         الرابط ناقص. افتح الرابط كما وصلك كاملًا، أو اطلب رابطًا جديدًا من مسؤول الحسابات في الفوج.
       </p>
     );
@@ -59,7 +61,7 @@ export default function ActivateForm() {
   return (
     <form
       noValidate
-      className="mt-8 space-y-5 rounded-2xl border border-brand-purple/10 bg-white p-6 shadow-soft sm:p-7"
+      className="sheet mt-7 space-y-5 p-5 sm:p-7"
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
@@ -82,24 +84,25 @@ export default function ActivateForm() {
       }}
     >
       <div>
-        <label htmlFor="activate-password" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
+        <label htmlFor="activate-password" className={authLabel}>
           كلمة المرور الجديدة
         </label>
-        <input id="activate-password" name="password" type="password" autoComplete="new-password" dir="ltr" required minLength={12} disabled={pending} className={inputClass} />
-        <p className="mt-1 text-xs leading-5 text-brand-ink/55">12 حرفًا على الأقل؛ يسهل تذكّر عدّة كلمات متتالية.</p>
+        <input id="activate-password" name="password" type="password" autoComplete="new-password" dir="ltr" required minLength={12} disabled={pending} className={authInput} />
+        <p className="mt-1.5 text-xs leading-5 text-brand-ink/65">12 حرفًا على الأقل؛ يسهل تذكّر عدّة كلمات متتالية.</p>
       </div>
       <div>
-        <label htmlFor="activate-confirm" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
+        <label htmlFor="activate-confirm" className={authLabel}>
           تأكيد كلمة المرور
         </label>
-        <input id="activate-confirm" name="confirm" type="password" autoComplete="new-password" dir="ltr" required minLength={12} disabled={pending} className={inputClass} />
+        <input id="activate-confirm" name="confirm" type="password" autoComplete="new-password" dir="ltr" required minLength={12} disabled={pending} className={authInput} />
       </div>
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+        <p role="alert" className={authError}>
+          <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn-purple w-full disabled:cursor-not-allowed disabled:opacity-60">
+      <button type="submit" disabled={pending} className={authSubmit}>
         {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         حفظ كلمة المرور
       </button>

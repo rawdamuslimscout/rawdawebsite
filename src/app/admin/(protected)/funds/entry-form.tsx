@@ -77,8 +77,8 @@ export function KindField({
 /** A fund's first entry: its serial may go on from the paper book's. */
 export function FirstSerial({ serial = 1 }: { serial?: number }) {
   return (
-    <div className="rounded-xl bg-amber-50 p-4">
-      <p className="mb-3 text-sm leading-6 text-amber-900">
+    <div className="rounded-xl bg-warn-soft p-4">
+      <p className="mb-3 text-sm leading-6 text-warn">
         هذا أوّل قيد في هذا الصندوق. إن كان للصندوق دفتر ورقي، فاكتبوا الرقم الذي يلي آخر متسلسل فيه، وسجّلوا رصيده المنقول قيدًا من نوع «رصيد منقول». بعده يتسلسل الترقيم وحده.
       </p>
       <Field label="المتسلسل">
@@ -96,7 +96,7 @@ function Choice<T extends string>({ name, values, labels, value, onChange }: { n
           key={v}
           className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${value === v ? "border-brand-purple bg-brand-purple-tint text-brand-purple" : "border-brand-purple/15 text-brand-ink"}`}
         >
-          <input type="radio" name={name} value={v} required checked={value === v} onChange={() => onChange(v)} className="accent-brand-purple" />
+          <input type="radio" name={name} value={v} required checked={value === v} onChange={() => onChange(v)} className="accent-primary" />
           {labels[v]}
         </label>
       ))}

@@ -57,15 +57,15 @@ function ReasonField({ label = "السبب" }: { label?: string }) {
 function RequirementLine({ q, memberId, editable }: { q: MemberBadge["requirements"][number]; memberId: string; editable: boolean }) {
   const pass = q.pass;
   return (
-    <li className={`rounded-xl border px-3 py-2.5 ${pass ? "border-emerald-200 bg-emerald-50/60" : "border-brand-purple/10 bg-white"}`}>
+    <li className={`rounded-xl border px-3 py-2.5 ${pass ? "border-ok-line bg-ok-soft/60" : "border-brand-purple/10 bg-surface"}`}>
       <div className="flex items-start gap-3">
         <span
-          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${pass ? "bg-emerald-600 text-white" : "bg-brand-purple-tint text-brand-purple"}`}
+          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${pass ? "bg-ok-solid text-white" : "bg-brand-purple-tint text-brand-purple"}`}
         >
           {q.printed || q.number}
         </span>
         <div className="min-w-0 flex-1 text-sm leading-6">
-          <p className={q.isActive ? "text-brand-ink" : "text-brand-ink/50 line-through"}>{q.textAr}</p>
+          <p className={q.isActive ? "text-brand-ink" : "text-brand-ink/60 line-through"}>{q.textAr}</p>
           {q.items.length > 0 && (
             <ul className="mt-1 list-disc space-y-0.5 pe-1 ps-5 text-brand-ink/70">
               {q.items.map((item, i) => (
@@ -83,7 +83,7 @@ function RequirementLine({ q, memberId, editable }: { q: MemberBadge["requiremen
             )}
           </div>
           {pass && (
-            <p className="mt-1 text-xs text-emerald-800">
+            <p className="mt-1 text-xs text-ok">
               اجتازه في <span dir="ltr">{formatDay(pass.passedOn)}</span>
               {pass.examiner && <> · الفاحص: {pass.examiner}</>}
               {pass.simplified && <> · بُسِّط{pass.simplifiedNote ? `: ${pass.simplifiedNote}` : ""}</>}
@@ -130,7 +130,7 @@ function BadgeCard({ b, memberId, manage }: { b: MemberBadge; memberId: string; 
   const inProgress = b.status === "IN_PROGRESS" && !b.enteredLater && !b.removed;
   const open = b.requirements.filter((q) => q.isActive && !q.pass);
   return (
-    <article className={`rounded-2xl border bg-white p-4 shadow-sm ${b.removed ? "border-red-200 opacity-70" : "border-brand-purple/10"}`}>
+    <article className={`rounded-2xl border bg-surface p-4 shadow-sm ${b.removed ? "border-danger-line opacity-70" : "border-brand-purple/10"}`}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <BadgePicture src={b.badge.picture} alt={b.badge.nameAr} size="md" />
         <div className="min-w-0 flex-1 space-y-3">
@@ -176,7 +176,7 @@ function BadgeCard({ b, memberId, manage }: { b: MemberBadge; memberId: string; 
             ].filter((item) => item.value !== null)}
           />
           {!b.enteredLater && (
-            <p className={`text-sm font-semibold ${b.rule.met ? "text-emerald-700" : "text-brand-ink/70"}`}>
+            <p className={`text-sm font-semibold ${b.rule.met ? "text-ok" : "text-brand-ink/70"}`}>
               اجتاز {b.rule.passed} من {b.rule.needed} {b.badge.passCount === null ? "(كلّ المتطلبات)" : "مطلوبة"}
               {b.rule.met ? (b.status === "EARNED" ? "." : ": اكتملت القاعدة، ويمكن منح الشارة.") : `. ${b.rule.text}`}
             </p>
@@ -202,10 +202,10 @@ function BadgeCard({ b, memberId, manage }: { b: MemberBadge; memberId: string; 
                       <div className="space-y-1.5">
                         {open.map((q) => (
                           <label key={q.id} className="flex items-start gap-2 text-sm">
-                            <input type="checkbox" name="requirementIds" value={q.id} className="mt-1 h-4 w-4 accent-brand-purple" />
+                            <input type="checkbox" name="requirementIds" value={q.id} className="mt-1 h-4 w-4 accent-primary" />
                             <span>
                               <span className="font-bold">{q.printed || q.number}.</span> {q.textAr}
-                              {q.isCompulsory && <span className="ms-1 text-xs text-amber-700">(إلزامي)</span>}
+                              {q.isCompulsory && <span className="ms-1 text-xs text-warn">(إلزامي)</span>}
                             </span>
                           </label>
                         ))}
@@ -448,7 +448,7 @@ export default async function MemberBadgesPage({ params }: { params: Promise<{ i
         <Section title="الأوسمة" description="وسام المجموعة بعد عدد معيّن من شاراتها (دليل الكشافة: 4 شارات).">
           <ul className="grid gap-3 sm:grid-cols-2">
             {medals.map((m) => (
-              <li key={m.groupId} className="flex items-start gap-3 rounded-2xl border border-brand-purple/10 bg-white p-3">
+              <li key={m.groupId} className="flex items-start gap-3 rounded-2xl border border-brand-purple/10 bg-surface p-3">
                 <BadgePicture src={m.picture} alt={m.medalNameAr ?? m.groupLabel} size="sm" />
                 <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                   <p className="font-bold text-brand-ink">{m.medalNameAr ?? m.groupLabel}</p>
@@ -462,7 +462,7 @@ export default async function MemberBadgesPage({ params }: { params: Promise<{ i
                     ) : null}
                   </p>
                   {m.presentation ? (
-                    <p className="text-emerald-800">
+                    <p className="text-ok">
                       سُلّم في <span dir="ltr">{formatDay(m.presentation.presentedOn)}</span>
                       {m.presentation.presentedAt && ` · ${m.presentation.presentedAt}`}
                     </p>

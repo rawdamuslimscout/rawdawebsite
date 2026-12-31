@@ -50,7 +50,7 @@ export default async function MemberHealthPage({ params }: { params: Promise<{ i
       />
       <MemberTabs memberId={member.id} current="health" show={{ profile: can.viewProfile, health: true }} />
 
-      <p className="mb-6 flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+      <p className="mb-6 flex items-start gap-2 rounded-xl bg-warn-soft px-4 py-3 text-sm leading-6 text-warn">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         بيانات صحية: لا تُنسخ ولا تُرسل خارج البوابة. كلّ فتح لهذه الصفحة يُسجَّل في سجلّ العمليات باسمك.
       </p>

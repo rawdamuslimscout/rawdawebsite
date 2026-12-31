@@ -127,7 +127,7 @@ export default async function ProfileConfigPage() {
               )}
             </div>
             {screen.missingCore.length > 0 && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="rounded-xl border border-warn-line bg-warn-soft p-3 text-sm text-warn">
                 <p>
                   أُضيفت إلى الاستمارة الرسمية حقول أساسية بعد إنشاء هذه المسودّة ({screen.missingCore.map((l) => `«${l}»`).join("، ")}): لا تُنشر المسودّة
                   قبل إضافتها.
@@ -202,11 +202,11 @@ export default async function ProfileConfigPage() {
                   <li
                     key={f.key}
                     id={`field-${f.id}`}
-                    className={`scroll-mt-24 rounded-xl border p-3 ${f.isEnabled ? "border-brand-purple/10" : "border-gray-200 bg-gray-50"}`}
+                    className={`scroll-mt-24 rounded-xl border p-3 ${f.isEnabled ? "border-brand-purple/10" : "border-quiet-line bg-quiet-soft"}`}
                   >
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-semibold text-brand-ink">{f.labelAr}</span>
-                      <span className="text-xs text-brand-ink/50" dir="ltr">
+                      <span className="text-xs text-brand-ink/60" dir="ltr">
                         {f.key}
                       </span>
                       <Badge tone="gray">{FIELD_TYPE_LABELS[f.dataType]}</Badge>
@@ -512,13 +512,13 @@ function DefaultInput({ field: f }: { field: ConfigField }) {
           <div className="flex flex-wrap gap-4">
             {active.map((o) => (
               <label key={o.key} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="defaultValue" value={o.key} defaultChecked={keys.includes(o.key)} className="h-4 w-4 accent-brand-purple" />
+                <input type="checkbox" name="defaultValue" value={o.key} defaultChecked={keys.includes(o.key)} className="h-4 w-4 accent-primary" />
                 {o.labelAr}
               </label>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-brand-ink/55">أضف خيارات أوّلًا.</p>
+          <p className="text-xs text-brand-ink/60">أضف خيارات أوّلًا.</p>
         );
       default:
         return (
@@ -546,7 +546,7 @@ function OptionsEditor({ field: f }: { field: ConfigField }) {
       {f.options.length === 0 && <Empty>لا خيارات بعد.</Empty>}
       {f.options.map((o) => (
         <ActionForm key={o.key} action={updateOptionAction.bind(null, o.id)} submitLabel="حفظ" success="تمّ الحفظ." reset={false} className="grid grid-cols-1 gap-2 rounded-xl border border-brand-purple/10 p-3">
-          <p className="text-xs text-brand-ink/50" dir="ltr">
+          <p className="text-xs text-brand-ink/60" dir="ltr">
             {o.key}
           </p>
           <FieldGrid>
@@ -647,7 +647,7 @@ function CategoriesEditor({
           ))}
       </div>
       {retired.length > 0 && (
-        <p className="text-xs leading-5 text-amber-800">
+        <p className="text-xs leading-5 text-warn">
           مرحلة غير فعّالة مختارة: {retired.map((s) => s.labelAr).join("، ")}. يزيلها الحفظ، ولا تُختار من جديد.
         </p>
       )}
@@ -670,10 +670,10 @@ function AccessEditor({ field: f, roles, canSensitive }: { field: ConfigField; r
           <tr key={r.id}>
             <td className="px-2 py-1.5 text-sm">{r.nameAr}</td>
             <td className="px-2 py-1.5">
-              <input type="checkbox" name="rule" value={`${r.id}|VIEW`} defaultChecked={has(r.id, "VIEW")} className="h-4 w-4 accent-brand-purple" aria-label={`${r.nameAr}: يطّلع`} />
+              <input type="checkbox" name="rule" value={`${r.id}|VIEW`} defaultChecked={has(r.id, "VIEW")} className="h-4 w-4 accent-primary" aria-label={`${r.nameAr}: يطّلع`} />
             </td>
             <td className="px-2 py-1.5">
-              <input type="checkbox" name="rule" value={`${r.id}|EDIT`} defaultChecked={has(r.id, "EDIT")} className="h-4 w-4 accent-brand-purple" aria-label={`${r.nameAr}: يعدّل`} />
+              <input type="checkbox" name="rule" value={`${r.id}|EDIT`} defaultChecked={has(r.id, "EDIT")} className="h-4 w-4 accent-primary" aria-label={`${r.nameAr}: يعدّل`} />
             </td>
           </tr>
         ))}

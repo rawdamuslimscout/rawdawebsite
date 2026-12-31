@@ -46,7 +46,7 @@ export default async function PositionsPage() {
               <td className="px-2 py-2.5">
                 <span className="font-semibold">{p.titleAr}</span>
                 {p.titles.length > 0 && (
-                  <span className="block text-xs text-brand-ink/55">
+                  <span className="block text-xs text-brand-ink/60">
                     {p.titles
                       .map((t) => `${stages.find((s) => s.id === t.stageId)?.labelAr ?? ""}: ${t.titleAr}`)
                       .join(" — ")}
@@ -109,7 +109,7 @@ export default async function PositionsPage() {
           {stages.map((s) => (
             <div key={s.id} className="rounded-xl border border-brand-purple/10 p-4">
               <p className="font-semibold text-brand-ink">
-                {s.labelAr} {s.ageRange && <span className="text-sm text-brand-ink/55">({s.ageRange})</span>}
+                {s.labelAr} {s.ageRange && <span className="text-sm text-brand-ink/60">({s.ageRange})</span>}
               </p>
               <p className="mt-1 text-sm text-brand-ink/70">
                 الوحدة: {s.unitTermAr}
@@ -154,10 +154,10 @@ export default async function PositionsPage() {
                         </Field>
                       </FieldGrid>
                       <label className="flex items-start gap-2 text-sm leading-6">
-                        <input type="checkbox" name="groupOffices" value="1" defaultChecked={s.groupOffices} className="mt-1.5 accent-brand-purple" />
+                        <input type="checkbox" name="groupOffices" value="1" defaultChecked={s.groupOffices} className="mt-1.5 accent-primary" />
                         <span>
                           لمجموعاتها أمناء (سرّ، صندوق، تجهيزات)
-                          <span className="block text-xs text-brand-ink/55">إن أُزيلت، لا يُكلَّف أحد بهذه المهامّ في مجموعاتها بعد الآن، وتبقى التكليفات الحالية.</span>
+                          <span className="block text-xs text-brand-ink/60">إن أُزيلت، لا يُكلَّف أحد بهذه المهامّ في مجموعاتها بعد الآن، وتبقى التكليفات الحالية.</span>
                         </span>
                       </label>
                     </ActionForm>

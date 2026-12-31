@@ -39,14 +39,14 @@ export function RatePair({ rates }: { rates: Rates }) {
         ] as const
       ).map(([label, rate]) => (
         <div key={label} className="min-w-[8rem] rounded-xl bg-brand-cream px-4 py-3">
-          <div className="text-xs font-semibold text-brand-ink/55">نسبة الحضور، {label}</div>
+          <div className="text-xs font-semibold text-brand-ink/60">نسبة الحضور، {label}</div>
           <div className="mt-0.5 font-display text-2xl font-bold text-brand-purple" dir="ltr">
             {formatRate(rate)}
           </div>
         </div>
       ))}
       <div className="min-w-[8rem] rounded-xl bg-brand-cream px-4 py-3">
-        <div className="text-xs font-semibold text-brand-ink/55">الأيام المسجّلة</div>
+        <div className="text-xs font-semibold text-brand-ink/60">الأيام المسجّلة</div>
         <div className="mt-0.5 font-display text-2xl font-bold text-brand-ink">{rates.days}</div>
       </div>
     </div>
@@ -56,7 +56,7 @@ export function RatePair({ rates }: { rates: Rates }) {
 /** A rate in a table cell; a low one (under 50%) stands out. */
 export function RateCell({ rate }: { rate: number | null }) {
   return (
-    <td className={`whitespace-nowrap px-2 py-2.5 font-semibold ${rate !== null && rate < 0.5 ? "text-red-700" : "text-brand-ink"}`} dir="ltr">
+    <td className={`whitespace-nowrap px-2 py-2.5 font-semibold ${rate !== null && rate < 0.5 ? "text-danger" : "text-brand-ink"}`} dir="ltr">
       {formatRate(rate)}
     </td>
   );

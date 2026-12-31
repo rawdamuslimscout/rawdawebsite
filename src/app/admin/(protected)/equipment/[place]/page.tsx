@@ -60,7 +60,7 @@ export default async function StorePage({ params, searchParams }: { params: Prom
       </PageHeader>
 
       {loans.overdue > 0 && (
-        <p className="mb-5 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+        <p className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-sm leading-6 text-warn">
           {loans.overdue === 1 ? "إعارة متأخرة" : `${loans.overdue} إعارات متأخرة`} عن موعد إرجاعها.{" "}
           <Link href={`${base}/loans`} className="font-semibold underline">
             الإعارات
@@ -106,7 +106,7 @@ export default async function StorePage({ params, searchParams }: { params: Prom
       {store.lines.length === 0 ? (
         <Empty>{store.first ? "لم يُسجَّل شيء في هذا المخزن بعد." : "لا شيء في هذا المخزن الآن."}</Empty>
       ) : (
-        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-white shadow-sm">
+        <ul className="divide-y divide-brand-purple/5 rounded-2xl border border-brand-purple/10 bg-surface shadow-sm">
           {store.lines.map((l) => (
             <LineRow key={l.id} line={l} href={`${base}/${l.id}`} />
           ))}
@@ -130,7 +130,7 @@ function LineRow({ line: l, href }: { line: Line; href: string }) {
               </span>
             )}
           </span>
-          <span className={`font-semibold ${gone ? "text-brand-ink/45" : "text-brand-ink"}`}>{l.cancelled ? "ملغى" : piecesLabel(l.held)}</span>
+          <span className={`font-semibold ${gone ? "text-brand-ink/60" : "text-brand-ink"}`}>{l.cancelled ? "ملغى" : piecesLabel(l.held)}</span>
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-brand-ink/65">
           <Condition value={l.condition} />

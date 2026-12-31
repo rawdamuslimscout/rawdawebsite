@@ -86,7 +86,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
                   <CountCells counts={u.counts} />
                   <RateCell rate={u.rates.withoutExcused} />
                   <RateCell rate={u.rates.withExcused} />
-                  <td className="px-2 py-2.5">{u.repeated > 0 ? <Badge tone="red">{u.repeated}</Badge> : <span className="text-brand-ink/40">—</span>}</td>
+                  <td className="px-2 py-2.5">{u.repeated > 0 ? <Badge tone="red">{u.repeated}</Badge> : <span className="text-brand-ink/60">—</span>}</td>
                 </tr>
               ))}
               <tr className="bg-brand-cream/60 font-semibold">
@@ -126,7 +126,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {unit.repeated.members.map((m) => (
-                  <li key={m.id} className="rounded-xl bg-red-50 px-3 py-2 text-sm">
+                  <li key={m.id} className="rounded-xl bg-danger-soft px-3 py-2 text-sm">
                     {m.open ? (
                       <Link href={memberHref(m.id)} className={linkClass}>
                         {m.fullName}
@@ -134,7 +134,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
                     ) : (
                       <span className="font-semibold text-brand-ink">{m.fullName}</span>
                     )}
-                    <span className="ms-2 text-xs text-brand-ink/55" dir="ltr">
+                    <span className="ms-2 text-xs text-brand-ink/60" dir="ltr">
                       {m.memberCode}
                     </span>
                   </li>
@@ -158,7 +158,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
                       ) : (
                         <span className="font-semibold text-brand-ink">{l.fullName}</span>
                       )}
-                      <span className="ms-2 text-xs text-brand-ink/55" dir="ltr">
+                      <span className="ms-2 text-xs text-brand-ink/60" dir="ltr">
                         {l.memberCode}
                       </span>
                       {!l.inUnit && (
@@ -167,7 +167,7 @@ export default async function AttendanceSummaryPage({ searchParams }: { searchPa
                         </span>
                       )}
                     </td>
-                    <td className="px-2 py-2.5 text-brand-ink/70">{l.groups.join("، ") || <span className="text-brand-ink/40">—</span>}</td>
+                    <td className="px-2 py-2.5 text-brand-ink/70">{l.groups.join("، ") || <span className="text-brand-ink/60">—</span>}</td>
                     <CountCells counts={l.counts} />
                     <RateCell rate={l.rates.withoutExcused} />
                     <RateCell rate={l.rates.withExcused} />

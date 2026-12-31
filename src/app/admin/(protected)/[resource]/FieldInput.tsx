@@ -7,7 +7,7 @@ import LocationPicker from "@/components/map/LocationPicker";
 import { iconMap } from "@/lib/icons";
 
 export const inputClass =
-  "w-full rounded-xl border border-brand-purple/15 bg-white px-3.5 py-2.5 text-base text-brand-ink outline-none transition-colors placeholder:text-brand-ink/60 focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
+  "w-full rounded-xl border border-brand-purple/15 bg-surface px-3.5 py-2.5 text-base text-brand-ink outline-none transition-colors placeholder:text-brand-ink/60 focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
 
 /** Fields that are genuinely optional (files, the auto-managed order field, or fields marked optional). */
 function isOptional(field: FieldConfig): boolean {
@@ -49,7 +49,7 @@ function FilePicker({
   return (
     <div>
       <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-brand-purple/25 bg-brand-purple-tint/30 px-4 py-3 transition-colors hover:border-brand-purple/50 hover:bg-brand-purple-tint/50">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-brand-purple shadow-sm">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-brand-purple shadow-sm">
           {isImage ? (
             <ImagePlus className="h-5 w-5" />
           ) : (

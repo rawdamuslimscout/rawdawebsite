@@ -39,7 +39,7 @@ async function uploadImage(file: File): Promise<string> {
 type GalleryItem = { id: string; title: string; imageUrl: string };
 
 const inputClass =
-  "w-full rounded-xl border border-brand-purple/15 bg-white px-3.5 py-2.5 text-base outline-none transition-colors placeholder:text-brand-ink/60 focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
+  "w-full rounded-xl border border-brand-purple/15 bg-surface px-3.5 py-2.5 text-base outline-none transition-colors placeholder:text-brand-ink/60 focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
 
 export default function SiteSettingsForm({
   settings,
@@ -97,7 +97,7 @@ export default function SiteSettingsForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 grid gap-4 rounded-2xl border border-brand-purple/10 bg-white p-6 shadow-sm sm:grid-cols-2"
+      className="mt-8 grid gap-4 rounded-2xl border border-brand-purple/10 bg-surface p-6 shadow-sm sm:grid-cols-2"
     >
       <div>
         <label htmlFor="settings-name" className="mb-1.5 block text-sm font-semibold text-brand-ink/80">
@@ -219,7 +219,7 @@ export default function SiteSettingsForm({
         <button
           type="submit"
           disabled={isPending}
-          className="flex min-h-11 items-center gap-2 rounded-full bg-brand-purple px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-purple-dark disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
           {isPending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}

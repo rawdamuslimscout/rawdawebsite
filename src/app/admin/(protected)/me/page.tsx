@@ -123,7 +123,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                   <li key={i} className="flex flex-wrap items-center gap-2">
                     <Badge>{a.title}</Badge>
                     {a.groupName && <span className="text-brand-ink/60">{a.groupName}</span>}
-                    <span className="text-xs text-brand-ink/50">منذ {formatDay(a.since)}</span>
+                    <span className="text-xs text-brand-ink/60">منذ {formatDay(a.since)}</span>
                   </li>
                 ))}
               </ul>
@@ -137,7 +137,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
               <Table head={["", "الاسم", "من", "إلى"]}>
                 {record.history.units.map((u) => (
                   <tr key={u.id}>
-                    <td className="px-2 py-2 text-xs text-brand-ink/55">وحدة</td>
+                    <td className="px-2 py-2 text-xs text-brand-ink/60">وحدة</td>
                     <td className="px-2 py-2">{u.title}</td>
                     <td className="px-2 py-2" dir="ltr">{formatDay(u.startDate)}</td>
                     <td className="px-2 py-2" dir="ltr">{formatDay(u.endDate) || "—"}</td>
@@ -145,7 +145,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                 ))}
                 {record.history.groups.map((g) => (
                   <tr key={g.id}>
-                    <td className="px-2 py-2 text-xs text-brand-ink/55">مجموعة</td>
+                    <td className="px-2 py-2 text-xs text-brand-ink/60">مجموعة</td>
                     <td className="px-2 py-2">{g.name}</td>
                     <td className="px-2 py-2" dir="ltr">{formatDay(g.startDate)}</td>
                     <td className="px-2 py-2" dir="ltr">{formatDay(g.endDate) || "—"}</td>
@@ -153,7 +153,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                 ))}
                 {record.history.appointments.map((a) => (
                   <tr key={a.id}>
-                    <td className="px-2 py-2 text-xs text-brand-ink/55">مهمة</td>
+                    <td className="px-2 py-2 text-xs text-brand-ink/60">مهمة</td>
                     <td className="px-2 py-2">
                       {a.title}
                       {a.groupName ? ` (${a.groupName})` : ""}
@@ -255,7 +255,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
           <div className="mb-2">
             <StatusCountBadges counts={attendance.counts} />
           </div>
-          <p className="mb-4 text-xs leading-5 text-brand-ink/55">{RATES_NOTE}</p>
+          <p className="mb-4 text-xs leading-5 text-brand-ink/60">{RATES_NOTE}</p>
           {attendance.rows.length === 0 ? (
             <Empty>لم يُسجَّل لك حضور في هذه الفترة.</Empty>
           ) : (
@@ -267,7 +267,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                   </td>
                   <td className="px-2 py-2.5">
                     <span className="font-semibold text-brand-ink">{r.activity.title}</span>
-                    <span className="ms-2 text-xs text-brand-ink/55">
+                    <span className="ms-2 text-xs text-brand-ink/60">
                       {r.activity.typeLabel} · {ACTIVITY_LEVEL_LABELS[r.activity.level]}
                     </span>
                   </td>
@@ -288,7 +288,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {myBadges.badges.map((b) => (
-                <li key={b.id} className="flex items-start gap-3 rounded-2xl border border-brand-purple/10 bg-white p-3">
+                <li key={b.id} className="flex items-start gap-3 rounded-2xl border border-brand-purple/10 bg-surface p-3">
                   <BadgePicture src={b.badge.picture} alt={b.badge.nameAr} size="sm" />
                   <div className="min-w-0 flex-1 space-y-1 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
@@ -310,7 +310,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
                       </p>
                     )}
                     {b.passed.length > 0 && !b.earnedOn && (
-                      <p className="text-xs text-brand-ink/55">المتطلبات المجتازة: {b.passed.map((p) => p.number).join("، ")}</p>
+                      <p className="text-xs text-brand-ink/60">المتطلبات المجتازة: {b.passed.map((p) => p.number).join("، ")}</p>
                     )}
                   </div>
                 </li>

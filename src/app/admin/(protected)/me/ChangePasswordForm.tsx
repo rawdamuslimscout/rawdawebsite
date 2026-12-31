@@ -8,7 +8,7 @@ import { buttonClass } from "../_registry/buttons";
 import { changePasswordAction } from "./actions";
 
 const input =
-  "w-full rounded-xl border border-brand-purple/15 bg-white px-3.5 py-2.5 text-left text-base text-brand-ink outline-none focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
+  "w-full rounded-xl border border-brand-purple/15 bg-surface px-3.5 py-2.5 text-left text-base text-brand-ink outline-none focus:border-brand-purple focus:ring-2 focus:ring-brand-purple/10 sm:text-sm";
 
 /** Changing the password ends every session of the account, this one included: sign in again with the new one. */
 export default function ChangePasswordForm() {
@@ -47,7 +47,7 @@ export default function ChangePasswordForm() {
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-brand-ink/80">كلمة المرور الجديدة</span>
           <input name="newPassword" type="password" autoComplete="new-password" dir="ltr" minLength={12} required className={input} />
-          <span className="mt-1 block text-xs leading-5 text-brand-ink/55">12 حرفًا على الأقل؛ يسهل تذكّر عدّة كلمات متتالية.</span>
+          <span className="mt-1 block text-xs leading-5 text-brand-ink/60">12 حرفًا على الأقل؛ يسهل تذكّر عدّة كلمات متتالية.</span>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-sm font-semibold text-brand-ink/80">تأكيد كلمة المرور الجديدة</span>

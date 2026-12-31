@@ -26,7 +26,7 @@ function ActivityTable({ rows }: { rows: Summary[] }) {
             <Link href={`/admin/scouting-activities/${a.id}`} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">
               {a.title}
             </Link>
-            {a.location && <span className="ms-2 text-xs text-brand-ink/55">{a.location}</span>}
+            {a.location && <span className="ms-2 text-xs text-brand-ink/60">{a.location}</span>}
           </td>
           <td className="px-2 py-2.5">{a.typeLabel}</td>
           <td className="px-2 py-2.5">{placeLabel(a)}</td>

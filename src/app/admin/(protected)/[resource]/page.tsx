@@ -115,7 +115,7 @@ export default async function ResourceAdminPage({
         <Link
           href={absoluteUrl(config.siteHref)}
           target="_blank"
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-brand-purple/20 bg-white px-4 py-2 text-xs font-bold text-brand-purple transition-colors hover:bg-brand-purple-tint"
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-brand-purple/20 bg-surface px-4 py-2 text-xs font-bold text-brand-purple transition-colors hover:bg-brand-purple-tint"
         >
           <ExternalLink className="h-3.5 w-3.5" />
           شاهد في الموقع
@@ -123,7 +123,7 @@ export default async function ResourceAdminPage({
       </div>
 
       {dbError ? (
-        <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
+        <p className="mt-6 rounded-xl bg-danger-soft p-4 text-sm leading-6 text-danger">
           {dbError}
         </p>
       ) : (

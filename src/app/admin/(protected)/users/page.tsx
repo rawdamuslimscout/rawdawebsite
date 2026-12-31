@@ -102,7 +102,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       {u.member.fullName}
                     </Link>
                   ) : u.linkedToMember ? (
-                    <span className="text-brand-ink/55">مرتبط بعضو</span>
+                    <span className="text-brand-ink/60">مرتبط بعضو</span>
                   ) : (
                     "—"
                   )}

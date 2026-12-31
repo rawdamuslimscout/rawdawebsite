@@ -55,7 +55,7 @@ export function personalFacts(
         <>
           <Ltr>{d.personalPhone}</Ltr>
           {d.personalPhoneSource && d.personalPhoneSource !== "OWN" && (
-            <span className="ms-2 text-xs text-brand-ink/55">({PHONE_SOURCE_LABELS[d.personalPhoneSource]})</span>
+            <span className="ms-2 text-xs text-brand-ink/60">({PHONE_SOURCE_LABELS[d.personalPhoneSource]})</span>
           )}
         </>
       ) : d.personalPhoneSource === "NONE" ? (
@@ -172,9 +172,9 @@ export function contactFacts(c: { relationship: string; phone: string; altPhone:
 /** The line shown on an entry removed as wrong (registry view only). */
 export function RemovedNote({ removed }: { removed: { at: Date; by: string | null; reason: string } }) {
   return (
-    <p className="mt-2 text-xs leading-5 text-red-700">
+    <p className="mt-2 text-xs leading-5 text-danger">
       <Badge tone="red">محذوف</Badge> <span className="ms-1">{removed.reason}</span>
-      <span className="ms-2 text-brand-ink/50">
+      <span className="ms-2 text-brand-ink/60">
         {removed.by ? `${removed.by}، ` : ""}
         {formatDateTime(removed.at)}
       </span>

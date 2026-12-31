@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { RotateCw, TriangleAlert } from "lucide-react";
+import { buttonClass } from "./_registry/buttons";
 
 /**
  * If anything inside the admin area fails unexpectedly, the admin sees this
@@ -18,28 +20,22 @@ export default function AdminError({
   }, [error]);
 
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-      <h1 className="font-display text-xl font-bold text-brand-ink">
-        حدثت مشكلة في هذه الصفحة
-      </h1>
-      <p className="mt-3 text-sm leading-7 text-brand-ink/65">
-        لا تقلق، بياناتك المحفوظة سابقًا لم تتأثر. اضغط «إعادة المحاولة»، وإن
-        استمرت المشكلة تأكد من اتصالك بالإنترنت أو سجّل الخروج ثم ادخل من جديد.
+    <div className="sheet mx-auto mt-6 max-w-lg p-7 text-center sm:p-9">
+      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-danger-soft text-danger">
+        <TriangleAlert className="h-7 w-7" aria-hidden="true" />
+      </span>
+      <h1 className="mt-4 font-display text-xl font-bold text-brand-ink">تعذّر عرض هذه الصفحة</h1>
+      <p className="mt-3 text-sm leading-7 text-brand-ink/75">
+        ما حفظته سابقًا لم يتأثّر. اضغط «إعادة المحاولة»؛ وإن تكرّر الأمر فتحقّق من اتصالك بالإنترنت، أو سجّل الخروج ثم ادخل من جديد.
       </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => reset()}
-          className="rounded-full bg-brand-purple px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-purple-dark"
-        >
+      <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+        <button type="button" onClick={() => reset()} className={buttonClass("primary")}>
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
           إعادة المحاولة
         </button>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full reload is intentional after an error */}
-        <a
-          href="/admin"
-          className="rounded-full border border-brand-purple/25 px-6 py-2.5 text-sm font-bold text-brand-purple transition-colors hover:bg-brand-purple-tint"
-        >
-          لوحة التحكم
+        <a href="/admin" className={buttonClass("secondary")}>
+          الصفحة الرئيسية
         </a>
       </div>
     </div>

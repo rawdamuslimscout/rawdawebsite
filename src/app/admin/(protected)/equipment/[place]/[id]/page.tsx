@@ -40,9 +40,9 @@ export default async function EquipmentItemPage({ params }: { params: Promise<{ 
       />
 
       {i.cancelledAt && (
-        <p className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-900">
+        <p className="mb-5 rounded-xl bg-danger-soft px-4 py-3 text-sm leading-6 text-danger">
           ألغاه حساب «{i.cancelledBy}» في {formatDateTime(i.cancelledAt)}. السبب: <Text value={i.cancelReason} />
-          <span className="block text-xs text-red-900/75">يبقى في السجلّ بمتسلسله، ولا يدخل في أيّ مجموع.</span>
+          <span className="block text-xs text-danger/75">يبقى في السجلّ بمتسلسله، ولا يدخل في أيّ مجموع.</span>
         </p>
       )}
 
@@ -84,7 +84,7 @@ export default async function EquipmentItemPage({ params }: { params: Promise<{ 
             { label: "ملاحظات", value: i.notes && <Text value={i.notes} /> },
           ]}
         />
-        <p className="mt-4 text-xs leading-5 text-brand-ink/55">
+        <p className="mt-4 text-xs leading-5 text-brand-ink/60">
           سجّله حساب «{i.createdBy}» في {formatDateTime(i.createdAt)}
           {i.updatedAt && `، وآخر تغيير من حساب «${i.updatedBy}» في ${formatDateTime(i.updatedAt)}`}.
         </p>
@@ -192,7 +192,7 @@ function Movements({ data }: { data: Data }) {
       <ul className="divide-y divide-brand-purple/5 text-sm">
         {movements.map((m) => (
           <li key={m.id} className="py-3">
-            <span className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${m.cancelledAt ? "text-brand-ink/50 line-through" : "text-brand-ink"}`}>
+            <span className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${m.cancelledAt ? "text-brand-ink/60 line-through" : "text-brand-ink"}`}>
               <span className="font-semibold">
                 {MOVEMENT_LABELS[m.kind]}: {m.quantity}
               </span>
@@ -214,7 +214,7 @@ function Movements({ data }: { data: Data }) {
                 <Text value={m.note} />
               </span>
             )}
-            <span className="mt-1 block text-xs text-brand-ink/55">
+            <span className="mt-1 block text-xs text-brand-ink/60">
               سجّلها حساب «{m.createdBy}»
               {m.cancelledAt && (
                 <>
@@ -248,7 +248,7 @@ function Loans({ data }: { data: Data }) {
     <Section title="إعاراته">
       <ul className="divide-y divide-brand-purple/5 text-sm">
           {loans.map((l) => (
-            <li key={l.id} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5 ${l.cancelled ? "text-brand-ink/50 line-through" : ""}`}>
+            <li key={l.id} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5 ${l.cancelled ? "text-brand-ink/60 line-through" : ""}`}>
               <Link href={`/admin/equipment/${place.key}/loans/${l.id}`} className="font-semibold text-brand-ink hover:underline">
                 الإعارة {l.serial}
               </Link>

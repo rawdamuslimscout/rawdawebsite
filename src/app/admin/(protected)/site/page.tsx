@@ -24,13 +24,13 @@ export default async function SiteContentPage() {
     <div>
       <PageHeader title="محتوى الموقع العامّ" subtitle="كلّ بطاقة تذكر لك أين يظهر هذا المحتوى في الموقع، والتغييرات تظهر مباشرة بعد الحفظ." />
       {failed && (
-        <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm leading-6 text-red-700">
+        <p className="mb-6 rounded-xl bg-danger-soft p-4 text-sm leading-6 text-danger">
           تعذّر الاتصال بقاعدة البيانات الآن. حدّث الصفحة بعد قليل، وإن استمرت المشكلة تواصل مع المطوّر.
         </p>
       )}
       <Link
         href="/admin/site-settings"
-        className="group flex items-center justify-between gap-3 rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
+        className="group flex items-center justify-between gap-3 rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
       >
         <span className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-purple-tint text-brand-purple">
@@ -38,7 +38,7 @@ export default async function SiteContentPage() {
           </span>
           <span>
             <span className="block font-display text-base font-semibold text-brand-ink">إعدادات الموقع العامة</span>
-            <span className="block text-xs leading-5 text-brand-ink/55">اسم الفوج، رقم الهاتف، العنوان، رابط إنستغرام، صور «عن الفوج»</span>
+            <span className="block text-xs leading-5 text-brand-ink/60">اسم الفوج، رقم الهاتف، العنوان، رابط إنستغرام، صور «عن الفوج»</span>
           </span>
         </span>
         <ArrowLeft className="h-4 w-4 shrink-0 text-brand-ink/30 transition group-hover:-translate-x-0.5 group-hover:text-brand-purple" aria-hidden="true" />
@@ -48,7 +48,7 @@ export default async function SiteContentPage() {
         if (items.length === 0) return null;
         return (
           <section key={groupKey} className="mt-8">
-            <h2 className="font-display text-lg font-bold text-brand-purple">{groupLabel}</h2>
+            <h2 className="text-lg font-bold text-brand-ink">{groupLabel}</h2>
             <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((r) => {
                 const count = contentCounts.get(r.key);
@@ -56,15 +56,15 @@ export default async function SiteContentPage() {
                   <Link
                     key={r.key}
                     href={`/admin/${r.key}`}
-                    className="flex flex-col rounded-2xl border border-brand-purple/10 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
+                    className="flex flex-col rounded-2xl border border-brand-purple/10 bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-purple/25 hover:shadow-md"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display text-base font-semibold text-brand-ink">{r.label}</h3>
+                      <h3 className="text-base font-semibold text-brand-ink">{r.label}</h3>
                       {typeof count === "number" && (
                         <span className="shrink-0 rounded-full bg-brand-purple-tint px-2.5 py-1 text-xs font-bold text-brand-purple">{count}</span>
                       )}
                     </div>
-                    <p className="mt-2 text-xs leading-5 text-brand-ink/55">{r.description}</p>
+                    <p className="mt-2 text-xs leading-5 text-brand-ink/60">{r.description}</p>
                   </Link>
                 );
               })}

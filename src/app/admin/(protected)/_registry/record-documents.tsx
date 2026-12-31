@@ -34,7 +34,7 @@ export function RecordDocuments({
     <span className="flex flex-wrap items-center gap-2 text-xs">
       <span className="text-brand-ink/60">الوثيقة:</span>
       <Badge tone={TONE[state]}>{FILE_FIELD_STATE_LABELS[state]}</Badge>
-      {documents && documents.count > 1 && <span className="text-brand-ink/55">({documents.count} وثائق)</span>}
+      {documents && documents.count > 1 && <span className="text-brand-ink/60">({documents.count} وثائق)</span>}
       {(documents || canUpload) && (
         <a href={href} className="font-semibold text-brand-purple underline">
           {documents ? "الوثائق" : "إرفاق وثيقة"}

@@ -79,7 +79,7 @@ export default async function BadgePage({ params }: { params: Promise<{ guide: s
             />
             {badge.introAr && <p className="text-sm leading-7 text-brand-ink/80">{badge.introAr}</p>}
             {badge.notesAr && (
-              <p className="whitespace-pre-line rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">{badge.notesAr}</p>
+              <p className="whitespace-pre-line rounded-xl bg-warn-soft px-4 py-3 text-sm leading-6 text-warn">{badge.notesAr}</p>
             )}
           </div>
         </div>
@@ -103,7 +103,7 @@ export default async function BadgePage({ params }: { params: Promise<{ guide: s
         ) : (
           <ol className="space-y-3">
             {requirements.map((r) => (
-              <li key={r.id} className={`rounded-xl border p-4 ${r.isActive ? "border-brand-purple/10" : "border-gray-200 bg-gray-50/60"}`}>
+              <li key={r.id} className={`rounded-xl border p-4 ${r.isActive ? "border-brand-purple/10" : "border-quiet-line bg-quiet-soft/60"}`}>
                 <div className="flex gap-3">
                   <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-brand-purple-tint px-2 text-xs font-bold text-brand-purple">
                     {r.printed || "•"}
@@ -180,7 +180,7 @@ export default async function BadgePage({ params }: { params: Promise<{ guide: s
                   <Link href={`/admin/members/${m.id}/badges`} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">
                     {m.fullName}
                   </Link>
-                  <span className="text-xs text-brand-ink/55" dir="ltr">
+                  <span className="text-xs text-brand-ink/60" dir="ltr">
                     {formatDay(m.earnedOn)}
                   </span>
                 </li>

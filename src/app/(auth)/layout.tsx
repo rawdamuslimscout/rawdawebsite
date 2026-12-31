@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import SkipLink from "@/components/layout/SkipLink";
+import MisShell from "@/app/_mis/shell";
 
 export const metadata: Metadata = {
   title: "تسجيل الدخول — بوابة إدارة الفوج",
@@ -8,11 +9,11 @@ export const metadata: Metadata = {
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
+    <MisShell>
       <SkipLink />
-      <main id="main-content" tabIndex={-1} dir="rtl" className="outline-none">
+      <main id="main-content" tabIndex={-1} className="outline-none">
         {children}
       </main>
-    </>
+    </MisShell>
   );
 }

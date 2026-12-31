@@ -39,7 +39,7 @@ export default async function ActivityTypesPage() {
         ) : (
           <ul className="space-y-3">
             {types.map((t) => (
-              <li key={t.id} className={`rounded-xl border p-4 ${t.isActive ? "border-brand-purple/10" : "border-gray-200 bg-gray-50/60"}`}>
+              <li key={t.id} className={`rounded-xl border p-4 ${t.isActive ? "border-brand-purple/10" : "border-quiet-line bg-quiet-soft/60"}`}>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-brand-ink">{t.labelAr}</h3>
                   <Badge tone="gray">{t.activities} نشاطًا</Badge>

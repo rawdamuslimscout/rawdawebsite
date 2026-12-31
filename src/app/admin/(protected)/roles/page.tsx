@@ -17,7 +17,7 @@ function PermissionChecks({ selected, confer }: { selected: Set<string>; confer:
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {PERMISSION_GROUPS.map((group) => (
-        <fieldset key={group.label} className="rounded-xl border border-brand-purple/10 bg-white p-3">
+        <fieldset key={group.label} className="rounded-xl border border-brand-purple/10 bg-surface p-3">
           <legend className="px-1 text-xs font-bold text-brand-purple">{group.label}</legend>
           <div className="space-y-1.5">
             {group.permissions.map((p) => {
@@ -31,7 +31,7 @@ function PermissionChecks({ selected, confer }: { selected: Set<string>; confer:
                     value={p.key}
                     defaultChecked={checked}
                     disabled={!mayChange}
-                    className="mt-1 accent-brand-purple"
+                    className="mt-1 accent-primary"
                   />
                   {!mayChange && checked && <input type="hidden" name="permissions" value={p.key} />}
                   <span>
@@ -76,7 +76,7 @@ export default async function RolesPage() {
                 <div className="flex flex-wrap gap-4 text-sm">
                   {Object.entries(SCOPE_TYPE_LABELS).map(([k, v]) => (
                     <label key={k} className="flex items-center gap-2">
-                      <input type="checkbox" name="scopeTypes" value={k} defaultChecked={k === "ORGANIZATION"} className="accent-brand-purple" />
+                      <input type="checkbox" name="scopeTypes" value={k} defaultChecked={k === "ORGANIZATION"} className="accent-primary" />
                       {v}
                     </label>
                   ))}

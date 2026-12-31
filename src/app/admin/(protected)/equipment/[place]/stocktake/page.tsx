@@ -53,7 +53,7 @@ export default async function StocktakePage({ params }: { params: Promise<{ plac
           <ActionForm action={recordStocktakeAction.bind(null, place.key)} submitLabel="حفظ الجرد" success="حُفظ الجرد." redirectTo={`${base}/stocktakes/`} confirm="لا يتغيّر الجرد بعد حفظه. هل تحقّقت من الأعداد؟">
             {lines.length === 0 && <Empty>لا شيء في المخزن: يُسجَّل الجرد فارغًا.</Empty>}
             {lines.map((l) => (
-              <fieldset key={l.id} className="grid gap-3 rounded-xl border border-brand-purple/10 bg-white p-3">
+              <fieldset key={l.id} className="grid gap-3 rounded-xl border border-brand-purple/10 bg-surface p-3">
                 <legend className="sr-only">
                   {l.serial} {l.name}
                 </legend>

@@ -86,8 +86,8 @@ export function ValueFields({ value, currency }: { value?: string; currency?: Fu
 /** A store's first line: its serial may go on from the paper register's. */
 export function FirstSerial({ serial = 1 }: { serial?: number }) {
   return (
-    <div className="rounded-xl bg-amber-50 p-4">
-      <p className="mb-3 text-sm leading-6 text-amber-900">هذا أوّل صنف في هذا المخزن. إن كان للمخزن سجلّ ورقي، فاكتبوا الرقم الذي يلي آخر متسلسل فيه. بعده يتسلسل الترقيم وحده.</p>
+    <div className="rounded-xl bg-warn-soft p-4">
+      <p className="mb-3 text-sm leading-6 text-warn">هذا أوّل صنف في هذا المخزن. إن كان للمخزن سجلّ ورقي، فاكتبوا الرقم الذي يلي آخر متسلسل فيه. بعده يتسلسل الترقيم وحده.</p>
       <Field label="المتسلسل">
         <input name="serial" type="number" min={1} max={MAX_FIRST_NUMBER} required defaultValue={serial} inputMode="numeric" dir="ltr" className={inputClass} />
       </Field>

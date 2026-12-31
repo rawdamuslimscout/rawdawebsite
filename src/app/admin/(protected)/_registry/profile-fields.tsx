@@ -69,7 +69,7 @@ export function DateInput({ name, label, value }: { name: string; label: string;
 export function Check({ name, label, checked, value }: { name: string; label: string; checked?: boolean; value?: string }) {
   return (
     <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink/80">
-      <input type="checkbox" name={name} value={value} defaultChecked={checked} className="h-4 w-4 accent-brand-purple" />
+      <input type="checkbox" name={name} value={value} defaultChecked={checked} className="h-4 w-4 accent-primary" />
       {label}
     </label>
   );
@@ -99,7 +99,7 @@ export function Entry({
   remove?: React.ReactNode;
 }) {
   return (
-    <li className={`rounded-xl border p-4 ${removed ? "border-red-100 bg-red-50/30 opacity-80" : "border-brand-purple/10"}`}>
+    <li className={`rounded-xl border p-4 ${removed ? "border-danger-line bg-danger-soft/30 opacity-80" : "border-brand-purple/10"}`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h3 className={`font-semibold text-brand-ink ${removed ? "line-through" : ""}`}>{title}</h3>
         {badge}

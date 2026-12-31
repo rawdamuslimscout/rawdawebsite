@@ -31,7 +31,7 @@ function ListTable<R extends Row>({ rows, href, extra }: { rows: R[]; href: (id:
             <Link href={href(r.id)} className="font-semibold text-brand-ink hover:text-brand-turquoise-dark hover:underline">
               {r.name}
             </Link>
-            {extra && <span className="ms-2 text-xs text-brand-ink/55">{extra(r)}</span>}
+            {extra && <span className="ms-2 text-xs text-brand-ink/60">{extra(r)}</span>}
           </td>
           <td className="px-2 py-2.5" dir="ltr">
             {years(r.years)}
